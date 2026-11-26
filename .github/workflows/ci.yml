@@ -41,18 +41,21 @@ jobs:
           cache: npm
           cache-dependency-path: |
             package-lock.json
-            web/package-lock.json
-      - name: Install server dependencies
+            backend/package-lock.json
+            frontend/package-lock.json
+      - name: Install root dependencies
         run: npm ci
-      - name: Install web dependencies
-        run: npm ci --prefix web
-      - name: Check server types
+      - name: Install backend dependencies
+        run: npm ci --prefix backend
+      - name: Install frontend dependencies
+        run: npm ci --prefix frontend
+      - name: Check backend types
         run: npm run typecheck
-      - name: Lint web
-        run: npm --prefix web run lint
+      - name: Lint frontend
+        run: npm --prefix frontend run lint
       - name: Test runtime and adapters
         run: npm test
-      - name: Build server and web
+      - name: Build backend and frontend
         run: npm run build
       - name: Pack npm release
         shell: bash

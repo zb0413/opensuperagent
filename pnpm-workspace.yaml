@@ -1,0 +1,9 @@
+packages:
+  - backend
+  - frontend
+
+allowBuilds:
+  '@google/genai': true
+  esbuild: true
+  node-pty: true
+  protobufjs: true

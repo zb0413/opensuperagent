@@ -13,5 +13,5 @@ export default defineConfig({
       "/health": "http://127.0.0.1:7420",
     },
   },
-  build: { outDir: "dist", emptyOutDir: true },
+  build: { outDir: "../backend/dist/frontend", emptyOutDir: true },
 });

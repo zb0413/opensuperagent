@@ -1,6 +1,7 @@
 export {
   importSeed,
   importDefinitionFile,
+  parseDefinitionFile,
   importSkillDir,
   snapshotSkillsForTask,
   parseSkillFrontmatter,

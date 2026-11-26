@@ -1,8 +1,8 @@
 import { it } from "node:test";
 import assert from "node:assert/strict";
 import { temporaryApp } from "./helpers/harness.js";
-import { recordedRoutes, routingTotals } from "../web/src/lib/router-trace.js";
-import type { Run, RouterTrace, Task } from "../web/src/api.js";
+import { recordedRoutes, routingTotals } from "../../frontend/src/lib/router-trace.js";
+import type { Run, RouterTrace, Task } from "../../frontend/src/api.js";
 
 it("serves an authenticated Router trace with the correct per-run arguments and reply", async () => {
   const h = temporaryApp();

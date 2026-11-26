@@ -1,15 +1,16 @@
-# OpenSuperAgent Web Console
+# OpenSuperAgent Frontend
 
 React / TypeScript / Vite 工作台，参考 [Shadcn Admin](https://github.com/satnaing/shadcn-admin) 的导航与工作区布局。组件采用 shadcn/ui / Radix、Tailwind CSS v4、Phosphor，执行拓扑使用 React Flow。
 
 需要 Node.js 22.13+。在仓库根目录运行：
 
 ```sh
-npm run dev -- serve
-npm run dev:web
+npm run dev
+# 仅启动前端
+npm run dev:frontend
 ```
 
-开发界面位于 http://localhost:5173，API 代理到 http://127.0.0.1:7420。`npm run build` 同时构建运行时和 Web，随后主服务直接提供静态控制台。
+`npm run dev` 会先安装 backend 和 frontend 的依赖，再并行启动两个项目。开发界面位于 http://localhost:5173，API 代理到 http://127.0.0.1:7420。`npm run build` 同时构建后端和前端，前端产物写入 `backend/dist/frontend`，随后主服务直接提供静态控制台。
 
 ## 页面
 
@@ -30,7 +31,7 @@ npm test
 npm run test:integrations
 # 显式调用已配置的真实模型，平台端点仍使用本地 HTTP 仿真：
 npm run verify:live
-npm --prefix web run lint
+npm --prefix frontend run lint
 ```
 
 shadcn/ui 组件为 CLI 生成的本地源码；本项目自行实现领域布局，没有复制模板业务逻辑。

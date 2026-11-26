@@ -26,15 +26,18 @@ jobs:
           cache: npm
           cache-dependency-path: |
             package-lock.json
-            web/package-lock.json
+            backend/package-lock.json
+            frontend/package-lock.json
           registry-url: "https://registry.npmjs.org"
-      - name: Install server dependencies
+      - name: Install root dependencies
         run: npm ci
-      - name: Install web dependencies
-        run: npm ci --prefix web
+      - name: Install backend dependencies
+        run: npm ci --prefix backend
+      - name: Install frontend dependencies
+        run: npm ci --prefix frontend
       - name: Publish to npm
-        # prepublishOnly runs typecheck + web lint + tests; prepack builds
-        # server+web, packs the tarball, and verifies a global install.
+        # prepublishOnly runs typecheck + frontend lint + tests; prepack builds
+        # backend+frontend, packs the tarball, and verifies a global install.
         run: npm publish --access public --provenance
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

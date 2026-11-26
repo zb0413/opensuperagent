@@ -28,10 +28,19 @@ const pizzaPackage = "@tomsun28/pizza";
 const env = { ...process.env, OPENSUPERAGENT_DATA_ROOT: join(root, "data") };
 delete env.DEEPSEEK_API_KEY;
 delete env.OPENSUPERAGENT_CONFIG;
+const windows = process.platform === "win32";
+const npmCli = process.env.npm_execpath;
 let child, app, remote;
 function command(args) {
-  const result = spawnSync("npm", args, { cwd: root, env, encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
+  const result = npmCli && npmCli.endsWith(".js") && existsSync(npmCli)
+    ? spawnSync(process.execPath, [npmCli, ...args], { cwd: root, env, encoding: "utf8" })
+    : spawnSync(windows ? "npm.cmd" : "npm", args, {
+        cwd: root,
+        env,
+        encoding: "utf8",
+        shell: windows,
+      });
+  assert.equal(result.status, 0, result.error?.message ?? result.stderr ?? `npm ${args.join(" ")} failed`);
   return result.stdout;
 }
 async function stopChild() {
@@ -51,8 +60,12 @@ try {
     "--no-fund",
     tarball,
   ]);
-  const installed = join(prefix, "lib/node_modules/opensuperagent");
-  const bin = join(prefix, "bin/opensuperagent");
+  const installed = windows
+    ? join(prefix, "node_modules/opensuperagent")
+    : join(prefix, "lib/node_modules/opensuperagent");
+  const bin = windows
+    ? join(prefix, "opensuperagent.cmd")
+    : join(prefix, "bin/opensuperagent");
   const sdkDir = join(installed, "node_modules", pizzaPackage);
   const manifest = JSON.parse(
     readFileSync(join(installed, "package.json"), "utf8"),
@@ -65,6 +78,8 @@ try {
   assert.match(readFileSync(join(installed, "README.md"), "utf8"), /开源落地实现/);
   assert.ok(existsSync(join(installed, "README.en.md")));
   assert.ok(existsSync(join(installed, "resource/flow.png")));
+  assert.ok(existsSync(join(installed, "backend/package.json")));
+  assert.ok(existsSync(join(installed, "backend/dist/frontend/index.html")));
   const sdkVersion = project.dependencies[pizzaPackage];
   assert.match(sdkVersion, /^\d+\.\d+\.\d+$/);
   assert.equal(manifest.dependencies[pizzaPackage], sdkVersion);
@@ -76,11 +91,11 @@ try {
     "llm/loop.js",
   ])
     assert.ok(
-      !existsSync(join(installed, "dist", file)),
+      !existsSync(join(installed, "backend/dist", file)),
       `stale production module: ${file}`,
     );
   const { ensurePizzaRuntime } = await import(
-    pathToFileURL(join(installed, "dist/session/pizza-agent.js")).href
+    pathToFileURL(join(installed, "backend/dist/session/pizza-agent.js")).href
   );
   await ensurePizzaRuntime();
   const configPath = join(root, "config.json");
@@ -95,11 +110,16 @@ try {
     cwd: root,
     env,
     encoding: "utf8",
+    shell: windows,
   });
-  assert.equal(init.status, 0, init.stderr);
+  assert.equal(init.status, 0, init.error?.message ?? init.stderr);
   assert.match(init.stdout, /Init complete/);
   let output = "";
-  child = spawn(bin, ["serve", "--config", configPath], { cwd: root, env });
+  child = spawn(bin, ["serve", "--config", configPath], {
+    cwd: root,
+    env,
+    shell: windows,
+  });
   child.stdout.on("data", (b) => {
     output += b;
   });
@@ -149,9 +169,11 @@ try {
     );
   });
   await new Promise((r) => remote.listen(0, "127.0.0.1", r));
-  const { App } = await import(pathToFileURL(join(installed, "dist/app.js")));
+  const { App } = await import(
+    pathToFileURL(join(installed, "backend/dist/app.js"))
+  );
   const { loadConfig } = await import(
-    pathToFileURL(join(installed, "dist/config.js"))
+    pathToFileURL(join(installed, "backend/dist/config.js"))
   );
   app = new App(loadConfig(configPath), { legacyLlm: null });
   app.settings.saveProvider({
@@ -194,8 +216,9 @@ try {
     env,
     encoding: "utf8",
     timeout: 15000,
+    shell: windows,
   });
-  assert.equal(missing.status, 1, missing.stderr);
+  assert.equal(missing.status, 1, missing.error?.message ?? missing.stderr);
   assert.match(missing.stderr, /@tomsun28\/pizza/);
   assert.doesNotMatch(missing.stdout, /\[api\]/);
   const report = {
@@ -211,6 +234,7 @@ try {
     cliInit: true,
     serverEngine: state.engine,
     webStatus: 200,
+    frontendAssetsIncluded: true,
     sdkWriteAndSubmit: true,
     staleEnginesAbsent: true,
     missingSdkFails: true,
@@ -230,5 +254,9 @@ try {
       remote.close(r);
       remote.closeAllConnections();
     });
-  rmSync(root, { recursive: true, force: true });
+  try {
+    rmSync(root, { recursive: true, force: true });
+  } catch (error) {
+    console.warn(`[verify] could not remove ${root}: ${error.message}`);
+  }
 }

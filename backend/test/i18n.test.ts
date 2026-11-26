@@ -7,10 +7,10 @@ import {
   parseLanguagePreference,
   resolveLocale,
   translate,
-} from "../web/src/i18n.ts";
-import { en } from "../web/src/locales/en.ts";
-import { zh } from "../web/src/locales/zh.ts";
-import { enData } from "../web/src/locales/en-data.ts";
+} from "../../frontend/src/i18n.ts";
+import { en } from "../../frontend/src/locales/en.ts";
+import { zh } from "../../frontend/src/locales/zh.ts";
+import { enData } from "../../frontend/src/locales/en-data.ts";
 
 it("selects Chinese or English from browser preferences and respects explicit user overrides", () => {
   assert.equal(parseLanguagePreference(null), "auto");
@@ -87,5 +87,5 @@ it("every static tr() key exists in both locales", () => {
       else if (/\.tsx?$/.test(file.name)) visitFile(path);
     }
   };
-  walk("web/src");
+  walk("../frontend/src");
 });

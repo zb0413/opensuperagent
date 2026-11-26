@@ -11,33 +11,36 @@
     "node": ">=22.13.0"
   },
   "files": [
-    "dist",
-    "seed",
-    "web/dist",
-    "config.example.yaml",
+    "backend/package.json",
+    "backend/dist",
+    "backend/seed",
+    "backend/config.example.yaml",
     "README.en.md",
     "resource"
   ],
   "bin": {
-    "opensuperagent": "./dist/cli.js"
+    "opensuperagent": "./backend/dist/cli.js"
   },
-  "main": "./dist/index.js",
+  "main": "./backend/dist/index.js",
   "scripts": {
     "prepack": "node scripts/prepare-package.mjs",
-    "build": "npm run clean && tsc -p tsconfig.json && npm run build:web",
-    "build:web": "npm --prefix web run build",
-    "dev": "tsx src/cli.ts",
-    "dev:web": "npm --prefix web run dev",
-    "start": "node dist/cli.js",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "tsx --test test/**/*.test.ts",
-    "test:integrations": "tsx --test test/adapters.test.ts test/feishu-websocket.test.ts test/delivery-concurrency.test.ts test/model-routing.test.ts test/settings.test.ts test/llm-validation.test.ts",
-    "verify:live": "tsx scripts/verify-native-live.ts",
-    "verify:catalog": "tsx scripts/verify-catalog-live.ts",
-    "test:pizza": "tsx --test test/pizza-runtime.test.ts test/model-routing.test.ts",
-    "clean": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true });\"",
+    "build": "npm run clean && npm run build:backend && npm run build:frontend",
+    "build:backend": "npm --prefix backend run build",
+    "build:frontend": "npm --prefix frontend run build",
+    "build:web": "npm run build:frontend",
+    "dev": "node scripts/dev.mjs",
+    "dev:backend": "npm --prefix backend run dev -- serve",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "start": "node backend/dist/cli.js",
+    "typecheck": "npm --prefix backend run typecheck",
+    "test": "npm --prefix backend run test",
+    "test:integrations": "npm --prefix backend run test:integrations",
+    "verify:live": "npm --prefix backend run verify:live",
+    "verify:catalog": "npm --prefix backend run verify:catalog",
+    "test:pizza": "npm --prefix backend run test:pizza",
+    "clean": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('backend/dist', { recursive: true, force: true });\"",
     "verify:package": "node scripts/verify-npm-package.mjs",
-    "prepublishOnly": "npm run typecheck && npm --prefix web run lint && npm test"
+    "prepublishOnly": "npm run typecheck && npm --prefix frontend run lint && npm test"
   },
   "dependencies": {
     "@larksuiteoapi/node-sdk": "^1.76.0",
@@ -53,10 +56,6 @@
     "ws": "^8.22.1"
   },
   "license": "Apache-2.0",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/thefullgc/opensuperagent.git"
-  },
   "homepage": "https://github.com/thefullgc/opensuperagent#readme",
   "bugs": {
     "url": "https://github.com/thefullgc/opensuperagent/issues"

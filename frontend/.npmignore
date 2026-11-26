@@ -1,0 +1,4 @@
+# npm pack: frontend output is written to backend/dist/frontend and whitelisted
+# via the root package.json "files" field; this file prevents frontend/.gitignore
+# from excluding generated assets from the tarball.
+node_modules

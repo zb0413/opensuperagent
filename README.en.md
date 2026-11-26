@@ -10,6 +10,12 @@ The goal: an agent that picks up messages from your workflow, keeps track of eac
 
 The project is still in its early stages. Join in to explore and improve it.
 
+## Project structure
+
+- `backend/`: CLI, API, task runtime, tests, seed data, and default configuration. Build output lives in `backend/dist`.
+- `frontend/`: React / Vite console. Builds write to `backend/dist/frontend`, which the backend serves as static assets.
+- `scripts/`: root scripts for development startup and release verification.
+
 ## Try it
 
 Requires **Node.js >= 22.13.0** and access to a model API.
@@ -28,14 +34,16 @@ Start with 10 Workers and 13 Skills covering development, testing, review, docum
 
 | Extension | Start here |
 | --- | --- |
-| Worker: role, tools, and model | [`seed/definitions`](seed/definitions) |
-| Skill: reusable instructions and resources | [`seed/skills`](seed/skills) |
-| Instance configuration | [`config.example.yaml`](config.example.yaml) |
+| Worker: role, tools, and model | [`backend/seed/definitions`](backend/seed/definitions) (`.yaml`/`.yml`/`.json`, YAML wins for same name) |
+| Skill: reusable instructions and resources | [`backend/seed/skills`](backend/seed/skills) (`SKILL.md` frontmatter can be overridden by `skill.yaml`) |
+| Instance configuration | [`backend/config.example.yaml`](backend/config.example.yaml) |
 
 ```sh
-opensuperagent def import ./my-worker.json
+opensuperagent def import ./my-worker.yaml
 opensuperagent skill import ./my-skill
 ```
+
+Worker definitions support both YAML and JSON. When both formats exist with the same base name (e.g. `backend.yaml` and `backend.json`), YAML wins. On ID conflicts across files, YAML definitions are applied last and override JSON ones. A `skill.yaml`/`skill.yml` inside a skill directory overrides `name` and `description` from `SKILL.md` frontmatter.
 
 Configuration and runtime data live in `~/.opensuperagent` by default. Select another configuration file with `--config <path>`.
 
@@ -45,13 +53,12 @@ All CLI commands, including `init`, select configuration in this order: `--confi
 
 ```sh
 npm ci
-npm ci --prefix web
-npm run dev -- serve
-# In another terminal
-npm run dev:web
+npm run dev
 ```
 
-Checks and build: `npm run typecheck`, `npm --prefix web run lint`, `npm test`, `npm run build`.
+`npm run dev` first installs dependencies for `backend` and `frontend`, then starts the backend (`127.0.0.1:7420`) and the frontend dev server (`http://localhost:5173`) concurrently. You can also run `npm run dev:backend` or `npm run dev:frontend` separately.
+
+Checks and build: `npm run typecheck`, `npm --prefix frontend run lint`, `npm test`, `npm run build`.
 
 Try it in your workflow, [open an issue](https://github.com/thefullgc/opensuperagent/issues), or contribute code to help turn these ideas into a useful everyday tool.
 

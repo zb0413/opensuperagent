@@ -56,9 +56,9 @@ function printHelp(): void {
 Commands:
   init [--config path]     Create data dirs, migrate schema, import seed
   serve [--config path]    Start main process (API + loops)
-  def import <file.json>   Import a worker definition
+  def import <file>        Import a worker definition (.json/.yaml/.yml)
   def export <id>          Print definition JSON
-  skill import <dir>       Import a skill directory (SKILL.md)
+  skill import <dir>       Import a skill directory (SKILL.md, optional skill.yaml)
   skill list               List skills
 
 Options:
@@ -124,7 +124,7 @@ async function cmdDef(args: string[]): Promise<void> {
   const store = Store.open(new DataPaths(config.instance.data_root).stateDb);
 
   if (sub === "import") {
-    if (!fileOrId) throw new Error("def import <file.json>");
+    if (!fileOrId) throw new Error("def import <file.json|.yaml|.yml>");
     const spec = importDefinitionFile(store, resolve(fileOrId));
     console.log(`Imported definition ${spec.id}`);
   } else if (sub === "export") {

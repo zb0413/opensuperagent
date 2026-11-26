@@ -514,7 +514,7 @@ export class ApiServer {
     if (!existsSync(target)) {
       res.writeHead(503, { "Content-Type": "text/plain; charset=utf-8" });
       res.end(
-        "Web console not built. Run: npm run build:web\nAPI is available under /api/*",
+        "Web console not built. Run: npm run build:frontend\nAPI is available under /api/*",
       );
       return;
     }
@@ -563,9 +563,10 @@ function formatHttpHost(host: string): string {
 
 function resolveWebRoot(): string {
   const candidates = [
-    resolve(__dirname, "../../web/dist"),
-    resolve(__dirname, "../web/dist"),
-    resolve(process.cwd(), "web/dist"),
+    resolve(__dirname, "../frontend"),
+    resolve(__dirname, "../../dist/frontend"),
+    resolve(process.cwd(), "backend/dist/frontend"),
+    resolve(process.cwd(), "dist/frontend"),
   ];
   for (const c of candidates) {
     if (existsSync(join(c, "index.html"))) return c;

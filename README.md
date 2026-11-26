@@ -12,6 +12,12 @@
 
 ![flow](./resource/flow.png)
 
+## 项目结构
+
+- `backend/`：CLI、API、任务运行时、测试、种子数据与默认配置；构建产物在 `backend/dist`。
+- `frontend/`：React / Vite 控制台；构建后写入 `backend/dist/frontend`，由后端统一提供静态页面。
+- `scripts/`：根项目脚本，负责开发启动与发布校验。
+
 ## 试试看
 
 需要 **Node.js >= 22.13.0**，以及可用的模型 API。
@@ -31,14 +37,16 @@ opensuperagent serve
 
 | 扩展 | 从这里开始 |
 | --- | --- |
-| Worker：角色、工具权限与模型 | [`seed/definitions`](seed/definitions) |
-| Skill：可复用的操作说明与资源 | [`seed/skills`](seed/skills) |
-| 实例配置 | [`config.example.yaml`](config.example.yaml) |
+| Worker：角色、工具权限与模型 | [`backend/seed/definitions`](backend/seed/definitions)（支持 `.yaml`/`.yml`/`.json`，同名 YAML 优先） |
+| Skill：可复用的操作说明与资源 | [`backend/seed/skills`](backend/seed/skills)（`SKILL.md` frontmatter 可用 `skill.yaml` 覆盖） |
+| 实例配置 | [`backend/config.example.yaml`](backend/config.example.yaml) |
 
 ```sh
-opensuperagent def import ./my-worker.json
+opensuperagent def import ./my-worker.yaml
 opensuperagent skill import ./my-skill
 ```
+
+Worker 定义同时支持 YAML 与 JSON；当同名文件并存（如 `backend.yaml` 与 `backend.json`）时，YAML 优先。不同文件 ID 冲突时，YAML 定义最后导入并覆盖 JSON 定义。Skill 目录下的 `skill.yaml`/`skill.yml` 可覆盖 `SKILL.md` frontmatter 中的 `name` 与 `description`。
 
 默认配置与运行数据保存在 `~/.opensuperagent`，可通过 `--config <路径>` 指定配置文件。
 
@@ -48,13 +56,12 @@ opensuperagent skill import ./my-skill
 
 ```sh
 npm ci
-npm ci --prefix web
-npm run dev -- serve
-# 另一个终端
-npm run dev:web
+npm run dev
 ```
 
-检查与构建：`npm run typecheck`、`npm --prefix web run lint`、`npm test`、`npm run build`。
+`npm run dev` 会先为 `backend` 和 `frontend` 安装依赖，再并行启动后端（`127.0.0.1:7420`）与前端开发服务器（`http://localhost:5173`）。也可以单独运行 `npm run dev:backend` 或 `npm run dev:frontend`。
+
+检查与构建：`npm run typecheck`、`npm --prefix frontend run lint`、`npm test`、`npm run build`。
 
 欢迎带着自己的工作场景来试用、提 [Issue](https://github.com/thefullgc/opensuperagent/issues) 或贡献代码，一起把这套思路打磨成好用的工具。
 
