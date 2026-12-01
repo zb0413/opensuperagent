@@ -1,101 +1,80 @@
-import type { Db } from "../db.js";
-import { row, rows } from "../db.js";
+import { currentClient } from "../client.js";
 import type { SkillFile, SkillMeta, WorkerDefinitionSpec } from "../../types.js";
 import { validateWorkerTools } from "../../worker/definition.js";
 import { nowIso } from "../../ids.js";
 
 export class CatalogRepo {
-  constructor(private readonly db: Db) {}
-
-  upsertDefinition(spec: WorkerDefinitionSpec, active = true): void {
+  async upsertDefinition(spec: WorkerDefinitionSpec, active = true): Promise<void> {
     validateWorkerTools(spec);
-    this.db
-      .prepare(
-        `INSERT INTO worker_definitions (id, spec, active, updated_at)
-         VALUES (?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET
-           spec = excluded.spec,
-           active = excluded.active,
-           updated_at = excluded.updated_at`,
-      )
-      .run(spec.id, JSON.stringify(spec), active ? 1 : 0, nowIso());
+    await currentClient().workerDefinition.upsert({
+      where: { id: spec.id },
+      create: {
+        id: spec.id,
+        spec: JSON.stringify(spec),
+        active: active ? 1 : 0,
+        updatedAt: nowIso(),
+      },
+      update: {
+        spec: JSON.stringify(spec),
+        active: active ? 1 : 0,
+        updatedAt: nowIso(),
+      },
+    });
   }
 
-  getDefinition(id: string): WorkerDefinitionSpec | null {
-    const r = row<{ spec: string }>(
-      this.db
-        .prepare("SELECT spec FROM worker_definitions WHERE id = ?")
-        .get(id),
-    );
+  async getDefinition(id: string): Promise<WorkerDefinitionSpec | null> {
+    const r = await currentClient().workerDefinition.findUnique({ where: { id } });
     return r ? (JSON.parse(r.spec) as WorkerDefinitionSpec) : null;
   }
 
-  listActiveDefinitions(): WorkerDefinitionSpec[] {
-    return rows<{ spec: string }>(
-      this.db
-        .prepare(
-          "SELECT spec FROM worker_definitions WHERE active = 1 ORDER BY id",
-        )
-        .all(),
-    ).map((r) => JSON.parse(r.spec) as WorkerDefinitionSpec);
+  async listActiveDefinitions(): Promise<WorkerDefinitionSpec[]> {
+    const rows = await currentClient().workerDefinition.findMany({
+      where: { active: 1 },
+      orderBy: { id: "asc" },
+    });
+    return rows.map((r) => JSON.parse(r.spec) as WorkerDefinitionSpec);
   }
 
-  upsertSkill(name: string, description: string): void {
-    this.db
-      .prepare(
-        `INSERT INTO skills (name, description, updated_at)
-         VALUES (?, ?, ?)
-         ON CONFLICT(name) DO UPDATE SET
-           description = excluded.description,
-           updated_at = excluded.updated_at`,
-      )
-      .run(name, description, nowIso());
+  async upsertSkill(name: string, description: string): Promise<void> {
+    await currentClient().skill.upsert({
+      where: { name },
+      create: { name, description, updatedAt: nowIso() },
+      update: { description, updatedAt: nowIso() },
+    });
   }
 
-  replaceSkillFiles(
+  async replaceSkillFiles(
     skillName: string,
     files: Omit<SkillFile, "skillName">[],
-  ): void {
-    this.db
-      .prepare("DELETE FROM skill_files WHERE skill_name = ?")
-      .run(skillName);
-    const stmt = this.db.prepare(
-      `INSERT INTO skill_files (skill_name, path, content, mode)
-       VALUES (?, ?, ?, ?)`,
-    );
-    for (const f of files) {
-      stmt.run(skillName, f.path, f.content, f.mode);
+  ): Promise<void> {
+    await currentClient().skillFile.deleteMany({ where: { skillName } });
+    if (files.length > 0) {
+      await currentClient().skillFile.createMany({
+        data: files.map((f) => ({
+          skillName,
+          path: f.path,
+          content: new Uint8Array(f.content),
+          mode: f.mode,
+        })),
+      });
     }
   }
 
-  listSkills(): SkillMeta[] {
-    return rows<{ name: string; description: string; updated_at: string }>(
-      this.db
-        .prepare(
-          "SELECT name, description, updated_at FROM skills ORDER BY name",
-        )
-        .all(),
-    ).map((r) => ({
+  async listSkills(): Promise<SkillMeta[]> {
+    const rows = await currentClient().skill.findMany({ orderBy: { name: "asc" } });
+    return rows.map((r) => ({
       name: r.name,
       description: r.description,
-      updatedAt: r.updated_at,
+      updatedAt: r.updatedAt,
     }));
   }
 
-  getSkillFiles(skillName: string): SkillFile[] {
-    return rows<{
-      skill_name: string;
-      path: string;
-      content: Uint8Array | Buffer;
-      mode: number;
-    }>(
-      this.db
-        .prepare(
-          "SELECT skill_name, path, content, mode FROM skill_files WHERE skill_name = ?",
-        )
-        .all(skillName),
-    ).map((r) => ({
-      skillName: r.skill_name,
+  async getSkillFiles(skillName: string): Promise<SkillFile[]> {
+    const rows = await currentClient().skillFile.findMany({
+      where: { skillName },
+    });
+    return rows.map((r) => ({
+      skillName: r.skillName,
       path: r.path,
       content: Buffer.from(r.content),
       mode: r.mode,

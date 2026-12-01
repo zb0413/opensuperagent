@@ -1,60 +1,51 @@
-import type { Db } from "../db.js";
-import { row, rows } from "../db.js";
+import { currentClient } from "../client.js";
 import type { InboxItem, InboxMode, InboxStatus } from "../../types.js";
 import { newId, nowIso } from "../../ids.js";
 
-interface InboxRow {
+function mapInbox(r: {
   id: string;
   target: string;
-  trigger_id: string;
+  triggerId: string;
   steer: number;
   mode: string;
   status: string;
-  run_id: string | null;
-  created_at: string;
-}
-
-function mapInbox(r: InboxRow): InboxItem {
+  runId: string | null;
+  createdAt: string;
+}): InboxItem {
   return {
     id: r.id,
     target: r.target,
-    triggerId: r.trigger_id,
+    triggerId: r.triggerId,
     steer: r.steer === 1,
     mode: r.mode as InboxMode,
     status: r.status as InboxStatus,
-    runId: r.run_id,
-    createdAt: r.created_at,
+    runId: r.runId,
+    createdAt: r.createdAt,
   };
 }
 
 export class InboxRepo {
-  constructor(private readonly db: Db) {}
-
-  insert(input: {
+  async insert(input: {
     target: string;
     triggerId: string;
     steer?: boolean;
     mode?: InboxMode;
-  }): InboxItem {
+  }): Promise<InboxItem> {
     const id = newId("inb");
     const createdAt = nowIso();
     const mode = input.mode ?? "execute";
     const status: InboxStatus = mode === "observe" ? "observed" : "pending";
-    this.db
-      .prepare(
-        `INSERT INTO inbox
-         (id, target, trigger_id, steer, mode, status, run_id, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, NULL, ?)`,
-      )
-      .run(
+    await currentClient().inbox.create({
+      data: {
         id,
-        input.target,
-        input.triggerId,
-        input.steer ? 1 : 0,
+        target: input.target,
+        triggerId: input.triggerId,
+        steer: input.steer ? 1 : 0,
         mode,
         status,
         createdAt,
-      );
+      },
+    });
     return {
       id,
       target: input.target,
@@ -67,82 +58,79 @@ export class InboxRepo {
     };
   }
 
-  insertOrGet(input: {
+  async insertOrGet(input: {
     target: string;
     triggerId: string;
     steer?: boolean;
     mode?: InboxMode;
-  }): { item: InboxItem; created: boolean } {
-    const existing = this.findByTargetTrigger(input.target, input.triggerId);
+  }): Promise<{ item: InboxItem; created: boolean }> {
+    const existing = await this.findByTargetTrigger(input.target, input.triggerId);
     if (existing) return { item: existing, created: false };
     try {
-      return { item: this.insert(input), created: true };
+      return { item: await this.insert(input), created: true };
     } catch (err) {
-      const again = this.findByTargetTrigger(input.target, input.triggerId);
+      const again = await this.findByTargetTrigger(input.target, input.triggerId);
       if (again) return { item: again, created: false };
       throw err;
     }
   }
 
-  findByTargetTrigger(target: string, triggerId: string): InboxItem | null {
-    const r = row<InboxRow>(
-      this.db
-        .prepare(
-          "SELECT * FROM inbox WHERE target = ? AND trigger_id = ?",
-        )
-        .get(target, triggerId),
-    );
+  async findByTargetTrigger(target: string, triggerId: string): Promise<InboxItem | null> {
+    const r = await currentClient().inbox.findUnique({
+      where: { target_triggerId: { target, triggerId } },
+    });
     return r ? mapInbox(r) : null;
   }
 
-  listPending(target: string): InboxItem[] {
-    return rows<InboxRow>(
-      this.db
-        .prepare(
-          `SELECT * FROM inbox
-           WHERE target = ? AND mode = 'execute' AND status = 'pending'
-           ORDER BY created_at`,
-        )
-        .all(target),
-    ).map(mapInbox);
+  async listPending(target: string): Promise<InboxItem[]> {
+    const rows = await currentClient().inbox.findMany({
+      where: { target, mode: "execute", status: "pending" },
+      orderBy: { createdAt: "asc" },
+    });
+    return rows.map(mapInbox);
   }
 
-  listAccepted(runId: string): InboxItem[] {
-    return rows<InboxRow>(
-      this.db
-        .prepare(
-          `SELECT * FROM inbox
-           WHERE run_id = ? AND mode = 'execute' AND status = 'accepted'
-           ORDER BY created_at, rowid`,
-        )
-        .all(runId),
-    ).map(mapInbox);
+  async listAccepted(runId: string): Promise<InboxItem[]> {
+    const rows = await currentClient().inbox.findMany({
+      where: { runId, mode: "execute", status: "accepted" },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    return rows.map(mapInbox);
   }
 
-  bindToRun(ids: string[], runId: string): void {
-    const stmt = this.db.prepare(
-      "UPDATE inbox SET run_id = ?, status = 'accepted' WHERE id = ? AND mode = 'execute' AND status = 'pending'",
-    );
-    for (const id of ids) {
-      stmt.run(runId, id);
-    }
+  async bindToRun(ids: string[], runId: string): Promise<void> {
+    await currentClient().inbox.updateMany({
+      where: {
+        id: { in: ids },
+        mode: "execute",
+        status: "pending",
+      },
+      data: { runId, status: "accepted" },
+    });
   }
 
-  markDone(ids: string[]): void {
-    const stmt = this.db.prepare(
-      "UPDATE inbox SET status = 'done' WHERE id = ? AND status IN ('pending', 'accepted')",
-    );
-    for (const id of ids) {
-      stmt.run(id);
-    }
+  async markDone(ids: string[]): Promise<void> {
+    await currentClient().inbox.updateMany({
+      where: {
+        id: { in: ids },
+        status: { in: ["pending", "accepted"] },
+      },
+      data: { status: "done" },
+    });
   }
 
-  cancelPending(target: string): number {
-    const result = this.db
-      .prepare(
-        "UPDATE inbox SET status = 'cancelled' WHERE target = ? AND mode = 'execute' AND status = 'pending'",
-      )
-      .run(target);
-    return Number(result.changes);
+  async cancelPending(target: string): Promise<number> {
+    const result = await currentClient().inbox.updateMany({
+      where: { target, mode: "execute", status: "pending" },
+      data: { status: "cancelled" },
+    });
+    return result.count;
+  }
+
+  async existsForRun(triggerId: string, runId: string): Promise<boolean> {
+    const count = await currentClient().inbox.count({
+      where: { triggerId, target: "router", runId },
+    });
+    return count > 0;
   }
 }

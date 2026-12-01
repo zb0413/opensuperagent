@@ -14,6 +14,11 @@ import { SettingsError } from "../settings/store.js";
 import { LlmClient } from "../llm/client.js";
 import { ZodError } from "zod";
 import { ConsoleView } from "./console-view.js";
+import {
+  WorkspacePathError,
+  workspaceFile,
+  workspaceSnapshot,
+} from "./workspace-view.js";
 
 type SseClient = { res: ServerResponse; id: string };
 
@@ -112,10 +117,10 @@ export class ApiServer {
       ) {
         const name = path.split("/")[2] as "github" | "feishu" | "webhook";
         const raw = await readBody(req);
-        const normalized = this.app.adapters[name].receive(raw, req.headers);
+        const normalized = await this.app.adapters[name].receive(raw, req.headers);
         if ("challenge" in normalized || "ignored" in normalized)
           return json(res, 200, normalized);
-        const accepted = this.app.submitExternal(normalized);
+        const accepted = await this.app.submitExternal(normalized);
         // Persisted before ACK. Model calls and outbound HTTP never hold this response open.
         json(res, 200, {
           ok: true,
@@ -131,7 +136,7 @@ export class ApiServer {
       if (req.method === "GET" && path === "/health") {
         return json(res, 200, {
           ok: true,
-          tasks: this.app.store.tasks.countActive(),
+          tasks: await this.app.store.tasks.countActive(),
           web: existsSync(join(this.webRoot, "index.html")),
         });
       }
@@ -154,7 +159,7 @@ export class ApiServer {
       if (req.method === "GET" && path === "/api/settings")
         return json(res, 200, this.app.settings.snapshot());
       if (req.method === "PUT" && path === "/api/settings/providers") {
-        const result = this.app.settings.saveProvider(await readJson(req));
+        const result = await this.app.settings.saveProvider(await readJson(req));
         this.app.events.emit({
           scope: "system",
           kind: "settings",
@@ -169,12 +174,12 @@ export class ApiServer {
         return json(
           res,
           200,
-          this.app.settings.removeProvider(
+          await this.app.settings.removeProvider(
             decodeURIComponent(path.split("/")[4]!),
           ),
         );
       if (req.method === "PUT" && path === "/api/settings/routing") {
-        const result = this.app.settings.saveRouting(await readJson(req));
+        const result = await this.app.settings.saveRouting(await readJson(req));
         this.app.events.emit({
           scope: "system",
           kind: "settings",
@@ -187,7 +192,7 @@ export class ApiServer {
         /^\/api\/settings\/adapters\/(github|feishu|webhook)$/.test(path)
       ) {
         const name = path.split("/")[4]!;
-        const result = this.app.settings.saveAdapter(name, await readJson(req));
+        const result = await this.app.settings.saveAdapter(name, await readJson(req));
         if (name === "feishu") this.app.feishuConnection.reconcile();
         this.app.events.emit({
           scope: "system",
@@ -260,7 +265,7 @@ export class ApiServer {
         const body = await readJson(req);
         if (body.status !== "sent" && body.status !== "failed")
           throw new HttpError(400, "Confirm sent or failed");
-        const changed = this.app.store.deliveries.markStatus(
+        const changed = await this.app.store.deliveries.markStatus(
           id,
           "unknown",
           body.status,
@@ -281,10 +286,10 @@ export class ApiServer {
 
       const view = new ConsoleView(this.app);
       if (req.method === "GET" && path === "/api/overview") {
-        return json(res, 200, view.overview());
+        return json(res, 200, await view.overview());
       }
       if (req.method === "GET" && /^\/api\/router\/runs\/run_[a-zA-Z0-9]+$/.test(path)) {
-        const trace = view.routerRun(path.split("/")[4]!);
+        const trace = await view.routerRun(path.split("/")[4]!);
         return json(res, trace ? 200 : 404, trace ?? { error: "not found" });
       }
       if (req.method === "GET" && path === "/api/messages") {
@@ -297,22 +302,51 @@ export class ApiServer {
         return json(
           res,
           200,
-          view.messages(url.searchParams.get("source") || undefined, offset),
+          await view.messages(url.searchParams.get("source") || undefined, offset),
         );
       }
       if (req.method === "GET" && path.match(/^\/api\/tasks\/[^/]+\/flow$/)) {
-        const flow = view.taskFlow(path.split("/")[3]!);
+        const flow = await view.taskFlow(path.split("/")[3]!);
         return json(res, flow ? 200 : 404, flow ?? { error: "not found" });
+      }
+      if (
+        req.method === "GET" &&
+        path.match(/^\/api\/tasks\/[^/]+\/workspace$/)
+      ) {
+        const task = await this.app.store.tasks.get(path.split("/")[3]!);
+        if (!task) return json(res, 404, { error: "not found" });
+        return json(res, 200, workspaceSnapshot(task));
+      }
+      if (
+        req.method === "GET" &&
+        path.match(/^\/api\/tasks\/[^/]+\/workspace\/file$/)
+      ) {
+        const task = await this.app.store.tasks.get(path.split("/")[3]!);
+        if (!task) return json(res, 404, { error: "not found" });
+        const candidate = url.searchParams.get("path");
+        if (!candidate) return json(res, 400, { error: "path required" });
+        const kind =
+          url.searchParams.get("kind") === "change" ? "change" : "artifact";
+        try {
+          return json(
+            res,
+            200,
+            workspaceFile(task, candidate, kind, url.searchParams.get("status")),
+          );
+        } catch (error) {
+          if (error instanceof WorkspacePathError)
+            return json(res, 403, { error: error.message });
+          throw error;
+        }
       }
       if (req.method === "GET" && path.match(/^\/api\/skills\/[^/]+$/)) {
         const name = decodeURIComponent(path.split("/")[3]!);
-        const skill = this.app.store.catalog
-          .listSkills()
+        const skill = (await this.app.store.catalog.listSkills())
           .find((s) => s.name === name);
         if (!skill) return json(res, 404, { error: "not found" });
         return json(res, 200, {
           ...skill,
-          files: this.app.store.catalog.getSkillFiles(name).map((f) => ({
+          files: (await this.app.store.catalog.getSkillFiles(name)).map((f) => ({
             path: f.path,
             content: f.content.subarray(0, 262144).toString("utf8"),
             truncated: f.content.length > 262144,
@@ -323,19 +357,21 @@ export class ApiServer {
       if (req.method === "GET" && path === "/api/tasks") {
         const status = url.searchParams.get("status") ?? undefined;
         const tasks = status
-          ? this.app.store.tasks.list({ status: status as never })
-          : this.app.store.tasks.list();
+          ? await this.app.store.tasks.list({ status: status as never })
+          : await this.app.store.tasks.list();
         return json(res, 200, { tasks });
       }
 
       if (req.method === "GET" && path.match(/^\/api\/tasks\/[^/]+$/)) {
         const id = path.split("/")[3]!;
-        const task = this.app.store.tasks.get(id);
+        const task = await this.app.store.tasks.get(id);
         if (!task) return json(res, 404, { error: "not found" });
-        const inbox = this.app.store.inbox.listPending(id);
-        const op = this.app.store.operations.findActiveForTask(id);
-        const journal = this.app.events.list(id, 200);
-        const origin = this.app.store.triggers.get(task.originTriggerId);
+        const [inbox, op, journal, origin] = await Promise.all([
+          this.app.store.inbox.listPending(id),
+          this.app.store.operations.findActiveForTask(id),
+          this.app.events.list(id, 200),
+          this.app.store.triggers.get(task.originTriggerId),
+        ]);
         return json(res, 200, { task, inbox, operation: op, journal, origin });
       }
 
@@ -343,7 +379,7 @@ export class ApiServer {
         const body = await readJson(req);
         const text = String(body.text ?? body.objective ?? "");
         if (!text) return json(res, 400, { error: "text required" });
-        const result = this.app.submitConsole({ text });
+        const result = await this.app.submitConsole({ text });
         void this.app.pump();
         return json(res, 201, result);
       }
@@ -356,7 +392,7 @@ export class ApiServer {
         const body = await readJson(req);
         const text = String(body.text ?? "");
         if (!text) return json(res, 400, { error: "text required" });
-        const result = this.app.submitConsole({
+        const result = await this.app.submitConsole({
           text,
           taskId,
           steer: !!body.steer,
@@ -367,7 +403,7 @@ export class ApiServer {
 
       if (req.method === "POST" && path.match(/^\/api\/tasks\/[^/]+\/stop$/)) {
         const taskId = path.split("/")[3]!;
-        const result = this.app.submitConsole({
+        const result = await this.app.submitConsole({
           text: `/stop ${taskId}`,
           stopTaskId: taskId,
         });
@@ -376,8 +412,10 @@ export class ApiServer {
       }
 
       if (req.method === "GET" && path === "/api/router") {
-        const items = this.app.store.inbox.listPending("router");
-        const journal = this.app.events.list("router", 100);
+        const [items, journal] = await Promise.all([
+          this.app.store.inbox.listPending("router"),
+          this.app.events.list("router", 100),
+        ]);
         return json(res, 200, { items, journal });
       }
 
@@ -385,7 +423,7 @@ export class ApiServer {
         const body = await readJson(req);
         const text = String(body.text ?? "");
         if (!text) return json(res, 400, { error: "text required" });
-        const result = this.app.submitConsole({
+        const result = await this.app.submitConsole({
           text,
           threadId: "console:router",
         });
@@ -395,12 +433,12 @@ export class ApiServer {
 
       if (req.method === "GET" && path === "/api/definitions") {
         return json(res, 200, {
-          definitions: this.app.store.catalog.listActiveDefinitions(),
+          definitions: await this.app.enabledDefinitions(),
         });
       }
 
       if (req.method === "GET" && path === "/api/skills") {
-        return json(res, 200, { skills: this.app.store.catalog.listSkills() });
+        return json(res, 200, { skills: await this.app.store.catalog.listSkills() });
       }
 
       if (req.method === "GET" && path === "/api/deliveries") {
@@ -408,27 +446,25 @@ export class ApiServer {
         const target = url.searchParams.get("target");
         if (target) {
           return json(res, 200, {
-            deliveries: this.app.store.deliveries.listByTarget(channel, target),
+            deliveries: await this.app.store.deliveries.listByTarget(channel, target),
           });
         }
         return json(res, 200, {
-          deliveries: this.app.store.deliveries.listPending(),
+          deliveries: await this.app.store.deliveries.listPending(),
         });
       }
 
       if (req.method === "GET" && path === "/api/journal") {
         const scope = url.searchParams.get("scope") ?? undefined;
         return json(res, 200, {
-          events: this.app.events.list(scope, 200),
+          events: await this.app.events.list(scope, 200),
         });
       }
 
       if (req.method === "GET" && path === "/api/pending") {
         return json(res, 200, {
-          operations: this.app.store.operations.listUnknown(),
-          deliveries: this.app.store.db
-            .prepare("SELECT * FROM deliveries WHERE status = 'unknown'")
-            .all(),
+          operations: await this.app.store.operations.listUnknown(),
+          deliveries: await this.app.store.deliveries.listUnknown(),
         });
       }
 
@@ -439,7 +475,7 @@ export class ApiServer {
         const id = path.split("/")[3]!;
         const body = await readJson(req);
         const status = body.status === "succeeded" ? "succeeded" : "failed";
-        const ok = this.app.store.operations.finish(
+        const ok = await this.app.store.operations.finish(
           id,
           ["unknown"],
           status,
@@ -453,14 +489,15 @@ export class ApiServer {
           dataRoot: this.app.paths.root,
           listen: this.app.config.console.listen,
           maxActiveTasks: this.app.config.instance.max_active_tasks,
-          activeTasks: this.app.store.tasks.countActive(),
-          openTasks: this.app.store.tasks.listOpen().length,
-          unknownOps: this.app.store.operations.listUnknown().length,
-          pendingDeliveries: this.app.store.deliveries.listPending().length,
-          definitions: this.app.store.catalog.listActiveDefinitions().length,
-          skills: this.app.store.catalog.listSkills().length,
+          activeTasks: await this.app.store.tasks.countActive(),
+          openTasks: (await this.app.store.tasks.listOpen()).length,
+          unknownOps: (await this.app.store.operations.listUnknown()).length,
+          pendingDeliveries: (await this.app.store.deliveries.listPending()).length,
+          definitions: (await this.app.enabledDefinitions()).length,
+          skills: (await this.app.store.catalog.listSkills()).length,
           agent: this.app.agentMode,
           engine: this.app.engineMode,
+          agentType: this.app.engineMode,
         });
       }
 

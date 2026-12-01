@@ -154,6 +154,42 @@ export interface TaskFlow {
     createdAt: string;
   }[];
 }
+export interface IngressResult {
+  trigger: { id: string };
+  duplicate?: boolean;
+}
+
+export interface WorkspaceChangeView {
+  path: string;
+  status: string;
+  isUntracked: boolean;
+}
+
+export interface WorkspaceArtifactView {
+  path: string;
+  displayPath: string;
+  exists: boolean;
+  size: number | null;
+}
+
+export interface WorkspaceSnapshot {
+  taskId: string;
+  mode: "git" | "plain" | "unavailable";
+  changes: WorkspaceChangeView[];
+  artifacts: WorkspaceArtifactView[];
+  message: string | null;
+}
+
+export interface WorkspaceFileView {
+  taskId: string;
+  path: string;
+  kind: "change" | "artifact";
+  status: string | null;
+  content: string;
+  truncated: boolean;
+  message: string | null;
+}
+
 export interface SystemInfo {
   dataRoot: string;
   listen: string;
@@ -210,6 +246,10 @@ export interface ProviderConfig {
   baseUrl: string;
   models: string[];
   maxTokens: number;
+  contextWindow?: number;
+  temperature?: number;
+  topP?: number;
+  samplingParams?: Record<string, string | number | boolean>;
   apiKeyConfigured: boolean;
 }
 export interface ModelSelection {
@@ -219,6 +259,8 @@ export interface ModelSelection {
 export interface ModelRouting {
   router: ModelSelection | null;
   worker: ModelSelection | null;
+  // Optional; falls back to the Router route when unset.
+  watchdog?: ModelSelection | null;
   profiles: Record<string, ModelSelection>;
 }
 export interface RuntimeSettings {
@@ -306,6 +348,18 @@ export const api = {
       warning?: string;
     }>(`/api/settings/adapters/${id}/test`, { method: "POST", body: "{}" }),
   overview: () => req<Overview>("/api/overview"),
+  tasks: () => req<{ tasks: Task[] }>("/api/tasks"),
+  workspaceSnapshot: (id: string) =>
+    req<WorkspaceSnapshot>(`/api/tasks/${encodeURIComponent(id)}/workspace`),
+  workspaceFile: (
+    id: string,
+    path: string,
+    kind: "change" | "artifact",
+    status: string | null = null,
+  ) =>
+    req<WorkspaceFileView>(
+      `/api/tasks/${encodeURIComponent(id)}/workspace/file?path=${encodeURIComponent(path)}&kind=${kind}${status ? `&status=${encodeURIComponent(status)}` : ""}`,
+    ),
   routerTrace: (id: string, signal?: AbortSignal) => req<RouterTrace>(`/api/router/runs/${encodeURIComponent(id)}`, { signal }),
   flow: (id: string) =>
     req<TaskFlow>(`/api/tasks/${encodeURIComponent(id)}/flow`),
@@ -324,7 +378,10 @@ export const api = {
       body: "{}",
     }),
   createTask: (text: string) =>
-    req("/api/tasks", { method: "POST", body: JSON.stringify({ text }) }),
+    req<IngressResult>("/api/tasks", {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    }),
   routerMessage: (text: string) =>
     req("/api/router/messages", {
       method: "POST",

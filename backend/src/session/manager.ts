@@ -3,12 +3,9 @@ import { DatabaseSync } from "node:sqlite";
 import { dirname } from "node:path";
 import type { Store } from "../storage/index.js";
 import type { DataPaths } from "../paths.js";
-import type { SessionRow, Run, InboxItem } from "../types.js";
+import type { SessionRow, Run, InboxItem, AgentType } from "../types.js";
 import { TaggingStore } from "./tagging-store.js";
 
-/**
- * Pizza session execution boundary.
- */
 export interface SessionFacadeHandle {
   session: SessionRow;
   tagging: TaggingStore | null;
@@ -22,6 +19,7 @@ export type FacadeFactory = (input: {
   cwd?: string;
   systemPrompt?: string;
   model?: string;
+  agentType?: AgentType;
 }) => Promise<SessionFacadeHandle>;
 
 export class SessionManager {
@@ -33,7 +31,7 @@ export class SessionManager {
     private readonly facadeFactory: FacadeFactory,
   ) {}
 
-  ensureSession(owner: string): SessionRow {
+  async ensureSession(owner: string): Promise<SessionRow> {
     const eventsPath = this.paths.sessionEvents(owner, "main");
     mkdirSync(dirname(eventsPath), { recursive: true });
     return this.store.sessions.ensure(owner, eventsPath);
@@ -41,17 +39,23 @@ export class SessionManager {
 
   async open(
     owner: string,
-    opts?: { cwd?: string; systemPrompt?: string; model?: string },
+    opts?: {
+      cwd?: string;
+      systemPrompt?: string;
+      model?: string;
+      agentType?: AgentType;
+    },
   ): Promise<SessionFacadeHandle> {
     const existing = this.facades.get(owner);
     if (existing) return existing;
 
-    const session = this.ensureSession(owner);
+    const session = await this.ensureSession(owner);
     const handle = await this.facadeFactory({
       session,
       cwd: opts?.cwd,
       systemPrompt: opts?.systemPrompt,
       model: opts?.model,
+      agentType: opts?.agentType,
     });
     this.facades.set(owner, handle);
     return handle;
@@ -61,88 +65,75 @@ export class SessionManager {
     return this.facades.get(owner);
   }
 
-  isIdle(owner: string): boolean {
-    const session = this.store.sessions.getByOwner(owner);
+  async isIdle(owner: string): Promise<boolean> {
+    const session = await this.store.sessions.getByOwner(owner);
     if (!session) return true;
-    return this.store.runs.findActive(session.id)?.status !== "submitted";
+    return (await this.store.runs.findActive(session.id))?.status !== "submitted";
   }
 
-  /**
-   * Create a Run, bind pending inbox items, and build the prompt to submit.
-   * Returns null if session busy or inbox empty.
-   */
-  beginRun(
+  async beginRun(
     owner: string,
-    formatPrompt: (items: InboxItem[]) => string,
-  ): { run: Run; items: InboxItem[]; promptText: string } | null {
-    if (!this.isIdle(owner)) return null;
-    const session = this.ensureSession(owner);
-    return this.store.transaction(() => {
-      // Re-check single-writer inside tx
-      const existing = this.store.runs.findActive(session.id);
+    formatPrompt: (items: InboxItem[]) => string | Promise<string>,
+  ): Promise<{ run: Run; items: InboxItem[]; promptText: string } | null> {
+    if (!(await this.isIdle(owner))) return null;
+    const session = await this.ensureSession(owner);
+    return this.store.transaction(async () => {
+      const existing = await this.store.runs.findActive(session.id);
       if (existing?.status === "submitted") return null;
       if (existing?.status === "pending") {
-        const items = this.store.inbox.listAccepted(existing.id);
+        const items = await this.store.inbox.listAccepted(existing.id);
         if (!items.length) return null;
-        return { run: existing, items, promptText: formatPrompt(items) };
+        return { run: existing, items, promptText: await formatPrompt(items) };
       }
-      const pending = this.store.inbox.listPending(owner);
+      const pending = await this.store.inbox.listPending(owner);
       if (pending.length === 0) return null;
 
-      const run = this.store.runs.create(session.id);
-      this.store.inbox.bindToRun(
-        pending.map((i) => i.id),
-        run.id,
-      );
-      const promptText = formatPrompt(pending);
+      const run = await this.store.runs.create(session.id);
+      await this.store.inbox.bindToRun(pending.map((i) => i.id), run.id);
+      const promptText = await formatPrompt(pending);
       return { run, items: pending, promptText };
     });
   }
 
   async recoverIncomplete(): Promise<number> {
-    const incomplete = this.store.runs.listIncomplete();
+    const incomplete = await this.store.runs.listIncomplete();
     for (const run of incomplete) {
-      const session = this.store.sessions.get(run.sessionId)!;
-      const receipt = readPizzaReceipt(session, run.id);
-      this.store.transaction(() => {
-        const accepted = this.store.inbox
-          .listAccepted(run.id)
-          .map((item) => item.id);
+      const session = (await this.store.sessions.get(run.sessionId))!;
+      const agentReceipt = await this.store.agentReceipts.get(run.id);
+      const receipt =
+        agentReceipt?.status === "completed"
+          ? { completed: true, aborted: false, failed: false }
+          : agentReceipt?.status === "aborted"
+            ? { completed: true, aborted: true, failed: false }
+            : agentReceipt?.status === "failed"
+              ? { completed: true, aborted: false, failed: true }
+              : readPizzaReceipt(session, run.id);
+      await this.store.transaction(async () => {
+        const accepted = (await this.store.inbox.listAccepted(run.id)).map((item) => item.id);
         const task =
-          session.owner === "router"
-            ? null
-            : this.store.tasks.get(session.owner);
+          session.owner === "router" ? null : await this.store.tasks.get(session.owner);
         if (receipt?.completed) {
-          this.store.runs.transition(
+          await this.store.runs.transition(
             run.id,
             run.status,
-            receipt.failed
-              ? "failed"
-              : receipt.aborted
-                ? "aborted"
-                : "completed",
+            receipt.failed ? "failed" : receipt.aborted ? "aborted" : "completed",
           );
-          this.store.inbox.markDone(accepted);
+          await this.store.inbox.markDone(accepted);
         } else if (
           !receipt &&
           accepted.length &&
           (!task || !this.store.tasks.isTerminal(task.status))
         ) {
-          // Submission never reached Pizza. Reuse the same Run and bound inputs.
-          this.store.runs.transition(run.id, run.status, "pending");
+          await this.store.runs.transition(run.id, run.status, "pending");
         } else {
-          this.store.runs.transition(run.id, run.status, "failed");
-          this.store.inbox.markDone(accepted);
+          await this.store.runs.transition(run.id, run.status, "failed");
+          await this.store.inbox.markDone(accepted);
           if (receipt && (!task || !this.store.tasks.isTerminal(task.status))) {
-            const actions = this.store.db
-              .prepare(
-                "SELECT tool, result FROM tool_actions WHERE run_id = ? ORDER BY created_at",
-              )
-              .all(run.id);
+            const actions = await this.store.toolActions.listByRun(run.id);
             const externalId = `run-recovery:${run.id}`;
             const trigger =
-              this.store.triggers.findByExternal("system", externalId) ??
-              this.store.triggers.insert({
+              (await this.store.triggers.findByExternal("system", externalId)) ??
+              (await this.store.triggers.insert({
                 source: "system",
                 externalId,
                 threadId: null,
@@ -150,8 +141,8 @@ export class SessionManager {
                 payloadRef: `run:${run.id}`,
                 preview: `Resume interrupted Run ${run.id}. Original inputs and tool results are in the session history. Inspect workspace and current Tasks before continuing; do not repeat committed side effects. Committed application actions: ${JSON.stringify(actions)}.`,
                 status: "routed",
-              });
-            this.store.inbox.insertOrGet({
+              }));
+            await this.store.inbox.insertOrGet({
               target: session.owner,
               triggerId: trigger.id,
             });

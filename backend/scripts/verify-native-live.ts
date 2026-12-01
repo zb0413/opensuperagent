@@ -14,19 +14,22 @@ import { ApiServer } from "../src/api/server.js";
 import { loadConfig } from "../src/config.js";
 import { loadLlmConfig } from "../src/llm/client.js";
 import { SettingsStore } from "../src/settings/store.js";
+import { Store } from "../src/storage/index.js";
 import { importSeed } from "../src/catalog/index.js";
 import { hmac } from "../src/channels/http.js";
 import { httpServer, jsonBody, delay } from "../test/helpers/harness.js";
 
 async function main() {
   const config = loadConfig();
-  const current = new SettingsStore(config.instance.data_root, loadLlmConfig());
+  const bootstrap = await Store.open(config);
+  const current = await SettingsStore.open(bootstrap, loadLlmConfig());
   if (!current.ready)
     throw new Error(
       "Configure Router and Worker LLM routes before running this explicit live test",
     );
   const router = current.resolve("router");
   const worker = current.resolve("worker", "worker-strong");
+  await bootstrap.close();
   const dir = mkdtempSync(join(tmpdir(), "osa-live-native-"));
   const replies: { channel: string; text: string }[] = [];
   const transport = await httpServer(async (req, res) => {
@@ -69,14 +72,14 @@ async function main() {
   config.console.listen = "127.0.0.1:0";
   config.router.instructions =
     "This is an isolated transport verification. For each incoming file creation request, create a coding Task. Do not reply directly. Each Worker must write and read the requested file, then _submit_result with the verified file content. Keep each channel in its own Task.";
-  const app = new App(config, { legacyLlm: null });
-  importSeed(app.store, resolve("seed"));
+  const app = await App.create(config, { legacyLlm: null });
+  await importSeed(app.store, resolve("seed"));
   const api = new ApiServer(app);
   for (const [id, value] of [
     ["live-router", router],
     ["live-worker", worker],
   ] as const)
-    app.settings.saveProvider({
+    await app.settings.saveProvider({
       id,
       name: id,
       protocol: value.protocol ?? "openai-compatible",
@@ -85,12 +88,12 @@ async function main() {
       models: [value.routerModel],
       maxTokens: Math.min(4096, value.maxTokens ?? 4096),
     });
-  app.settings.saveRouting({
+  await app.settings.saveRouting({
     router: { providerId: "live-router", model: router.routerModel },
     worker: { providerId: "live-worker", model: worker.workerModel },
     profiles: {},
   });
-  app.settings.saveAdapter("github", {
+  await app.settings.saveAdapter("github", {
     enabled: true,
     apiBaseUrl: transport.url,
     token: "isolated-gh-token",
@@ -98,7 +101,7 @@ async function main() {
     repos: ["sandbox/opensuperagent"],
     actors: ["test-owner"],
   });
-  app.settings.saveAdapter("feishu", {
+  await app.settings.saveAdapter("feishu", {
     receiveMode: "webhook",
     enabled: true,
     apiBaseUrl: transport.url + "/open-apis",
@@ -107,7 +110,7 @@ async function main() {
     verificationToken: "isolated-verify",
     chats: ["oc_isolated"],
   });
-  app.settings.saveAdapter("webhook", {
+  await app.settings.saveAdapter("webhook", {
     enabled: true,
     secret: "isolated-inbound",
     outboundSecret: "isolated-outbound",

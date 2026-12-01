@@ -7,11 +7,23 @@ import { loadSkillsFromDir } from "@tomsun28/pizza";
 import { temporaryApp } from "./helpers/harness.js";
 import { importDefinitionFile } from "../src/catalog/import.js";
 
+function pythonCommand(): string {
+  for (const command of ["python3", "python"]) {
+    try {
+      execFileSync(command, ["--version"], { stdio: "ignore" });
+      return command;
+    } catch {
+      // Try the next interpreter name.
+    }
+  }
+  throw new Error("Python is required to run the data-quality skill");
+}
+
 it("imports all specialized Workers with valid tools, useful skills and immutable per-Task snapshots", async () => {
-  const h = temporaryApp();
+  const h = await temporaryApp();
   try {
-    const definitions = h.app.store.catalog.listActiveDefinitions();
-    const skills = h.app.store.catalog.listSkills();
+    const definitions = await h.app.store.catalog.listActiveDefinitions();
+    const skills = await h.app.store.catalog.listSkills();
     assert.equal(definitions.length, 10);
     assert.equal(skills.length, 13);
     const allowed = new Set(["_read", "_write", "_edit", "_skill"]);
@@ -25,10 +37,10 @@ it("imports all specialized Workers with valid tools, useful skills and immutabl
           skills.some((skill) => skill.name === name),
           `${definition.id} references missing ${name}`,
         );
-      const origin = h.app.submitConsole({
+      const origin = (await h.app.submitConsole({
         text: `Simulate ${definition.id}`,
-      }).trigger;
-      const { taskId } = h.app.routerTools.startTask({
+      })).trigger;
+      const { taskId } = await h.app.routerTools.startTask({
         sessionId: "router",
         runId: "catalog-test",
         toolCallId: `start-${definition.id}`,
@@ -49,7 +61,7 @@ it("imports all specialized Workers with valid tools, useful skills and immutabl
           "data-quality/scripts/profile_csv.py",
         );
         const before = readFileSync(path, "utf8");
-        h.app.store.catalog.replaceSkillFiles("data-quality", [
+        await h.app.store.catalog.replaceSkillFiles("data-quality", [
           {
             path: "SKILL.md",
             content: Buffer.from("changed catalog"),
@@ -65,7 +77,7 @@ it("imports all specialized Workers with valid tools, useful skills and immutabl
 });
 
 it("executes the bundled data-quality script against missing, duplicate and inconsistent CSV rows", async () => {
-  const h = temporaryApp();
+  const h = await temporaryApp();
   try {
     h.app.workspaces.ensureTaskWorkspace("csv-test");
     const { writeFileSync } = await import("node:fs");
@@ -74,7 +86,7 @@ it("executes the bundled data-quality script against missing, duplicate and inco
     writeFileSync(path, csv);
     const result = JSON.parse(
       execFileSync(
-        "python3",
+        pythonCommand(),
         ["seed/skills/data-quality/scripts/profile_csv.py", path],
         { encoding: "utf8" },
       ),
@@ -90,17 +102,17 @@ it("executes the bundled data-quality script against missing, duplicate and inco
 });
 
 it("rejects deprecated imported tools with a migration message and leaves the input untouched", async () => {
-  const h = temporaryApp();
+  const h = await temporaryApp();
   try {
-    const base = h.app.store.catalog.getDefinition("coding")!;
+    const base = (await h.app.store.catalog.getDefinition("coding"))!;
     for (const tool of ["cli", "read", "exec", "start", "stop", "skill", "submit_result", "_submit_result", "unknown_tool"]) {
       const spec = { ...base, tools: [tool] };
       const path = join(h.dir, `${tool}.json`);
       const content = JSON.stringify(spec);
       writeFileSync(path, content);
-      assert.throws(() => importDefinitionFile(h.app.store, path), /obsolete or unsupported|registered automatically/);
+      await assert.rejects(() => importDefinitionFile(h.app.store, path), /obsolete or unsupported|registered automatically/);
       assert.equal(readFileSync(path, "utf8"), content);
-      assert.deepEqual(h.app.store.catalog.getDefinition(base.id), base);
+      assert.deepEqual(await h.app.store.catalog.getDefinition(base.id), base);
     }
   } finally { await h.close(); }
 });

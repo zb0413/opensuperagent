@@ -18,7 +18,7 @@ The project is still in its early stages. Join in to explore and improve it.
 
 ## Try it
 
-Requires **Node.js >= 22.13.0** and access to a model API.
+Requires **Node.js >= 22.19.0** and access to a model API.
 
 ```sh
 npm install -g opensuperagent
@@ -44,6 +44,22 @@ opensuperagent skill import ./my-skill
 ```
 
 Worker definitions support both YAML and JSON. When both formats exist with the same base name (e.g. `backend.yaml` and `backend.json`), YAML wins. On ID conflicts across files, YAML definitions are applied last and override JSON ones. A `skill.yaml`/`skill.yml` inside a skill directory overrides `name` and `description` from `SKILL.md` frontmatter.
+
+The instance config's `works` list is a Worker allowlist: only listed definition IDs appear in the Router's choices, API and console, and are executed. An empty or missing list enables no workers. `backend/config.example.yaml` lists all 10 built-in Workers by default; remove entries to disable roles. Restart the process after changing it.
+
+The execution backend is selected with `agent_type`: `pizza` (default) or `pi` (embedded Pi Agent SDK). `supervisor.agent_type` is the global default; Router and Watchdog can override it via `router.agent_type` and `watchdog.agent_type`, and a Worker definition may declare its own `agent_type` (role value → global value → `pizza`). In Pi mode, `tools` map to Pi file tools, `skills` are loaded through Pi's skill mechanism, `cli.allowShell` controls `bash`/`powershell`, and results are submitted through the structured `_submit_result` tool. The legacy `agent.engine` field is honored only when the new field is absent. Restart the process after changing the agent type.
+
+Models can be declared in the instance config: a top-level `providers` list (name / protocol / baseUrl / apiKey / models / maxTokens / contextWindow / temperature / topP / samplingParams; prefer `${ENV_VAR}` for secrets). `name` identifies the provider and the names in `models` are what other modules reference: `router` / `watchdog` / `worker` select a model with `provider` (the provider name or derived id) plus `model`; when `provider` is omitted the model name is looked up across all providers. `temperature` (0–2), `topP` (0–1) and `samplingParams` (extra request fields such as `top_k` / `repetition_penalty`) form the model sampling parameters; keys in `samplingParams` take precedence. `router.model_params`, `watchdog.model_params` and `worker.model_params` override the provider-level parameters per role (same field names); only explicitly set fields apply. On startup, only unconfigured providers and routes are written to the database; settings already made in the console are left untouched. When no Watchdog model is set it falls back to the Router model. You can keep configuring providers in the Web console under "System Settings → Models & Providers" as before. Restart the process after changing these settings.
+
+Storage defaults to SQLite at `<data_root>/state.sqlite`. To use PostgreSQL, set in the config file:
+
+```yaml
+database:
+  provider: postgresql
+  url: postgresql://user:password@localhost:5432/opensuperagent
+```
+
+`OPENSUPERAGENT_DB_PROVIDER` (`sqlite` / `postgresql`) and `DATABASE_URL` environment variables override these settings. Migrations run automatically at `init` / `serve` startup; provider-specific migration scripts live in `backend/prisma/{sqlite,postgresql}/migrations`. Upgrades are not backward-compatible with the old SQLite data file — run `init` again after upgrading.
 
 Configuration and runtime data live in `~/.opensuperagent` by default. Select another configuration file with `--config <path>`.
 

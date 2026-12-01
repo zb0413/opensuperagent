@@ -14,10 +14,10 @@ export class GithubAdapter implements DeliveryChannel {
     private readonly settings: SettingsStore,
     private readonly store: Store,
   ) {}
-  receive(
+  async receive(
     raw: Buffer,
     headers: IncomingHttpHeaders,
-  ): IngressInput | { ignored: string } {
+  ): Promise<IngressInput | { ignored: string }> {
     const config = this.settings.adapters.github;
     if (!config.enabled) throw new HttpError(503, "GitHub adapter is disabled");
     verifyHmac(
@@ -68,17 +68,17 @@ export class GithubAdapter implements DeliveryChannel {
     ).trim();
     if (!text) return { ignored: "Empty message" };
     if (
-      !this.store.tasks.findOpenByThread(threadId).length &&
+      !(await this.store.tasks.findOpenByThread(threadId)).length &&
       !text.toLowerCase().includes(config.mention.toLowerCase())
     )
       return { ignored: "New requests must mention the agent" };
     const marker = /<!-- opensuperagent:(dlv_[a-f0-9]+) -->/.exec(text);
-    const ownDelivery = marker ? this.store.deliveries.get(marker[1]!) : null;
+    const ownDelivery = marker ? await this.store.deliveries.get(marker[1]!) : null;
     if (ownDelivery?.channel === "github" && ownDelivery.target === threadId)
       return { ignored: "Outbound echo marker" };
     const messageId =
       body.comment?.id != null ? `github:${body.comment.id}` : null;
-    if (messageId && this.store.deliveries.hasExternalMessageId(messageId))
+    if (messageId && (await this.store.deliveries.hasExternalMessageId(messageId)))
       return { ignored: "Outbound echo" };
     return {
       source: "github",

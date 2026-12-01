@@ -4,7 +4,7 @@ import type { WorkerControls } from "./controls.js";
 import type { SubmitOutcome } from "../types.js";
 import { validateToolArguments } from "../llm/tool-validation.js";
 
-const RESULT_SCHEMA: Record<string, unknown> = {
+export const RESULT_SCHEMA: Record<string, unknown> = {
   type: "object",
   properties: {
     outcome: { type: "string", enum: ["completed", "failed", "needs_input"] },
@@ -16,7 +16,7 @@ const RESULT_SCHEMA: Record<string, unknown> = {
   additionalProperties: false,
 };
 
-function validateResult(value: unknown): Record<string, unknown> {
+export function validateResult(value: unknown): Record<string, unknown> {
   const invalid = validateToolArguments(value, RESULT_SCHEMA);
   if (invalid) throw new Error(`Invalid _submit_result arguments: ${invalid}`);
   return value as Record<string, unknown>;
@@ -69,7 +69,7 @@ export function submitResultCommand(input: {
     async execute(toolCallId, params, signal) {
       signal?.throwIfAborted();
       const args = validateResult(params);
-      const result = input.controls.submitResult({
+      const result = await input.controls.submitResult({
         taskId: input.taskId,
         sessionId: input.sessionId,
         runId: input.runId(),

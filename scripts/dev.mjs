@@ -1,10 +1,25 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const npmCli = process.env.npm_execpath;
+
+function loadEnvFiles() {
+  if (typeof process.loadEnvFile !== "function") {
+    throw new Error(
+      "Loading .env files requires Node.js >= 20.12 (project requires >= 22.19).",
+    );
+  }
+  const files = [".env.local", ".env"]
+    .map((name) => resolve(root, name))
+    .filter(existsSync);
+  for (const file of files) {
+    process.loadEnvFile(file);
+    console.log(`[dev] loaded environment from ${relative(root, file)}`);
+  }
+}
 const windows = process.platform === "win32";
 
 function npm(args, options = {}) {
@@ -51,6 +66,8 @@ function terminate(child) {
 }
 
 try {
+  loadEnvFiles();
+
   const installEnv = { ...process.env };
   delete installEnv.npm_config_allow_scripts;
   delete installEnv.npm_config_allowScripts;

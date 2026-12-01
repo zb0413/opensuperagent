@@ -2,6 +2,7 @@ import { it } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { pizzaHarness, submitResultCall } from "./helpers/pizza.js";
+import { currentClient } from "../src/storage/client.js";
 
 it("uses the actual Pizza SDK with persistent run receipts and complete tool telemetry", async () => {
   let calls = 0;
@@ -18,19 +19,18 @@ it("uses the actual Pizza SDK with persistent run receipts and complete tool tel
       : { text: "Skill loaded" },
   );
   try {
-    const id = h.task();
+    const id = await h.task();
     await h.app.workerLoop.tick(id);
     assert.equal(h.app.engineMode, "pizza");
-    const prompt = h.app.events.list(id).find(event => event.kind === "prompt");
+    const prompt = (await h.app.events.list(id)).find(event => event.kind === "prompt");
     assert.deepEqual((prompt?.payload as { resolvedModel?: unknown })?.resolvedModel, { provider: "probe", id: h.requests[0].model });
-    const tool = h.app.events
-      .list(id)
+    const tool = (await h.app.events.list(id))
       .find((e) => e.kind === "tool" && e.summary === "cli");
     assert.equal((tool?.payload as any)?.args?.command, "_skill load --name test-driven-fix");
-    const result = h.app.events.list(id).find((e) => e.kind === "tool_result");
+    const result = (await h.app.events.list(id)).find((e) => e.kind === "tool_result");
     assert.equal((result?.payload as any)?.details?.command?.name, "_skill");
     assert.match(JSON.stringify((result?.payload as any)?.result), /test-driven-fix/);
-    const session = h.app.store.sessions.getByOwner(id)!;
+    const session = (await h.app.store.sessions.getByOwner(id))!;
     const db = new DatabaseSync(session.eventsPath, { readOnly: true });
     try {
       assert.equal(
@@ -52,18 +52,18 @@ it("uses the actual Pizza SDK with persistent run receipts and complete tool tel
 it("refreshes the model for the next Run on the same Pizza session after abort", async () => {
   const h = await pizzaHarness(() => ({ text: "Waiting for input" }));
   try {
-    const id = h.task();
+    const id = await h.task();
     await h.app.workerLoop.tick(id);
     await h.app.sessions.get(id)!.abort("steer");
-    h.app.settings.saveRouting({
+    await h.app.settings.saveRouting({
       router: { providerId: "probe", model: "router" },
       worker: { providerId: "probe", model: "worker-b" },
       profiles: {},
     });
-    h.app.submitConsole({ taskId: id, text: "Continue after steering" });
+    await h.app.submitConsole({ taskId: id, text: "Continue after steering" });
     await h.app.workerLoop.tick(id);
     assert.equal(h.requests.at(-1).model, "worker-b");
-    assert.equal(h.app.store.runs.listIncomplete().length, 0);
+    assert.equal((await h.app.store.runs.listIncomplete()).length, 0);
   } finally {
     await h.close();
   }
@@ -72,16 +72,16 @@ it("refreshes the model for the next Run on the same Pizza session after abort",
 it("resubmits an unreceived Run with the same ID instead of wedging accepted inputs", async () => {
   const h = await pizzaHarness(() => ({ text: "Recovered" }));
   try {
-    const id = h.task();
-    const batch = h.app.sessions.beginRun(
+    const id = await h.task();
+    const batch = (await h.app.sessions.beginRun(
       id,
       () => "Submission that never reached Pizza",
-    )!;
-    h.app.store.runs.transition(batch.run.id, "pending", "submitted");
+    ))!;
+    await h.app.store.runs.transition(batch.run.id, "pending", "submitted");
     assert.equal(await h.app.sessions.recoverIncomplete(), 1);
     await h.app.workerLoop.tick(id);
-    assert.equal(h.app.store.runs.get(batch.run.id)!.status, "completed");
-    assert.equal(h.app.store.runs.listIncomplete().length, 0);
+    assert.equal((await h.app.store.runs.get(batch.run.id))!.status, "completed");
+    assert.equal((await h.app.store.runs.listIncomplete()).length, 0);
     assert.equal(h.requests.length, 1);
   } finally {
     await h.close();
@@ -91,26 +91,26 @@ it("resubmits an unreceived Run with the same ID instead of wedging accepted inp
 it("reconciles a completed Pizza receipt without replaying a model request", async () => {
   const h = await pizzaHarness(() => ({ text: "Finished" }));
   try {
-    const id = h.task();
+    const id = await h.task();
     await h.app.workerLoop.tick(id);
-    const session = h.app.store.sessions.getByOwner(id)!;
-    const run = h.app.store.db
-      .prepare("SELECT id FROM runs WHERE session_id=?")
-      .get(session.id)!;
-    h.app.store.db
-      .prepare("UPDATE runs SET status='submitted' WHERE id=?")
-      .run(run.id!);
-    h.app.store.db
-      .prepare("UPDATE inbox SET status='accepted' WHERE run_id=?")
-      .run(run.id!);
+    const session = (await h.app.store.sessions.getByOwner(id))!;
+    const run = (await currentClient().run.findFirst({ where: { sessionId: session.id } }))!;
+    await currentClient().run.updateMany({
+      where: { id: run.id },
+      data: { status: "submitted" },
+    });
+    await currentClient().inbox.updateMany({
+      where: { runId: run.id },
+      data: { status: "accepted" },
+    });
     await h.app.sessions.closeAll();
     await h.app.sessions.recoverIncomplete();
-    assert.equal(h.app.store.runs.get(String(run.id))!.status, "completed");
+    assert.equal((await h.app.store.runs.get(String(run.id)))!.status, "completed");
     // The text-only turn queued a result follow-up, not a replay of its original input.
-    const followups = h.app.store.inbox.listPending(id);
+    const followups = await h.app.store.inbox.listPending(id);
     assert.equal(followups.length, 1);
-    assert.equal(h.app.store.triggers.get(followups[0]!.triggerId)!.externalId, `worker-result:${String(run.id)}:1`);
-    assert.equal(h.app.store.inbox.listAccepted(String(run.id)).length, 0);
+    assert.equal((await h.app.store.triggers.get(followups[0]!.triggerId))!.externalId, `worker-result:${String(run.id)}:1`);
+    assert.equal((await h.app.store.inbox.listAccepted(String(run.id))).length, 0);
     assert.equal(h.requests.length, 1);
   } finally {
     await h.close();
@@ -122,6 +122,11 @@ it("recovers an actual SIGKILL between a file side effect and Pizza's tool recei
   const { writeFileSync, readFileSync } = await import("node:fs");
   const { join } = await import("node:path");
   let count = 0;
+  let victimPid = 0;
+  const crashCommand = () =>
+    process.platform === "win32"
+      ? `node -e "require('node:fs').writeFileSync('once.txt','EXACTLY_ONCE');require('node:process').kill(${victimPid},'SIGKILL')"`
+      : `printf EXACTLY_ONCE > once.txt; kill -KILL ${victimPid}`;
   const h = await pizzaHarness(() => {
     count++;
     if (count === 1)
@@ -130,7 +135,7 @@ it("recovers an actual SIGKILL between a file side effect and Pizza's tool recei
           {
             name: "cli",
             id: "crash-write",
-            args: { command: "printf EXACTLY_ONCE > once.txt; kill -KILL $PPID" },
+            args: { command: crashCommand() },
           },
         ],
       };
@@ -151,7 +156,7 @@ it("recovers an actual SIGKILL between a file side effect and Pizza's tool recei
     };
   });
   try {
-    const id = h.task();
+    const id = await h.task();
     const configPath = join(h.dir, "child-config.json");
     writeFileSync(configPath, JSON.stringify(h.config));
     const child = spawn(
@@ -159,6 +164,7 @@ it("recovers an actual SIGKILL between a file side effect and Pizza's tool recei
       ["--import", "tsx", "test/helpers/pizza-crash-child.ts", configPath, id],
       { stdio: "ignore" },
     );
+    victimPid = child.pid ?? 0;
     const exited = await new Promise<{
       code: number | null;
       signal: NodeJS.Signals | null;
@@ -166,20 +172,25 @@ it("recovers an actual SIGKILL between a file side effect and Pizza's tool recei
       child.on("error", reject);
       child.on("exit", (code, signal) => resolve({ code, signal }));
     });
-    assert.equal(exited.signal, "SIGKILL");
+    if (process.platform === "win32") {
+      assert.notEqual(exited.code, 0);
+      assert.notEqual(exited.code, 2);
+    } else {
+      assert.equal(exited.signal, "SIGKILL");
+    }
     assert.equal(
       readFileSync(join(h.app.paths.workspace(id), "once.txt"), "utf8"),
       "EXACTLY_ONCE",
     );
-    const oldRun = h.app.store.runs.listIncomplete()[0]!;
+    const oldRun = (await h.app.store.runs.listIncomplete())[0]!;
     assert.equal(oldRun.status, "submitted");
     await h.app.sessions.recoverIncomplete();
     await h.app.workerLoop.tick(id);
-    assert.equal(h.app.store.tasks.get(id)!.status, "completed");
-    assert.equal(h.app.store.runs.get(oldRun.id)!.status, "failed");
+    assert.equal((await h.app.store.tasks.get(id))!.status, "completed");
+    assert.equal((await h.app.store.runs.get(oldRun.id))!.status, "failed");
     assert.equal(count, 3);
     const db = new DatabaseSync(
-      h.app.store.sessions.getByOwner(id)!.eventsPath,
+      (await h.app.store.sessions.getByOwner(id))!.eventsPath,
       { readOnly: true },
     );
     try {
@@ -226,17 +237,17 @@ it("keeps pre-existing server operations in scheduling rather than delegating th
   }));
   let operationId = "";
   try {
-    const id = h.task();
-    const task = h.app.store.tasks.get(id)!;
-    operationId = h.app.runner.startBackground({
+    const id = await h.task();
+    const task = (await h.app.store.tasks.get(id))!;
+    operationId = (await h.app.runner.startBackground({
       taskId: id,
       cwd: task.workspacePath,
-      cmd: "sleep 30",
-    }).id;
+      cmd: "node -e setTimeout(()=>{},30000)",
+    })).id;
     assert.equal(await h.app.workerLoop.tick(id), false);
     assert.equal(h.requests.length, 0, "an existing server operation blocks scheduling before any model call");
-    assert.ok(h.app.store.inbox.listPending(id).length);
-    assert.equal(h.app.store.runs.listIncomplete().length, 0);
+    assert.ok((await h.app.store.inbox.listPending(id)).length);
+    assert.equal((await h.app.store.runs.listIncomplete()).length, 0);
     const { existsSync } = await import("node:fs");
     assert.equal(
       existsSync(task.workspacePath + "/should-not-exist.txt"),
@@ -244,7 +255,7 @@ it("keeps pre-existing server operations in scheduling rather than delegating th
     );
   } finally {
     if (operationId) {
-      h.app.runner.stop(operationId);
+      await h.app.runner.stop(operationId);
       const { eventually } = await import("./helpers/harness.js");
       const { existsSync } = await import("node:fs");
       await eventually(() =>
@@ -263,13 +274,13 @@ it("rejects invalid native CLI arguments before writes and only exposes native C
       : { text: "Invalid arguments handled" },
   );
   try {
-    const id = h.task("docs");
+    const id = await h.task("docs");
     await h.app.workerLoop.tick(id);
     const names = h.requests[0].tools.map((t: any) => t.function.name);
     assert.deepEqual(names, ["cli"]);
     const { existsSync } = await import("node:fs");
     assert.equal(existsSync(h.app.paths.workspace(id) + "/bad.txt"), false);
-    assert.equal(h.app.store.runs.listIncomplete().length, 0);
+    assert.equal((await h.app.store.runs.listIncomplete()).length, 0);
   } finally {
     await h.close();
   }
@@ -288,19 +299,20 @@ it("aborts an in-flight SDK model request and accepts a later Run on that sessio
     return { text: "Resumed successfully" };
   });
   try {
-    const id = h.task();
+    const id = await h.task();
     const first = h.app.workerLoop.tick(id);
     await eventually(() => held);
     await h.app.sessions.get(id)!.abort("steer");
     await first;
-    h.app.submitConsole({ taskId: id, text: "Follow-up after abort" });
+    await h.app.submitConsole({ taskId: id, text: "Follow-up after abort" });
     await h.app.workerLoop.tick(id);
-    assert.equal(h.app.store.runs.listIncomplete().length, 0);
+    assert.equal((await h.app.store.runs.listIncomplete()).length, 0);
     assert.equal(h.requests.length, 2);
-    const statuses = h.app.store.db
-      .prepare("SELECT status FROM runs WHERE session_id=? ORDER BY created_at")
-      .all(h.app.store.sessions.getByOwner(id)!.id)
-      .map((r) => r.status);
+    const statuses = (await currentClient().run.findMany({
+      where: { sessionId: (await h.app.store.sessions.getByOwner(id))!.id },
+      orderBy: { createdAt: "asc" },
+      select: { status: true },
+    })).map((r) => r.status);
     assert.deepEqual(statuses, ["aborted", "completed"]);
   } finally {
     gate.resolve();
@@ -323,14 +335,14 @@ it("resets the per-Run call budget after an exhausted Pizza turn", async () => {
         },
   );
   try {
-    const id = h.task();
+    const id = await h.task();
     await assert.rejects(h.app.workerLoop.tick(id), /budget exceeded/);
     const sent = h.requests.length;
     exhausted = true;
-    h.app.submitConsole({ taskId: id, text: "New independent turn" });
+    await h.app.submitConsole({ taskId: id, text: "New independent turn" });
     await h.app.workerLoop.tick(id);
     assert.ok(h.requests.length > sent);
-    assert.equal(h.app.store.runs.listIncomplete().length, 0);
+    assert.equal((await h.app.store.runs.listIncomplete()).length, 0);
   } finally {
     await h.close();
   }
@@ -339,9 +351,9 @@ it("resets the per-Run call budget after an exhausted Pizza turn", async () => {
 it("restores Pizza conversation context from disk and keeps other Tasks isolated", async () => {
   const h = await pizzaHarness(() => ({ text: "Context acknowledged" }));
   try {
-    const a = h.task("coding", "TASK_A_PRIVATE_MARKER");
+    const a = await h.task("coding", "TASK_A_PRIVATE_MARKER");
     await h.app.workerLoop.tick(a);
-    const b = h.task("coding", "TASK_B_PRIVATE_MARKER");
+    const b = await h.task("coding", "TASK_B_PRIVATE_MARKER");
     await h.app.workerLoop.tick(b);
     assert.ok(
       !JSON.stringify(h.requests.at(-1).messages).includes(
@@ -349,7 +361,7 @@ it("restores Pizza conversation context from disk and keeps other Tasks isolated
       ),
     );
     await h.app.sessions.closeAll();
-    h.app.submitConsole({
+    await h.app.submitConsole({
       taskId: a,
       text: "Continue the earlier conversation",
     });
@@ -369,8 +381,8 @@ it("rejects a corrupt persisted Pizza session", async () => {
   const { writeFileSync } = await import("node:fs");
   const h = await pizzaHarness(() => ({ text: "Must not reach model" }));
   try {
-    const id = h.task();
-    const session = h.app.sessions.ensureSession(id);
+    const id = await h.task();
+    const session = await h.app.sessions.ensureSession(id);
     writeFileSync(session.eventsPath, "corrupt event database");
     await assert.rejects(h.app.sessions.open(id), /database|file is not/i);
     assert.equal(h.requests.length, 0);
@@ -408,7 +420,7 @@ it("serializes parallel tools within a Task while keeping every real command res
         },
   );
   try {
-    const id = h.task();
+    const id = await h.task();
     const output: string[] = [];
     const unsubscribe = h.app.events.on((event) => {
       if (event.scope !== id || event.kind !== "tool_result") return;
@@ -422,7 +434,7 @@ it("serializes parallel tools within a Task while keeping every real command res
       unsubscribe();
     }
     assert.deepEqual(output, ["FIRST", "SECOND"]);
-    assert.equal(h.app.store.tasks.get(id)!.status, "completed");
+    assert.equal((await h.app.store.tasks.get(id))!.status, "completed");
   } finally {
     await h.close();
   }
@@ -434,7 +446,7 @@ it("releases Pizza's process listeners when short-lived sessions close", async (
   const h = await pizzaHarness(() => ({ text: "Done" }));
   try {
     for (let i = 0; i < 3; i++) {
-      const id = h.task();
+      const id = await h.task();
       await h.app.workerLoop.tick(id);
       await h.app.sessions.closeAll();
     }
@@ -510,7 +522,7 @@ it("uses Pizza's native Anthropic streaming protocol and application tools", asy
     res.end();
   });
   try {
-    h.app.settings.saveProvider({
+    await h.app.settings.saveProvider({
       id: "anthropic",
       name: "Anthropic",
       protocol: "anthropic",
@@ -518,12 +530,12 @@ it("uses Pizza's native Anthropic streaming protocol and application tools", asy
       apiKey: "anthropic-fixture-key",
       models: ["claude-fixture"],
     });
-    h.app.settings.saveRouting({
+    await h.app.settings.saveRouting({
       router: { providerId: "probe", model: "router" },
       worker: { providerId: "anthropic", model: "claude-fixture" },
       profiles: {},
     });
-    const id = h.task();
+    const id = await h.task();
     await h.app.workerLoop.tick(id);
     const { readFileSync } = await import("node:fs");
     assert.equal(
@@ -540,16 +552,16 @@ it("uses Pizza's native Anthropic streaming protocol and application tools", asy
 it("rotates credentials for the next Run without recreating the Pizza session", async () => {
   const h = await pizzaHarness(() => ({ text: "Authorized" }));
   try {
-    const id = h.task();
+    const id = await h.task();
     await h.app.workerLoop.tick(id);
-    h.app.settings.saveProvider({
+    await h.app.settings.saveProvider({
       id: "probe",
       name: "Probe",
       baseUrl: h.remote.url,
       apiKey: "rotated-fixture-key",
       models: ["router", "worker-a"],
     });
-    h.app.submitConsole({ taskId: id, text: "Use rotated credentials" });
+    await h.app.submitConsole({ taskId: id, text: "Use rotated credentials" });
     await h.app.workerLoop.tick(id);
     assert.equal(h.headers[0]?.authorization, "Bearer probe-secret");
     assert.equal(h.headers.at(-1)?.authorization, "Bearer rotated-fixture-key");
@@ -564,18 +576,17 @@ it("keeps a truncated SDK turn failed when reconciling its durable completion", 
     finishReason: "length",
   }));
   try {
-    const id = h.task();
+    const id = await h.task();
     await assert.rejects(h.app.workerLoop.tick(id), /length limit/);
-    const session = h.app.store.sessions.getByOwner(id)!;
-    const run = h.app.store.db
-      .prepare("SELECT id FROM runs WHERE session_id=?")
-      .get(session.id)!;
-    h.app.store.db
-      .prepare("UPDATE runs SET status='submitted' WHERE id=?")
-      .run(run.id!);
+    const session = (await h.app.store.sessions.getByOwner(id))!;
+    const run = (await currentClient().run.findFirst({ where: { sessionId: session.id } }))!;
+    await currentClient().run.updateMany({
+      where: { id: run.id },
+      data: { status: "submitted" },
+    });
     await h.app.sessions.closeAll();
     await h.app.sessions.recoverIncomplete();
-    assert.equal(h.app.store.runs.get(String(run.id))!.status, "failed");
+    assert.equal((await h.app.store.runs.get(String(run.id)))!.status, "failed");
   } finally {
     await h.close();
   }

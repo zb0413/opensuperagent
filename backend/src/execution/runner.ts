@@ -22,6 +22,12 @@ export interface CommandResult {
   timedOut: boolean;
 }
 
+function shellInvocation(): { command: string; args: string[] } {
+  return process.platform === "win32"
+    ? { command: process.env.ComSpec ?? "cmd.exe", args: ["/d", "/s", "/c"] }
+    : { command: "/bin/sh", args: ["-c"] };
+}
+
 /**
  * Command executor.
  * Writes the Operation row first, then starts the process; result.json finalizes status.
@@ -35,16 +41,16 @@ export class CommandRunner {
     private readonly config: AppConfig,
   ) {}
 
-  assertIdle(taskId: string): Operation | null {
+  async assertIdle(taskId: string): Promise<Operation | null> {
     return this.store.operations.findActiveForTask(taskId);
   }
 
-  startBackground(input: {
+  async startBackground(input: {
     taskId: string;
     cmd: string;
     cwd: string;
     deadlineAt?: string | null;
-  }): Operation {
+  }): Promise<Operation> {
     if (
       input.deadlineAt != null &&
       (!Number.isFinite(Date.parse(input.deadlineAt)) ||
@@ -53,11 +59,11 @@ export class CommandRunner {
       throw new Error(
         "deadlineAt must be a valid future timestamp; omit it to use the default deadline",
       );
-    const busy = this.assertIdle(input.taskId);
+    const busy = await this.assertIdle(input.taskId);
     if (busy) throw new BusyError(busy.id);
 
-    const op = this.store.transaction(() => {
-      const created = this.store.operations.insert({
+    const op = await this.store.transaction(async () => {
+      const created = await this.store.operations.insert({
         taskId: input.taskId,
         cmd: input.cmd,
         deadlineAt:
@@ -69,12 +75,12 @@ export class CommandRunner {
       const dir = this.paths.operationDir(created.id);
       mkdirSync(dir, { recursive: true });
       const logPath = join(dir, "output.log");
-      this.store.operations.markRunning(created.id, -1, nowIso(), logPath);
-      return this.store.operations.get(created.id)!;
+      await this.store.operations.markRunning(created.id, -1, nowIso(), logPath);
+      return (await this.store.operations.get(created.id))!;
     });
 
-    this.spawnDetached(op, input.cwd);
-    return this.store.operations.get(op.id)!;
+    await this.spawnDetached(op, input.cwd);
+    return (await this.store.operations.get(op.id))!;
   }
 
   async execSync(input: {
@@ -83,7 +89,7 @@ export class CommandRunner {
     cwd: string;
     timeoutSec?: number;
   }): Promise<{ operation: Operation; result: CommandResult; log: string }> {
-    const busy = this.assertIdle(input.taskId);
+    const busy = await this.assertIdle(input.taskId);
     if (busy) throw new BusyError(busy.id);
 
     const timeout = input.timeoutSec ?? this.config.execution.exec_timeout_sec;
@@ -95,8 +101,8 @@ export class CommandRunner {
       );
     }
 
-    const op = this.store.transaction(() => {
-      const created = this.store.operations.insert({
+    const op = await this.store.transaction(async () => {
+      const created = await this.store.operations.insert({
         taskId: input.taskId,
         cmd: input.cmd,
         deadlineAt: new Date(Date.now() + timeout * 1000).toISOString(),
@@ -104,13 +110,13 @@ export class CommandRunner {
       const dir = this.paths.operationDir(created.id);
       mkdirSync(dir, { recursive: true });
       const logPath = join(dir, "output.log");
-      this.store.operations.markRunning(created.id, -1, nowIso(), logPath);
-      return this.store.operations.get(created.id)!;
+      await this.store.operations.markRunning(created.id, -1, nowIso(), logPath);
+      return (await this.store.operations.get(created.id))!;
     });
 
     const result = await this.runForeground(op, input.cwd, timeout);
-    this.finalizeFromResult(op.id);
-    const fresh = this.store.operations.get(op.id)!;
+    await this.finalizeFromResult(op.id);
+    const fresh = (await this.store.operations.get(op.id))!;
     const log =
       fresh.logPath && existsSync(fresh.logPath)
         ? readFileSync(fresh.logPath, "utf8")
@@ -118,7 +124,7 @@ export class CommandRunner {
     return { operation: fresh, result, log };
   }
 
-  stop(operationId: string): void {
+  async stop(operationId: string): Promise<void> {
     const child = this.children.get(operationId);
     if (child?.pid) {
       try {
@@ -139,7 +145,7 @@ export class CommandRunner {
       }, 5_000).unref();
     }
 
-    this.store.operations.finish(
+    await this.store.operations.finish(
       operationId,
       ["pending", "running"],
       "cancelled",
@@ -147,14 +153,14 @@ export class CommandRunner {
     );
   }
 
-  recoverIncomplete(): number {
+  async recoverIncomplete(): Promise<number> {
     let n = 0;
-    for (const op of this.store.operations.listIncomplete()) {
+    for (const op of await this.store.operations.listIncomplete()) {
       const resultPath = join(this.paths.operationDir(op.id), "result.json");
       if (existsSync(resultPath)) {
-        this.finalizeFromResult(op.id);
+        await this.finalizeFromResult(op.id);
       } else {
-        this.store.operations.finish(
+        await this.store.operations.finish(
           op.id,
           ["pending", "running"],
           "unknown",
@@ -166,31 +172,32 @@ export class CommandRunner {
     return n;
   }
 
-  poll(): string[] {
+  async poll(): Promise<string[]> {
     const completed: string[] = [];
-    for (const op of this.store.operations.listIncomplete()) {
+    for (const op of await this.store.operations.listIncomplete()) {
       if (op.status !== "running") continue;
       const resultPath = join(this.paths.operationDir(op.id), "result.json");
       if (existsSync(resultPath)) {
-        this.finalizeFromResult(op.id);
+        await this.finalizeFromResult(op.id);
         completed.push(op.id);
         continue;
       }
       if (op.deadlineAt && Date.now() > Date.parse(op.deadlineAt)) {
-        this.stop(op.id);
+        await this.stop(op.id);
         completed.push(op.id);
       }
     }
     return completed;
   }
 
-  private spawnDetached(op: Operation, cwd: string): void {
+  private async spawnDetached(op: Operation, cwd: string): Promise<void> {
     const dir = this.paths.operationDir(op.id);
     const logPath = join(dir, "output.log");
     const resultPath = join(dir, "result.json");
     const logFd = openSync(logPath, "a");
 
-    const child = spawn("/bin/sh", ["-c", op.cmd], {
+    const shell = shellInvocation();
+    const child = spawn(shell.command, [...shell.args, op.cmd], {
       cwd,
       detached: true,
       stdio: ["ignore", logFd, logFd],
@@ -199,9 +206,7 @@ export class CommandRunner {
     closeSync(logFd);
 
     if (child.pid) {
-      this.store.db
-        .prepare("UPDATE operations SET pgid = ?, updated_at = ? WHERE id = ?")
-        .run(child.pid, nowIso(), op.id);
+      await this.store.operations.setPgid(op.id, child.pid);
     }
 
     this.children.set(op.id, child);
@@ -228,7 +233,8 @@ export class CommandRunner {
       const resultPath = join(dir, "result.json");
       const logFd = openSync(logPath, "a");
 
-      const child = spawn("/bin/sh", ["-c", op.cmd], {
+      const shell = shellInvocation();
+      const child = spawn(shell.command, [...shell.args, op.cmd], {
         cwd,
         stdio: ["ignore", logFd, logFd],
         env: scrubEnv(),
@@ -264,7 +270,7 @@ export class CommandRunner {
     });
   }
 
-  private finalizeFromResult(operationId: string): void {
+  private async finalizeFromResult(operationId: string): Promise<void> {
     const resultPath = join(
       this.paths.operationDir(operationId),
       "result.json",
@@ -280,7 +286,7 @@ export class CommandRunner {
     else if (raw.exitCode === null) status = "cancelled";
     else if (raw.exitCode !== 0) status = "failed";
 
-    this.store.operations.finish(
+    await this.store.operations.finish(
       operationId,
       ["pending", "running"],
       status,
@@ -297,16 +303,7 @@ export class BusyError extends Error {
 }
 
 function scrubEnv(): NodeJS.ProcessEnv {
-  const keep = [
-    "PATH",
-    "HOME",
-    "TMPDIR",
-    "TMP",
-    "TEMP",
-    "LANG",
-    "LC_ALL",
-    "TERM",
-  ];
+  const keep = ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL", "TERM"];
   const env: NodeJS.ProcessEnv = {};
   for (const k of keep) {
     if (process.env[k]) env[k] = process.env[k];

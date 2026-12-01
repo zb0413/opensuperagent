@@ -2,7 +2,6 @@ node_modules/
 dist/
 data/
 secrets/
-config.yaml
 *.sqlite
 *.sqlite-*
 .DS_Store
@@ -14,3 +13,4 @@ coverage/
 .instance.lock
 docs/
 artifacts/
+*.db

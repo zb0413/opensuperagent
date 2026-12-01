@@ -2,69 +2,67 @@ import { it } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { temporaryApp, eventually } from "./helpers/harness.js";
+import { currentClient } from "../src/storage/client.js";
 
-function task(
-  h: ReturnType<typeof temporaryApp>,
+async function task(
+  h: Awaited<ReturnType<typeof temporaryApp>>,
   objective = "Preserve GOAL_FINAL_MARKER",
 ) {
-  const trigger = h.app.submitConsole({ text: objective }).trigger;
-  return h.app.routerTools.startTask({
+  const trigger = (await h.app.submitConsole({ text: objective })).trigger;
+  return (await h.app.routerTools.startTask({
     sessionId: "router",
     runId: "test",
     toolCallId: "start",
     triggerIds: [trigger.id],
     definition: "coding",
     objective,
-  }).taskId;
+  })).taskId;
 }
 
 it("rejects invalid deadlines and timeouts before starting an operation", async () => {
-  const h = temporaryApp();
+  const h = await temporaryApp();
   try {
-    const id = task(h),
-      cwd = h.app.store.tasks.get(id)!.workspacePath;
+    const id = await task(h),
+      cwd = (await h.app.store.tasks.get(id))!.workspacePath;
     for (const deadlineAt of ["2020-01-01T00:00:00Z", "invalid-date"])
-      assert.throws(
+      await assert.rejects(
         () =>
           h.app.runner.startBackground({
             taskId: id,
             cwd,
-            cmd: "sleep 30",
+            cmd: "node -e setTimeout(()=>{},30000)",
             deadlineAt,
           }),
         /future timestamp/,
       );
     for (const timeoutSec of [0, -1, NaN])
       await assert.rejects(
-        h.app.runner.execSync({ taskId: id, cwd, cmd: "sleep 30", timeoutSec }),
+        h.app.runner.execSync({ taskId: id, cwd, cmd: "node -e setTimeout(()=>{},30000)", timeoutSec }),
         /positive finite/,
       );
-    assert.equal(
-      h.app.store.db.prepare("SELECT COUNT(*) AS n FROM operations").get()!.n,
-      0,
-    );
+    assert.equal(await currentClient().operation.count(), 0);
   } finally {
     await h.close();
   }
 });
 
 it("records foreground and background launch failures without crashing or leaving the Task busy", async () => {
-  const h = temporaryApp();
+  const h = await temporaryApp();
   try {
-    const id = task(h);
+    const id = await task(h);
     const input = { taskId: id, cwd: `${h.dir}/missing`, cmd: "printf done" };
     const foreground = await h.app.runner.execSync(input);
     assert.equal(foreground.operation.status, "failed");
     assert.match(foreground.log, /ENOENT/);
-    assert.equal(h.app.runner.assertIdle(id), null);
+    assert.equal(await h.app.runner.assertIdle(id), null);
 
-    const background = h.app.runner.startBackground(input);
+    const background = await h.app.runner.startBackground(input);
     await eventually(() => existsSync(h.app.paths.operationDir(background.id) + "/result.json"));
-    assert.deepEqual(h.app.runner.poll(), [background.id]);
-    const finished = h.app.store.operations.get(background.id)!;
+    assert.deepEqual(await h.app.runner.poll(), [background.id]);
+    const finished = (await h.app.store.operations.get(background.id))!;
     assert.equal(finished.status, "failed");
     assert.match(readFileSync(finished.logPath!, "utf8"), /ENOENT/);
-    assert.equal(h.app.runner.assertIdle(id), null);
+    assert.equal(await h.app.runner.assertIdle(id), null);
   } finally {
     await h.close();
   }
@@ -72,7 +70,7 @@ it("records foreground and background launch failures without crashing or leavin
 
 it("wakes the Worker exactly once when supervision runs before a background completion is pumped", async () => {
   const prompts: string[] = [];
-  const h = temporaryApp((factory) => async (input) => {
+  const h = await temporaryApp((factory) => async (input) => {
     const handle = await factory(input);
     return { ...handle, async prompt(text: string) {
       if (input.session.owner !== "router") prompts.push(text);
@@ -80,11 +78,11 @@ it("wakes the Worker exactly once when supervision runs before a background comp
     } };
   });
   try {
-    const id = task(h);
-    const op = h.app.runner.startBackground({
+    const id = await task(h);
+    const op = await h.app.runner.startBackground({
       taskId: id,
-      cwd: h.app.store.tasks.get(id)!.workspacePath,
-      cmd: "printf done",
+      cwd: (await h.app.store.tasks.get(id))!.workspacePath,
+      cmd: "node -e console.log(1)",
     });
     assert.equal(await h.app.workerLoop.tick(id), false);
     assert.equal(prompts.length, 0);
@@ -94,10 +92,10 @@ it("wakes the Worker exactly once when supervision runs before a background comp
     await h.app.pump();
     await h.app.pump();
 
-    assert.equal(h.app.store.operations.get(op.id)!.status, "succeeded");
+    assert.equal((await h.app.store.operations.get(op.id))!.status, "succeeded");
     assert.equal(prompts.length, 1);
     assert.ok(prompts[0]!.includes(`Operation ${op.id} succeeded`));
-    assert.equal(h.app.store.inbox.listPending(id).length, 0);
+    assert.equal((await h.app.store.inbox.listPending(id)).length, 0);
   } finally {
     await h.close();
   }
@@ -105,7 +103,7 @@ it("wakes the Worker exactly once when supervision runs before a background comp
 
 it("Router cancellation terminates the actual background process group and aborts the Worker", async () => {
   let aborted = 0;
-  const h = temporaryApp((factory) => async (input) => {
+  const h = await temporaryApp((factory) => async (input) => {
     const facade = await factory(input);
     return {
       ...facade,
@@ -116,26 +114,27 @@ it("Router cancellation terminates the actual background process group and abort
     };
   });
   let pgid = 0;
+  const targetPid = () => (process.platform === "win32" ? pgid : -pgid);
   const alive = () => {
     try {
-      process.kill(-pgid, 0);
+      process.kill(targetPid(), 0);
       return true;
     } catch {
       return false;
     }
   };
   try {
-    const id = task(h),
-      cwd = h.app.store.tasks.get(id)!.workspacePath;
+    const id = await task(h),
+      cwd = (await h.app.store.tasks.get(id))!.workspacePath;
     await h.app.sessions.open(id);
-    const op = h.app.runner.startBackground({
+    const op = await h.app.runner.startBackground({
       taskId: id,
       cwd,
-      cmd: "sleep 30",
+      cmd: "node -e setTimeout(()=>{},30000)",
     });
     pgid = op.pgid!;
     assert.ok(pgid > 0 && alive());
-    h.app.routerTools.stopTask({
+    await h.app.routerTools.stopTask({
       sessionId: "router",
       runId: "test",
       toolCallId: "cancel",
@@ -144,17 +143,17 @@ it("Router cancellation terminates the actual background process group and abort
     await eventually(() => !alive());
     await eventually(() => existsSync(h.app.paths.operationDir(op.id) + "/result.json"));
     assert.equal(aborted, 1);
-    assert.equal(h.app.store.tasks.get(id)!.status, "cancelled");
-    assert.equal(h.app.store.operations.get(op.id)!.status, "cancelled");
+    assert.equal((await h.app.store.tasks.get(id))!.status, "cancelled");
+    assert.equal((await h.app.store.operations.get(op.id))!.status, "cancelled");
   } finally {
-    if (pgid > 0 && alive()) process.kill(-pgid, "SIGKILL");
+    if (pgid > 0 && alive()) process.kill(targetPid(), "SIGKILL");
     await h.close();
   }
 });
 
 it("keeps the Task objective and earlier requirements across multiple Runs and a new session facade", async () => {
   const prompts: string[] = [];
-  const h = temporaryApp((factory) => async (input) => {
+  const h = await temporaryApp((factory) => async (input) => {
     const facade = await factory(input);
     return {
       ...facade,
@@ -164,12 +163,12 @@ it("keeps the Task objective and earlier requirements across multiple Runs and a
     };
   });
   try {
-    const id = task(h);
+    const id = await task(h);
     await h.app.workerLoop.tick(id);
-    h.app.submitConsole({ taskId: id, text: "Preserve REQUIREMENT_ONE" });
+    await h.app.submitConsole({ taskId: id, text: "Preserve REQUIREMENT_ONE" });
     await h.app.workerLoop.tick(id);
     await h.app.sessions.closeAll();
-    h.app.submitConsole({ taskId: id, text: "Preserve REQUIREMENT_TWO" });
+    await h.app.submitConsole({ taskId: id, text: "Preserve REQUIREMENT_TWO" });
     await h.app.workerLoop.tick(id);
     const prompt = prompts.at(-1)!;
     assert.ok(prompt.includes("GOAL_FINAL_MARKER"));

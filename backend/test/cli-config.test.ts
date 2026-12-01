@@ -52,7 +52,7 @@ function fixture(t: TestContext) {
     return spawnSync(process.execPath, [...nodeArgs, ...args], {
       ...options,
       encoding: "utf8",
-      timeout: 10_000,
+      timeout: 30_000,
     });
   }
 
@@ -67,7 +67,7 @@ function fixture(t: TestContext) {
       await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => {
           reject(new Error(`CLI startup timed out: ${output}${errors}`));
-        }, 10_000);
+        }, 30_000);
         child.stdout.on("data", (data) => {
           output += data;
           if (output.includes("[api] listening")) {

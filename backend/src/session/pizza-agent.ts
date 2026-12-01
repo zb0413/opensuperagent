@@ -8,6 +8,7 @@ import type { RouterTools } from "../router/tools.js";
 import type { WorkerControls } from "../worker/controls.js";
 import type { EventBus } from "../events/bus.js";
 import type { LlmConfig } from "../llm/types.js";
+import { mergeModelParams, modelSamplingParams } from "../llm/sampling.js";
 import type { FacadeFactory, SessionFacadeHandle } from "./manager.js";
 import { TaggingStore, type EventAppendInput } from "./tagging-store.js";
 import {
@@ -116,8 +117,9 @@ export function createPizzaFacadeFactory(deps: {
   routerTools: RouterTools;
   workerControls: WorkerControls;
   events: EventBus;
-  resolveModel: (owner: "router" | "worker", profile?: string) => LlmConfig;
-  routerSystemPrompt?: () => string;
+  resolveModel: (owner: "router" | "worker" | "watchdog", profile?: string) => LlmConfig;
+  modelParams?: (owner: "router" | "worker" | "watchdog") => Partial<LlmConfig>;
+  routerSystemPrompt?: () => string | Promise<string>;
   redact?: (message: string) => string;
 }): FacadeFactory {
   return async ({ session, cwd, systemPrompt, model: modelName }) => {
@@ -126,7 +128,7 @@ export function createPizzaFacadeFactory(deps: {
     const isRouter = owner === "router";
     const isWatchdog = owner === "watchdog";
     const isAgent = isRouter || isWatchdog;
-    const task = isAgent ? null : deps.store.tasks.get(owner);
+    const task = isAgent ? null : await deps.store.tasks.get(owner);
     if (!isAgent && !task) {
       throw new Error(`Worker session ${owner} has no task`);
     }
@@ -144,9 +146,10 @@ export function createPizzaFacadeFactory(deps: {
     const auth = pizza.AuthStorage.inMemory();
     const registry = pizza.ModelRegistry.inMemory(auth);
     const resolveModel = () => {
-      const cfg = deps.resolveModel(
-        isRouter || isWatchdog ? "router" : "worker",
-        modelName,
+      const owner = isWatchdog ? "watchdog" : isRouter ? "router" : "worker";
+      const cfg = mergeModelParams(
+        deps.resolveModel(owner, modelName),
+        deps.modelParams?.(owner),
       );
       const modelId = isRouter || isWatchdog ? cfg.routerModel : cfg.workerModel;
       registry.registerProvider(cfg.provider, {
@@ -162,7 +165,7 @@ export function createPizzaFacadeFactory(deps: {
             name: modelId,
             reasoning: false,
             input: ["text"],
-            contextWindow: 128000,
+            contextWindow: cfg.contextWindow ?? 128000,
             maxTokens: cfg.maxTokens ?? 8192,
             cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
           },
@@ -172,6 +175,8 @@ export function createPizzaFacadeFactory(deps: {
       const model = registry.find(cfg.provider, modelId);
       if (!model)
         throw new Error(`Model ${cfg.provider}/${modelId} unavailable`);
+      const sampling = modelSamplingParams(cfg);
+      if (sampling) model.samplingParams = sampling;
       return model;
     };
     const model = resolveModel();
@@ -232,9 +237,9 @@ export function createPizzaFacadeFactory(deps: {
         const execution = toolTail.then(async () => {
           args[2]?.throwIfAborted();
           if (runId !== activeRunId) throw new Error("Tool belongs to an earlier Run");
-          if (!runId || yielded || deps.store.runs.get(runId)?.status !== "submitted")
+          if (!runId || yielded || (await deps.store.runs.get(runId))?.status !== "submitted")
             throw new Error("Run is no longer active");
-          if (!isAgent && deps.store.tasks.isTerminal(deps.store.tasks.get(owner)!.status))
+          if (!isAgent && deps.store.tasks.isTerminal((await deps.store.tasks.get(owner))!.status))
             throw new Error("Task is closed");
           const invalid = validateToolArguments(args[1], tool.parameters);
           if (invalid) throw new Error(`Invalid tool arguments: ${invalid}`);
@@ -243,7 +248,7 @@ export function createPizzaFacadeFactory(deps: {
           const command = (result.details as CliToolDetails | undefined)?.command;
           const submitted = command?.name === "_submit_result" &&
             (command.details as { result?: { ok?: boolean } } | undefined)?.result?.ok;
-          if (!isAgent && (submitted || deps.store.tasks.isTerminal(deps.store.tasks.get(owner)!.status))) {
+          if (!isAgent && (submitted || deps.store.tasks.isTerminal((await deps.store.tasks.get(owner))!.status))) {
             yielded = true;
             facade.abort();
           }
@@ -389,7 +394,7 @@ export function createPizzaFacadeFactory(deps: {
       session,
       tagging,
       async prompt(text) {
-        const active = deps.store.runs.findActive(session.id);
+        const active = await deps.store.runs.findActive(session.id);
         if (!active) return;
         aborted = false;
         yielded = false;
@@ -399,7 +404,7 @@ export function createPizzaFacadeFactory(deps: {
         const runModel = resolveModel();
         facade.setModel(runModel, "off");
         if (isRouter && deps.routerSystemPrompt)
-          facade.systemPrompt = deps.routerSystemPrompt();
+          facade.systemPrompt = await deps.routerSystemPrompt();
         activeRunId = active.id;
         tagging.beginRun(active.id);
         deps.events.emit({
@@ -442,7 +447,7 @@ export function createPizzaFacadeFactory(deps: {
               stopReasonMessage(payload.stop_reason, payload.error_message),
             );
         } catch (err) {
-          deps.store.runs.transition(
+          await deps.store.runs.transition(
             active.id,
             "submitted",
             aborted ? "aborted" : "failed",
@@ -454,16 +459,17 @@ export function createPizzaFacadeFactory(deps: {
           });
           throw err;
         } finally {
-          const run = deps.store.runs.get(active.id);
+          const run = await deps.store.runs.get(active.id);
           if (run?.status === "submitted" && aborted)
-            deps.store.runs.transition(active.id, "submitted", "aborted");
+            await deps.store.runs.transition(active.id, "submitted", "aborted");
           if (run?.status === "submitted" && !aborted) {
-            deps.store.runs.transition(active.id, "submitted", "completed");
+            await deps.store.runs.transition(active.id, "submitted", "completed");
           }
+          const finalRun = await deps.store.runs.get(active.id);
           deps.events.emit({
             scope: owner,
-            kind: thisRunStatus(deps.store.runs.get(active.id)?.status),
-            summary: `Run ${active.id} ${deps.store.runs.get(active.id)?.status ?? "ended"}`,
+            kind: thisRunStatus(finalRun?.status),
+            summary: `Run ${active.id} ${finalRun?.status ?? "ended"}`,
             payload: { runId: active.id },
           });
         }
@@ -471,9 +477,9 @@ export function createPizzaFacadeFactory(deps: {
       async abort(reason) {
         aborted = true;
         facade.abort();
-        const active = deps.store.runs.findActive(session.id);
+        const active = await deps.store.runs.findActive(session.id);
         if (active)
-          deps.store.runs.transition(
+          await deps.store.runs.transition(
             active.id,
             active.status as "pending" | "submitted",
             "aborted",

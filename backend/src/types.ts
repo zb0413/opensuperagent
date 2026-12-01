@@ -38,12 +38,24 @@ export type DeliveryStatus =
 export type SubmitOutcome = "completed" | "failed" | "needs_input";
 
 export type SourceKind = "console" | "feishu" | "github" | "webhook" | "system";
+export type AgentType = "pizza" | "pi";
 
 export interface WorkerDefinitionSpec {
   id: string;
   description: string;
   systemPrompt: string;
+  /** Model profile name; resolves through routing.profiles when configured. */
   model: string;
+  /** Provider name (or derived id) used to initialize this profile's route. */
+  provider?: string;
+  /** Optional overrides applied when initializing this worker's model. */
+  maxTokens?: number;
+  contextWindow?: number;
+  temperature?: number;
+  topP?: number;
+  samplingParams?: Record<string, string | number | boolean>;
+  /** Execution backend; falls back to supervisor.agent_type, then "pizza". */
+  agent_type?: AgentType;
   /** Allowed native CLI commands; cli and task commands are always registered. */
   tools: string[];
   /** Policy for Pizza's native CLI; underscore commands share one tool. */

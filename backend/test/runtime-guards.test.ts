@@ -11,16 +11,16 @@ it("loads Pizza and retains input until a production LLM is configured", async (
   const dir = mkdtempSync(join(tmpdir(), "osa-unconfigured-"));
   const config = loadConfig(resolve("config.example.yaml"));
   config.instance.data_root = dir;
-  const app = new App(config, { legacyLlm: null });
+  const app = await App.create(config, { legacyLlm: null });
   try {
     await app.start();
     assert.equal(app.engineMode, "pizza");
-    app.submitConsole({ text: "This input must wait for a configured model" });
+    await app.submitConsole({ text: "This input must wait for a configured model" });
     await app.pump();
     assert.equal(app.agentMode, "unconfigured");
-    assert.equal(app.store.tasks.list().length, 0);
-    assert.equal(app.store.inbox.listPending("router").length, 1);
-    assert.equal(app.store.runs.listIncomplete().length, 0);
+    assert.equal((await app.store.tasks.list()).length, 0);
+    assert.equal((await app.store.inbox.listPending("router")).length, 1);
+    assert.equal((await app.store.runs.listIncomplete()).length, 0);
   } finally {
     await app.stop();
     rmSync(dir, { recursive: true, force: true });
@@ -28,16 +28,16 @@ it("loads Pizza and retains input until a production LLM is configured", async (
 });
 
 it("remembers a cross-channel conversation when Router forwards its first message to an existing Task", async () => {
-  const h = temporaryApp();
+  const h = await temporaryApp();
   try {
-    h.app.settings.saveAdapter("webhook", {
+    await h.app.settings.saveAdapter("webhook", {
       enabled: true,
       secret: "inbound-test",
       outboundSecret: "outbound-test",
       callbackUrl: "http://127.0.0.1:1/callback",
     });
-    const origin = h.app.submitConsole({ text: "Existing goal" }).trigger;
-    const task = h.app.routerTools.startTask({
+    const origin = (await h.app.submitConsole({ text: "Existing goal" })).trigger;
+    const task = await h.app.routerTools.startTask({
       sessionId: "router",
       runId: "test",
       toolCallId: "start-cross",
@@ -45,7 +45,7 @@ it("remembers a cross-channel conversation when Router forwards its first messag
       definition: "coding",
       objective: "Existing goal",
     });
-    const first = h.app.submitExternal({
+    const first = await h.app.submitExternal({
       source: "webhook",
       externalId: "cross-1",
       threadId: "webhook:cross-channel",
@@ -54,14 +54,14 @@ it("remembers a cross-channel conversation when Router forwards its first messag
       payload: { text: "Related external context" },
     });
     assert.equal(first.decision?.kind, "router");
-    h.app.routerTools.sendToTask({
+    await h.app.routerTools.sendToTask({
       sessionId: "router",
       runId: "test",
       toolCallId: "link-cross",
       taskId: task.taskId,
       triggerIds: [first.trigger.id],
     });
-    const next = h.app.submitExternal({
+    const next = await h.app.submitExternal({
       source: "webhook",
       externalId: "cross-2",
       threadId: "webhook:cross-channel",
@@ -70,7 +70,7 @@ it("remembers a cross-channel conversation when Router forwards its first messag
       payload: { text: "Follow-up" },
     });
     assert.deepEqual(next.decision, { kind: "task", taskId: task.taskId });
-    assert.equal(h.app.store.tasks.list().length, 1);
+    assert.equal((await h.app.store.tasks.list()).length, 1);
   } finally {
     await h.close();
   }
@@ -78,11 +78,11 @@ it("remembers a cross-channel conversation when Router forwards its first messag
 
 it("sends one Router reply per incoming message and rejects replaying a prior Run's trigger", async () => {
   const { executeRouterTool } = await import("../src/llm/tools-router.js");
-  const h = temporaryApp();
+  const h = await temporaryApp();
   try {
-    const first = h.app.submitConsole({ text: "hihi" }).trigger;
+    const first = (await h.app.submitConsole({ text: "hihi" })).trigger;
     const session = await h.app.sessions.open("router");
-    const batch = h.app.sessions.beginRun("router", () => "hihi")!;
+    const batch = (await h.app.sessions.beginRun("router", () => "hihi"))!;
     const reply = (
       runId: string,
       toolCallId: string,
@@ -106,13 +106,13 @@ it("sends one Router reply per incoming message and rejects replaying a prior Ru
       "Repeated greeting",
     );
     assert.deepEqual(repeated, sent);
-    assert.equal(h.app.store.deliveries.listPending().length, 1);
-    assert.equal(h.app.store.deliveries.listPending()[0]!.content, "Hello");
-    h.app.store.runs.transition(batch.run.id, "pending", "submitted");
-    h.app.store.runs.transition(batch.run.id, "submitted", "completed");
-    h.app.store.inbox.markDone(batch.items.map((i) => i.id));
-    const second = h.app.submitConsole({ text: "haha" }).trigger;
-    const next = h.app.sessions.beginRun("router", () => "haha")!;
+    assert.equal((await h.app.store.deliveries.listPending()).length, 1);
+    assert.equal((await h.app.store.deliveries.listPending())[0]!.content, "Hello");
+    await h.app.store.runs.transition(batch.run.id, "pending", "submitted");
+    await h.app.store.runs.transition(batch.run.id, "submitted", "completed");
+    await h.app.store.inbox.markDone(batch.items.map((i) => i.id));
+    const second = (await h.app.submitConsole({ text: "haha" })).trigger;
+    const next = (await h.app.sessions.beginRun("router", () => "haha"))!;
     const replayed = (await reply(
       next.run.id,
       "history-replays-first-trigger",
@@ -121,7 +121,7 @@ it("sends one Router reply per incoming message and rejects replaying a prior Ru
     )) as { error: string };
     assert.match(replayed.error, /current Router Run/);
     await reply(next.run.id, "second-reply", second.id, "Haha");
-    assert.equal(h.app.store.deliveries.listPending().length, 2);
+    assert.equal((await h.app.store.deliveries.listPending()).length, 2);
   } finally {
     await h.close();
   }

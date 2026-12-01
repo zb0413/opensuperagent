@@ -28,10 +28,10 @@ export class FeishuAdapter implements DeliveryChannel {
     private readonly settings: SettingsStore,
     private readonly store: Store,
   ) {}
-  receive(
+  async receive(
     raw: Buffer,
     headers: IncomingHttpHeaders,
-  ): IngressInput | { ignored: string } | { challenge: string } {
+  ): Promise<IngressInput | { ignored: string } | { challenge: string }> {
     const config = this.settings.adapters.feishu;
     if (!config.enabled) throw new HttpError(503, "Feishu adapter is disabled");
     if (config.receiveMode !== "webhook")
@@ -87,16 +87,16 @@ export class FeishuAdapter implements DeliveryChannel {
       )
         throw new HttpError(401, "Invalid Feishu signature");
     }
-    return this.normalizeEvent(body);
+    return await this.normalizeEvent(body);
   }
   /** Only called by the authenticated SDK connection, never by the HTTP endpoint. */
-  receiveSdkEvent(
+  async receiveSdkEvent(
     data: Record<string, any>,
-  ): IngressInput | { ignored: string } {
+  ): Promise<IngressInput | { ignored: string }> {
     const config = this.settings.adapters.feishu;
     if (!config.enabled || config.receiveMode !== "websocket")
       throw new HttpError(503, "Feishu SDK connection is disabled");
-    return this.normalizeEvent({
+    return await this.normalizeEvent({
       schema: "2.0",
       header: {
         app_id: data.app_id,
@@ -106,9 +106,9 @@ export class FeishuAdapter implements DeliveryChannel {
       event: { sender: data.sender, message: data.message },
     });
   }
-  private normalizeEvent(
+  private async normalizeEvent(
     body: Record<string, any>,
-  ): IngressInput | { ignored: string } {
+  ): Promise<IngressInput | { ignored: string }> {
     const config = this.settings.adapters.feishu;
     if (body.header?.app_id !== config.appId)
       throw new HttpError(403, "Feishu app ID mismatch");
@@ -126,7 +126,7 @@ export class FeishuAdapter implements DeliveryChannel {
     if (
       sender?.sender_type !== "user" ||
       (config.botOpenId && actor === config.botOpenId) ||
-      this.store.deliveries.hasExternalMessageId(message.message_id)
+      (await this.store.deliveries.hasExternalMessageId(message.message_id))
     )
       return { ignored: "Bot or outbound echo" };
     if (message.message_type !== "text")
@@ -144,7 +144,7 @@ export class FeishuAdapter implements DeliveryChannel {
         ? "p2p"
         : message.root_id || message.parent_id || message.message_id;
     const threadId = `feishu:${message.chat_id}:${root}`;
-    const subscribed = this.store.tasks.findOpenByThread(threadId).length > 0;
+    const subscribed = (await this.store.tasks.findOpenByThread(threadId)).length > 0;
     const mentioned =
       config.botOpenId &&
       (message.mentions ?? []).some(
@@ -247,13 +247,9 @@ export class FeishuAdapter implements DeliveryChannel {
     const match = /^feishu:([^:]+):([^:]+)$/.exec(delivery.target);
     if (!match || !config.chats.includes(match[1]!))
       throw new HttpError(403, "Delivery target is outside the chat allowlist");
-    const route = this.store.db
-      .prepare(
-        "SELECT target FROM channel_routes WHERE channel = 'feishu' AND thread_id = ?",
-      )
-      .get(delivery.target);
-    const messageId = route
-      ? (JSON.parse(String(route.target)) as { messageId: string }).messageId
+    const routeTarget = await this.store.channelRoutes.get("feishu", delivery.target);
+    const messageId = routeTarget
+      ? (JSON.parse(routeTarget) as { messageId: string }).messageId
       : match[2]!;
     const token = await this.tenantToken();
     const uuid = createHash("sha256")

@@ -1,0 +1,2 @@
+-- Data migration from the legacy modelProfile -> model rename is intentionally
+-- omitted: fresh installations have no legacy rows to convert.

@@ -25,29 +25,25 @@ export class Ingress {
     private readonly sourceAllowed?: (source: string) => boolean,
   ) {}
 
-  /**
-   * Validate source → persist Trigger + route Inbox Item in one transaction → ACK.
-   * P1: persist before ACK (caller ACKs only after this returns success).
-   */
-  accept(input: IngressInput): IngressResult {
+  async accept(input: IngressInput): Promise<IngressResult> {
     if (!this.isSourceAllowed(input.source)) {
       return this.ignore(input, "source not in config.sources");
     }
 
     if (
       input.externalId &&
-      this.store.deliveries.hasExternalMessageId(input.externalId)
+      (await this.store.deliveries.hasExternalMessageId(input.externalId))
     ) {
       return this.ignore(input, "echo of outbound message");
     }
 
-    const existing = this.store.triggers.findByExternal(
+    const existing = await this.store.triggers.findByExternal(
       input.source,
       input.externalId,
     );
     if (existing) {
       if (input.threadId)
-        this.store.threads.ensure({
+        await this.store.threads.ensure({
           id: input.threadId,
           source: input.source,
           externalKey: input.threadId,
@@ -61,17 +57,16 @@ export class Ingress {
       };
     }
 
-    return this.store.transaction(() => {
+    return this.store.transaction(async () => {
       const payloadRef = this.writePayload(input);
-      // Only an explicit new message to this Task authorizes retrying failed work.
-      if (input.taskId && !input.control) this.store.tasks.retry(input.taskId);
-      const decision = decideRoute(this.store, {
+      if (input.taskId && !input.control) await this.store.tasks.retry(input.taskId);
+      const decision = await decideRoute(this.store, {
         taskId: input.taskId,
         threadId: input.threadId,
         control: input.control,
       });
 
-      const trigger = this.store.triggers.insert({
+      const trigger = await this.store.triggers.insert({
         source: input.source,
         externalId: input.externalId,
         threadId: input.threadId,
@@ -82,12 +77,12 @@ export class Ingress {
       });
       let threadSeq: number | null = null;
       if (input.threadId) {
-        this.store.threads.ensure({
+        await this.store.threads.ensure({
           id: input.threadId,
           source: input.source,
           externalKey: input.threadId,
         });
-        const event = this.store.threads.appendEvent({
+        const event = await this.store.threads.appendEvent({
           threadId: input.threadId,
           triggerId: trigger.id,
           kind: "trigger",
@@ -97,7 +92,6 @@ export class Ingress {
         threadSeq = event.seq;
       }
 
-      // Control path is executed by App immediately, without an inbox item.
       if (decision.kind === "control") {
         return {
           trigger,
@@ -108,8 +102,6 @@ export class Ingress {
         };
       }
 
-      // Executors get actionable inbox rows; observers get the same Thread
-      // event as a non-executable observation, never a pending Worker run.
       const executors =
         decision.kind === "task"
           ? [decision.taskId]
@@ -117,28 +109,19 @@ export class Ingress {
             ? decision.taskIds
             : ["router"];
       const observers = decision.observerTaskIds ?? [];
-      const items = [
-        ...executors.map(
-          (target) =>
-            this.store.inbox.insertOrGet({
-              target,
-              triggerId: trigger.id,
-              steer: input.steer,
-            }).item,
+      const itemResults = await Promise.all([
+        ...executors.map((target) =>
+          this.store.inbox.insertOrGet({ target, triggerId: trigger.id, steer: input.steer }),
         ),
-        ...observers.map(
-          (target) =>
-            this.store.inbox.insertOrGet({
-              target,
-              triggerId: trigger.id,
-              mode: "observe",
-            }).item,
+        ...observers.map((target) =>
+          this.store.inbox.insertOrGet({ target, triggerId: trigger.id, mode: "observe" }),
         ),
-      ];
+      ]);
+      const items = itemResults.map((r) => r.item);
       if (threadSeq !== null && input.threadId) {
         for (const target of [...executors, ...observers]) {
           if (target !== "router")
-            this.store.tasks.advanceCursor(target, input.threadId, threadSeq);
+            await this.store.tasks.advanceCursor(target, input.threadId, threadSeq);
         }
       }
       return {
@@ -151,9 +134,9 @@ export class Ingress {
     });
   }
 
-  private ignore(input: IngressInput, reason: string): IngressResult {
-    return this.store.transaction(() => {
-      const existing = this.store.triggers.findByExternal(
+  private ignore(input: IngressInput, reason: string): Promise<IngressResult> {
+    return this.store.transaction(async () => {
+      const existing = await this.store.triggers.findByExternal(
         input.source,
         input.externalId,
       );
@@ -167,7 +150,7 @@ export class Ingress {
         };
       }
       const payloadRef = this.writePayload(input);
-      const trigger = this.store.triggers.insert({
+      const trigger = await this.store.triggers.insert({
         source: input.source,
         externalId: input.externalId,
         threadId: input.threadId,

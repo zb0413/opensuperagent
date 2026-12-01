@@ -1,11 +1,11 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { ServerResponse } from "node:http";
 import { App } from "../../src/app.js";
 import { loadConfig } from "../../src/config.js";
 import { importSeed } from "../../src/catalog/index.js";
-import { httpServer, jsonBody } from "./harness.js";
+import { httpServer, jsonBody, removeTempDir } from "./harness.js";
 
 export type Reply = {
   text?: string;
@@ -43,6 +43,7 @@ export async function pizzaHarness(
     body: any,
     res: ServerResponse,
   ) => Reply | Promise<Reply | void> | void,
+  configure?: (config: import("../../src/config.js").AppConfig) => void,
 ) {
   const requests: any[] = [];
   const headers: import("node:http").IncomingHttpHeaders[] = [];
@@ -56,10 +57,11 @@ export async function pizzaHarness(
   const dir = mkdtempSync(join(tmpdir(), "osa-pizza-test-"));
   const config = loadConfig(resolve("config.example.yaml"));
   config.instance.data_root = dir;
-  const create = () => new App(config, { legacyLlm: null });
-  const app = create();
-  importSeed(app.store, resolve("seed"));
-  app.settings.saveProvider({
+  configure?.(config);
+  const create = async () => await App.create(config, { legacyLlm: null });
+  const app = await create();
+  await importSeed(app.store, resolve("seed"));
+  await app.settings.saveProvider({
     id: "probe",
     name: "Probe",
     baseUrl: remote.url,
@@ -67,21 +69,21 @@ export async function pizzaHarness(
     models: ["router", "worker-a", "worker-b"],
     maxTokens: 1024,
   });
-  app.settings.saveRouting({
+  await app.settings.saveRouting({
     router: { providerId: "probe", model: "router" },
     worker: { providerId: "probe", model: "worker-a" },
     profiles: {},
   });
-  const task = (definition = "coding", objective = "Pizza verification") => {
-    const trigger = app.submitConsole({ text: objective }).trigger;
-    return app.routerTools.startTask({
+  const task = async (definition = "coding", objective = "Pizza verification") => {
+    const trigger = (await app.submitConsole({ text: objective })).trigger;
+    return (await app.routerTools.startTask({
       sessionId: "router",
       runId: "fixture",
       toolCallId: `start-${trigger.id}`,
       triggerIds: [trigger.id],
       definition,
       objective,
-    }).taskId;
+    })).taskId;
   };
   return {
     app,
@@ -95,7 +97,7 @@ export async function pizzaHarness(
     async close() {
       await app.stop();
       await remote.close();
-      rmSync(dir, { recursive: true, force: true });
+      await removeTempDir(dir);
     },
   };
 }

@@ -2,18 +2,19 @@ import { it } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { temporaryApp } from "./helpers/harness.js";
+import { currentClient } from "../src/storage/client.js";
 
 it("delivers a Thread event to observers without an executable inbox", async () => {
-  const h = temporaryApp();
+  const h = await temporaryApp();
   const { app } = h;
-  app.settings.saveAdapter("webhook", {
+  await app.settings.saveAdapter("webhook", {
     enabled: true,
     secret: "observer-secret",
     callbackUrl: "http://127.0.0.1/callback",
     outboundSecret: "observer-outbound-secret",
   });
   try {
-    const def = app.store.catalog.getDefinition("coding")!;
+    const def = (await app.store.catalog.getDefinition("coding"))!;
     const makeTask = (name: string) =>
       app.store.tasks.insert({
         ownerId: "owner",
@@ -23,12 +24,12 @@ it("delivers a Thread event to observers without an executable inbox", async () 
         workspacePath: join(h.dir, name),
         status: "active",
       });
-    const executor = makeTask("executor");
-    const observer = makeTask("observer");
-    app.store.tasks.addSubscription(executor.id, "thread-observer", "executor");
-    app.store.tasks.addSubscription(observer.id, "thread-observer", "observer");
+    const executor = await makeTask("executor");
+    const observer = await makeTask("observer");
+    await app.store.tasks.addSubscription(executor.id, "thread-observer", "executor");
+    await app.store.tasks.addSubscription(observer.id, "thread-observer", "observer");
 
-    const result = app.submitExternal({
+    const result = await app.submitExternal({
       source: "webhook",
       externalId: "observer-event-1",
       threadId: "thread-observer",
@@ -43,12 +44,12 @@ it("delivers a Thread event to observers without an executable inbox", async () 
     assert.deepEqual(result.decision.observerTaskIds, [observer.id]);
     assert.equal(result.inboxItemIds.length, 2);
 
-    assert.equal(app.store.tasks.isExecutor(executor.id), true);
-    assert.equal(app.store.tasks.isExecutor(observer.id), false);
+    assert.equal(await app.store.tasks.isExecutor(executor.id), true);
+    assert.equal(await app.store.tasks.isExecutor(observer.id), false);
     assert.equal(await app.workerLoop.tick(observer.id), false);
-    assert.equal(app.store.inbox.listPending(executor.id).length, 1);
-    assert.equal(app.store.inbox.listPending(observer.id).length, 0);
-    const observed = app.store.inbox.findByTargetTrigger(
+    assert.equal((await app.store.inbox.listPending(executor.id)).length, 1);
+    assert.equal((await app.store.inbox.listPending(observer.id)).length, 0);
+    const observed = await app.store.inbox.findByTargetTrigger(
       observer.id,
       result.trigger.id,
     );
@@ -56,24 +57,20 @@ it("delivers a Thread event to observers without an executable inbox", async () 
     assert.equal(observed.mode, "observe");
     assert.equal(observed.status, "observed");
     assert.ok(
-      app.events.list(observer.id).some((event) => event.kind === "ingress"),
+      (await app.events.list(observer.id)).some((event) => event.kind === "ingress"),
     );
     assert.equal(
-      app.store.threads.get("thread-observer")?.ownerTaskId,
+      (await app.store.threads.get("thread-observer"))?.ownerTaskId,
       executor.id,
     );
 
-    const cursors = app.store.db
-      .prepare(
-        "SELECT task_id, role, cursor_seq FROM subscriptions WHERE thread_id = ? ORDER BY role, task_id",
-      )
-      .all("thread-observer") as {
-      task_id: string;
-      role: string;
-      cursor_seq: number;
-    }[];
+    const cursors = await currentClient().subscription.findMany({
+      where: { threadId: "thread-observer" },
+      orderBy: [{ role: "asc" }, { taskId: "asc" }],
+      select: { taskId: true, role: true, cursorSeq: true },
+    });
     assert.deepEqual(
-      cursors.map((row) => [row.task_id, row.role, row.cursor_seq]),
+      cursors.map((row) => [row.taskId, row.role, row.cursorSeq]),
       [
         [executor.id, "executor", 1],
         [observer.id, "observer", 1],

@@ -20,7 +20,7 @@
 
 ## 试试看
 
-需要 **Node.js >= 22.13.0**，以及可用的模型 API。
+需要 **Node.js >= 22.19.0**，以及可用的模型 API。
 
 ```sh
 npm install -g opensuperagent
@@ -48,6 +48,22 @@ opensuperagent skill import ./my-skill
 
 Worker 定义同时支持 YAML 与 JSON；当同名文件并存（如 `backend.yaml` 与 `backend.json`）时，YAML 优先。不同文件 ID 冲突时，YAML 定义最后导入并覆盖 JSON 定义。Skill 目录下的 `skill.yaml`/`skill.yml` 可覆盖 `SKILL.md` frontmatter 中的 `name` 与 `description`。
 
+实例配置中的 `works` 是 Worker 白名单：只有列出的定义 ID 才会出现在 Router 的可选列表、API 与控制台中并被执行；留空或未配置则不启动任何 Worker。`backend/config.example.yaml` 默认列出全部 10 个内置 Worker，按需删减即可停用对应角色。修改后需重启进程。
+
+执行引擎通过 `agent_type` 选择，支持 `pizza`（默认）与 `pi`（内嵌 Pi Agent SDK）。`supervisor.agent_type` 是全局默认值；Router、Watchdog 可分别在 `router.agent_type`、`watchdog.agent_type` 覆盖，Worker 定义也可声明自己的 `agent_type` 覆盖全局值（角色值 → 全局值 → `pizza`）。Pi 模式下，定义中的 `tools` 映射为 Pi 的文件工具，`skills` 由 Pi 技能机制加载，`cli.allowShell` 决定是否启用 `bash`/`powershell`，结果通过结构化 `_submit_result` 工具提交。旧配置中的 `agent.engine` 仅在新字段缺省时生效。切换引擎后需重启进程。
+
+模型可在实例配置中声明：顶层 `providers` 定义 provider 列表（name / protocol / baseUrl / apiKey / models / maxTokens / contextWindow / temperature / topP / samplingParams，密钥推荐用 `${ENV_VAR}` 引用），其中 `name` 标识 provider，`models` 中的名字供其他模块引用；`router` / `watchdog` / `worker` 用 `provider`（provider 的 name 或派生 id）+ `model` 定位模型；省略 `provider` 时按模型名在所有 provider 中查找。`temperature`（0–2）、`topP`（0–1）与 `samplingParams`（额外请求字段，如 `top_k`、`repetition_penalty`）组合为模型采样参数，`samplingParams` 中的同名项优先。`router.model_params`、`watchdog.model_params`、`worker.model_params` 可分别覆盖 provider 级参数（相同字段结构），仅显式填写的字段生效。启动时仅把尚未配置的 provider 与模型路由写入数据库，控制台已配置的保持不变；Watchdog 未指定模型时回退 Router 模型。也可继续在 Web 控制台的「系统设置 → 模型与 Provider」中配置。修改后需重启进程。
+
+存储默认使用 SQLite，数据库文件位于 `<data_root>/state.sqlite`。切换到 PostgreSQL 时，在配置文件中设置：
+
+```yaml
+database:
+  provider: postgresql
+  url: postgresql://user:password@localhost:5432/opensuperagent
+```
+
+也可通过 `OPENSUPERAGENT_DB_PROVIDER`（`sqlite` / `postgresql`）与 `DATABASE_URL` 环境变量覆盖。迁移在 `init` / `serve` 启动时自动执行，无需手动建表；两套 provider 的迁移脚本位于 `backend/prisma/{sqlite,postgresql}/migrations`。升级不兼容旧版 SQLite 数据文件，升级后请重新 `init`。
+
 默认配置与运行数据保存在 `~/.opensuperagent`，可通过 `--config <路径>` 指定配置文件。
 
 所有 CLI 命令（包括 `init`）按以下优先级选择配置：`--config <路径>` > `OPENSUPERAGENT_CONFIG` > 当前目录的 `config.yaml` > `~/.opensuperagent/config.yaml`。显式指定的配置文件不存在，或 `--config` 缺少路径时，命令会报错退出；只有未指定且未发现配置时，`init` 才创建默认配置。
@@ -59,7 +75,7 @@ npm ci
 npm run dev
 ```
 
-`npm run dev` 会先为 `backend` 和 `frontend` 安装依赖，再并行启动后端（`127.0.0.1:7420`）与前端开发服务器（`http://localhost:5173`）。也可以单独运行 `npm run dev:backend` 或 `npm run dev:frontend`。
+`npm run dev` 会先为 `backend` 和 `frontend` 安装依赖，再并行启动后端（`127.0.0.1:7420`）与前端开发服务器（`http://localhost:5173`）。启动时会自动读取项目根目录的 `.env` 和 `.env.local`（`.env.local` 优先），供前后端进程使用；已在 shell 中设置的环境变量不会被覆盖。也可以单独运行 `npm run dev:backend` 或 `npm run dev:frontend`。
 
 检查与构建：`npm run typecheck`、`npm --prefix frontend run lint`、`npm test`、`npm run build`。
 

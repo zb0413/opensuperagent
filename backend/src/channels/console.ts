@@ -6,14 +6,14 @@ import { newId } from "../ids.js";
 export class ConsoleChannelIngress {
   constructor(private readonly ingress: Ingress) {}
 
-  submit(input: {
+  async submit(input: {
     text: string;
     actorId?: string;
     taskId?: string | null;
     threadId?: string | null;
     steer?: boolean;
     stopTaskId?: string;
-  }): IngressResult {
+  }): Promise<IngressResult> {
     // New console requests get a fresh thread so they hit Router,
     // instead of colliding with a prior Task's subscription on a shared thread.
     // Follow-ups that set taskId keep that task's identity as thread.
@@ -23,7 +23,7 @@ export class ConsoleChannelIngress {
         ? `console:task:${input.taskId}`
         : `console:${newId("th")}`);
 
-    return this.ingress.accept({
+    return await this.ingress.accept({
       source: "console",
       externalId: `console:${newId("msg")}`,
       threadId,

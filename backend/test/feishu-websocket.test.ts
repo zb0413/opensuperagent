@@ -16,7 +16,7 @@ message Frame { required uint64 SeqID = 1; required uint64 LogID = 2; required i
   .root.lookupType("Frame");
 
 it("uses the real Feishu SDK over WebSocket: durable ACK, concurrent deduplication, fragments, retry, reconnect, rotation and shutdown", async () => {
-  const h = temporaryApp();
+  const h = await temporaryApp();
   const appId = "cli_0123456789abcdef";
   const secrets: string[] = [];
   let port = 0;
@@ -46,7 +46,7 @@ it("uses the real Feishu SDK over WebSocket: durable ACK, concurrent deduplicati
   const acks: { id: string; code: number }[] = [];
   sockets.on("connection", (socket) => {
     connections.push(socket);
-    socket.on("message", (raw) => {
+    socket.on("message", async (raw) => {
       const frame = Frame.decode(raw as Buffer) as any;
       if (frame.method !== 1) return;
       const headers = Object.fromEntries(
@@ -59,7 +59,7 @@ it("uses the real Feishu SDK over WebSocket: durable ACK, concurrent deduplicati
           ? "retry-event"
           : "event-" + headers.message_id.split("-")[1];
         assert.ok(
-          h.app.store.triggers.findByExternal("feishu", eventId),
+          await h.app.store.triggers.findByExternal("feishu", eventId),
           "SDK ACK must follow durable ingress",
         );
       }
@@ -71,12 +71,12 @@ it("uses the real Feishu SDK over WebSocket: durable ACK, concurrent deduplicati
   const connection = new FeishuConnection(
     h.app.settings,
     h.app.adapters.feishu,
-    (input) => {
+    async (input) => {
       if (input.externalId === "retry-event" && failOnce) {
         failOnce = false;
         throw new Error("Simulated persistence failure");
       }
-      h.app.submitExternal(input);
+      await h.app.submitExternal(input);
     },
     h.app.events,
   );
@@ -124,7 +124,7 @@ it("uses the real Feishu SDK over WebSocket: durable ACK, concurrent deduplicati
       );
   };
   try {
-    h.app.settings.saveAdapter("feishu", {
+    await h.app.settings.saveAdapter("feishu", {
       enabled: true,
       receiveMode: "websocket",
       appId,
@@ -135,7 +135,7 @@ it("uses the real Feishu SDK over WebSocket: durable ACK, concurrent deduplicati
     });
     connection.reconcile();
     await eventually(() => connection.snapshot().state === "connected");
-    assert.throws(
+    await assert.rejects(
       () => h.app.adapters.feishu.receive(Buffer.from("{}"), {}),
       /HTTP callbacks are disabled/,
     );
@@ -145,11 +145,11 @@ it("uses the real Feishu SDK over WebSocket: durable ACK, concurrent deduplicati
     send("denied", body("denied-event", "oc_outside"));
     await eventually(() => acks.length === 31);
     assert.equal(acks.filter((x) => x.code !== 200).length, 0);
-    assert.equal(h.app.store.triggers.listPending().length, 0);
-    assert.equal(h.app.store.inbox.listPending("router").length, 10);
+    assert.equal((await h.app.store.triggers.listPending()).length, 0);
+    assert.equal((await h.app.store.inbox.listPending("router")).length, 10);
     assert.equal(connection.snapshot().ignoredEvents, 1);
     assert.equal(
-      h.app.store.triggers.findByExternal("feishu", "denied-event"),
+      await h.app.store.triggers.findByExternal("feishu", "denied-event"),
       null,
     );
     send("retry-first", body("retry-event"));
@@ -163,7 +163,7 @@ it("uses the real Feishu SDK over WebSocket: durable ACK, concurrent deduplicati
       () =>
         connections.length === 2 && connection.snapshot().state === "connected",
     );
-    h.app.settings.saveAdapter("feishu", { appSecret: "rotated-secret" });
+    await h.app.settings.saveAdapter("feishu", { appSecret: "rotated-secret" });
     connection.reconcile();
     await eventually(
       () =>
@@ -179,7 +179,7 @@ it("uses the real Feishu SDK over WebSocket: durable ACK, concurrent deduplicati
         JSON.stringify(connection.snapshot()),
       ),
     );
-    h.app.settings.saveAdapter("feishu", { enabled: false });
+    await h.app.settings.saveAdapter("feishu", { enabled: false });
     connection.reconcile();
     await eventually(() =>
       [...sockets.clients].every((s) => s.readyState === WebSocket.CLOSED),

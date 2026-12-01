@@ -8,11 +8,12 @@
   },
   "type": "module",
   "engines": {
-    "node": ">=22.13.0"
+    "node": ">=22.19.0"
   },
   "files": [
     "backend/package.json",
     "backend/dist",
+    "backend/prisma",
     "backend/seed",
     "backend/config.example.yaml",
     "README.en.md",
@@ -43,8 +44,13 @@
     "prepublishOnly": "npm run typecheck && npm --prefix frontend run lint && npm test"
   },
   "dependencies": {
+    "@earendil-works/pi-agent-core": "^1.5.2",
+    "@earendil-works/pi-coding-agent": "^1.5.2",
+    "@earendil-works/pi-ai": "^1.5.2",
     "@larksuiteoapi/node-sdk": "^1.76.0",
     "@tomsun28/pizza": "0.5.2",
+    "@prisma/client": "^6.5.0",
+    "prisma": "^6.5.0",
     "yaml": "^2.7.1",
     "zod": "^4.6.7"
   },

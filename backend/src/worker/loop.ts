@@ -2,16 +2,16 @@ import { triggerText } from "../ingress/text.js";
 import type { DataPaths } from "../paths.js";
 import type { Store } from "../storage/index.js";
 import type { SessionManager } from "../session/manager.js";
-import type { InboxItem, Run, Trigger } from "../types.js";
+import type { AgentType, InboxItem, Run, Trigger } from "../types.js";
+import { resolveAgentType } from "../agent-type.js";
 import type { WorkerControls } from "./controls.js";
+import type { WorkerPredicate } from "./allowlist.js";
 import type { EventBus } from "../events/bus.js";
+import { currentClient } from "../storage/client.js";
 
 const MAX_RESULT_FOLLOWUPS = 2;
 
-/**
- * Worker turn loop: one session per Task, bounded by max_active_tasks.
- * Tool side effects are performed by the session facade (Pizza).
- */
+/** Worker turn loop: one session per Task, bounded by max_active_tasks. */
 export class WorkerLoop {
   private readonly busy = new Set<string>();
 
@@ -23,11 +23,16 @@ export class WorkerLoop {
     private readonly maxConcurrent = 2,
     private readonly paths?: DataPaths,
     private readonly redact = (message: string) => message,
+    private readonly defaultAgentType: AgentType = "pizza",
+    private readonly isWorkerEnabled: WorkerPredicate = () => true,
   ) {}
 
   async tickAll(): Promise<number> {
+    const openTasks = await this.store.tasks.listOpen();
     const outcomes = await Promise.allSettled(
-      this.store.tasks.listOpen().map((task) => this.tick(task.id)),
+      openTasks
+        .filter((task) => this.isWorkerEnabled(task.definition.id))
+        .map((task) => this.tick(task.id)),
     );
     const failure = outcomes.find((r) => r.status === "rejected");
     if (failure?.status === "rejected") throw failure.reason;
@@ -37,124 +42,126 @@ export class WorkerLoop {
   async tick(taskId: string): Promise<boolean> {
     if (this.busy.has(taskId) || this.busy.size >= this.maxConcurrent)
       return false;
-    const task = this.store.tasks.get(taskId);
-    if (!task || this.store.tasks.isTerminal(task.status)) return false;
-    if (
-      this.store.tasks.hasSubscription(taskId) &&
-      !this.store.tasks.isExecutor(taskId)
-    )
-      return false;
-    if (!this.sessions.isIdle(taskId)) return false;
-    if (this.store.operations.findActiveForTask(taskId)) return false;
-
-    const pending = this.store.inbox.listPending(taskId);
-    if (
-      pending.length === 0 &&
-      !this.store.runs.findActive(this.sessions.ensureSession(taskId).id)
-    ) {
-      const latest = this.store.runs.latest(
-        this.sessions.ensureSession(taskId).id,
-      );
-      return latest ? this.settleRun(taskId, latest) : false;
-    }
-
     this.busy.add(taskId);
     try {
-      if (task.status === "pending" || task.status === "waiting") {
-        this.store.tasks.transition(taskId, task.status, "active");
+      const task = await this.store.tasks.get(taskId);
+      if (!task || this.store.tasks.isTerminal(task.status)) return false;
+      if (!this.isWorkerEnabled(task.definition.id)) return false;
+      if (
+        (await this.store.tasks.hasSubscription(taskId)) &&
+        !(await this.store.tasks.isExecutor(taskId))
+      )
+        return false;
+      if (!(await this.sessions.isIdle(taskId))) return false;
+      if (await this.store.operations.findActiveForTask(taskId)) return false;
+
+      const pending = await this.store.inbox.listPending(taskId);
+      const session = await this.sessions.ensureSession(taskId);
+      if (
+        pending.length === 0 &&
+        !(await this.store.runs.findActive(session.id))
+      ) {
+        const latest = await this.store.runs.latest(session.id);
+        return latest ? this.settleRun(taskId, latest) : false;
       }
 
+      if (task.status === "pending" || task.status === "waiting") {
+        await this.store.tasks.transition(taskId, task.status, "active");
+      }
+
+      const agentType = resolveAgentType(task.definition, this.defaultAgentType);
       const handle = await this.sessions.open(taskId, {
         cwd: task.workspacePath,
         systemPrompt: buildWorkerPrompt(
           task.definition.systemPrompt,
           task.definition.skills,
+          agentType,
         ),
         model: task.definition.model,
+        agentType,
       });
 
-      const batch = this.sessions.beginRun(taskId, (items) => {
-        const history = this.store.db
-          .prepare(
-            `SELECT trigger_id FROM inbox
-             WHERE target = ? AND status IN ('done', 'observed')
-             ORDER BY created_at DESC, rowid DESC LIMIT 30`,
-          )
-          .all(taskId)
-          .reverse()
-          .map((row) => {
-            const prior = this.store.triggers.get(String(row.trigger_id));
+      const batch = await this.sessions.beginRun(taskId, async (items) => {
+        const db = currentClient();
+        const priorInbox = await db.inbox.findMany({
+          where: { target: taskId, status: { in: ["done", "observed"] } },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: 30,
+        });
+        const histories = await Promise.all(
+          priorInbox.reverse().map(async (row) => {
+            const prior = await this.store.triggers.get(row.triggerId);
             return prior
               ? `- earlier input ${prior.id} (${prior.source}): ${(this.paths ? triggerText(this.paths, prior) : prior.preview).slice(0, 4000)}`
               : "";
-          })
-          .join("\n")
-          .slice(-32000);
-        const operation = this.store.operations.findActiveForTask(taskId);
+          }),
+        );
+        const history = histories.join("\n").slice(-32000);
+        const operation = await this.store.operations.findActiveForTask(taskId);
+        const enriched = await Promise.all(
+          orderInbox(items).map(async (i) => {
+            const t = (await this.store.triggers.get(i.triggerId))!;
+            return {
+              item: i,
+              trigger: this.paths
+                ? { ...t, preview: triggerText(this.paths, t) }
+                : t,
+            };
+          }),
+        );
         return (
           `## Task objective\n${task.objective}\n\n## Runtime state\nCurrent UTC time: ${new Date().toISOString()}\nWorkspace: ${task.workspacePath}\nActive operation: ${operation ? `${operation.id} (${operation.status}), deadline=${operation.deadlineAt}. Do not poll or write while busy; wait for its completion event.` : "none"}\n\n## Earlier processed inputs (context; preserve outstanding requirements, do not repeat completed side effects)\n${history || "(none)"}\n\n## New inputs\n` +
-          formatWorkerBatch(
-            orderInbox(items).map((i) => ({
-              item: i,
-              trigger: (() => {
-                const t = this.store.triggers.get(i.triggerId)!;
-                return this.paths
-                  ? { ...t, preview: triggerText(this.paths, t) }
-                  : t;
-              })(),
-            })),
-          )
+          formatWorkerBatch(enriched)
         );
       });
       if (!batch) return false;
 
-      this.store.runs.transition(batch.run.id, "pending", "submitted");
+      await this.store.runs.transition(batch.run.id, "pending", "submitted");
       try {
         await handle.prompt(batch.promptText);
       } catch (error) {
-        this.store.runs.transition(batch.run.id, "submitted", "failed");
-        this.failRun(
+        await this.store.runs.transition(batch.run.id, "submitted", "failed");
+        await this.failRun(
           taskId,
           batch.run,
           this.redact(error instanceof Error ? error.message : String(error)),
         );
         throw error;
       } finally {
-        if (this.store.runs.get(batch.run.id)?.status === "submitted") {
-          this.store.runs.transition(batch.run.id, "submitted", "completed");
+        if ((await this.store.runs.get(batch.run.id))?.status === "submitted") {
+          await this.store.runs.transition(batch.run.id, "submitted", "completed");
         }
-        this.store.inbox.markDone(batch.items.map((i) => i.id));
+        await this.store.inbox.markDone(batch.items.map((i) => i.id));
       }
 
-      this.settleRun(taskId, this.store.runs.get(batch.run.id)!);
+      await this.settleRun(taskId, (await this.store.runs.get(batch.run.id))!);
       return true;
     } finally {
       this.busy.delete(taskId);
     }
   }
 
-  private hasResult(runId: string): boolean {
-    return this.store.toolActions
-      .listByRun(runId)
-      .some(
-        (action) =>
-          action.tool === "submit_result" &&
-          (action.result as { ok?: boolean } | null)?.ok === true,
-      );
+  private async hasResult(runId: string): Promise<boolean> {
+    const actions = await this.store.toolActions.listByRun(runId);
+    return actions.some(
+      (action) =>
+        action.tool === "submit_result" &&
+        (action.result as { ok?: boolean } | null)?.ok === true,
+    );
   }
 
-  private failRun(taskId: string, run: Run, reason: string): boolean {
-    const task = this.store.tasks.get(taskId);
+  private async failRun(taskId: string, run: Run, reason: string): Promise<boolean> {
+    const task = await this.store.tasks.get(taskId);
     if (
       !task ||
       this.store.tasks.isTerminal(task.status) ||
-      this.hasResult(run.id) ||
-      this.store.inbox.listPending(taskId).length ||
-      this.store.operations.findActiveForTask(taskId)
+      (await this.hasResult(run.id)) ||
+      (await this.store.inbox.listPending(taskId)).length ||
+      (await this.store.operations.findActiveForTask(taskId))
     )
       return false;
     const summary = this.redact(reason);
-    this.controls.submitResult({
+    await this.controls.submitResult({
       taskId,
       sessionId: run.sessionId,
       runId: run.id,
@@ -172,20 +179,19 @@ export class WorkerLoop {
     return true;
   }
 
-  private settleRun(taskId: string, run: Run): boolean {
-    const task = this.store.tasks.get(taskId);
+  private async settleRun(taskId: string, run: Run): Promise<boolean> {
+    const task = await this.store.tasks.get(taskId);
     if (
       !task ||
       this.store.tasks.isTerminal(task.status) ||
-      this.hasResult(run.id) ||
-      this.store.inbox.listPending(taskId).length ||
-      this.store.operations.findActiveForTask(taskId)
+      (await this.hasResult(run.id)) ||
+      (await this.store.inbox.listPending(taskId)).length ||
+      (await this.store.operations.findActiveForTask(taskId))
     )
       return false;
     if (run.status === "failed" || run.status === "aborted") {
-      const reason = this.events
-        .list(taskId, 20)
-        .find((event) => event.kind === "error")?.summary;
+      const events = await this.events.list(taskId, 20);
+      const reason = events.find((event) => event.kind === "error")?.summary;
       return this.failRun(
         taskId,
         run,
@@ -194,21 +200,20 @@ export class WorkerLoop {
     }
     if (run.status !== "completed") return false;
 
-    const inputs = this.store.db
-      .prepare(
-        "SELECT t.source, t.external_id FROM inbox i JOIN triggers t ON t.id = i.trigger_id WHERE i.run_id = ?",
-      )
-      .all(run.id);
-    const priorAttempts = inputs.map((row) =>
-      row.source === "system"
+    const inputRows = await currentClient().inbox.findMany({
+      where: { runId: run.id },
+      include: { trigger: true },
+    });
+    const priorAttempts = inputRows.map((row) =>
+      row.trigger.source === "system"
         ? Number(
             /^worker-result:run_[a-zA-Z0-9]+:(\d+)$/.exec(
-              String(row.external_id),
+              row.trigger.externalId,
             )?.[1] ?? 0,
           )
         : 0,
     );
-    const attempt = inputs.some((row) => row.source !== "system")
+    const attempt = inputRows.some((row) => row.trigger.source !== "system")
       ? 1
       : Math.max(0, ...priorAttempts) + 1;
     if (attempt > MAX_RESULT_FOLLOWUPS)
@@ -219,10 +224,10 @@ export class WorkerLoop {
       );
 
     const externalId = `worker-result:${run.id}:${attempt}`;
-    this.store.transaction(() => {
+    await this.store.transaction(async () => {
       const trigger =
-        this.store.triggers.findByExternal("system", externalId) ??
-        this.store.triggers.insert({
+        (await this.store.triggers.findByExternal("system", externalId)) ??
+        (await this.store.triggers.insert({
           source: "system",
           externalId,
           threadId: null,
@@ -230,10 +235,10 @@ export class WorkerLoop {
           payloadRef: `run:${run.id}`,
           preview: `Your previous Run ended without submitting a Task result. This is automatic follow-up ${attempt}/${MAX_RESULT_FOLLOWUPS}. Continue the original goal using the existing workspace and conversation; do not repeat completed side effects. If the work is finished, call the cli tool now with _submit_result --outcome completed --notice 'Short user-facing outcome' --summary 'Your full findings and evidence'. A prose answer alone does not finish the Task. Use needs_input only if you need a specific answer from the user, and include the question in notice and summary. Use failed if you cannot proceed. Reply in the user's language.`,
           status: "routed",
-        });
-      this.store.inbox.insertOrGet({ target: taskId, triggerId: trigger.id });
+        }));
+      await this.store.inbox.insertOrGet({ target: taskId, triggerId: trigger.id });
       if (task.status === "waiting" || task.status === "pending")
-        this.store.tasks.transition(taskId, task.status, "active");
+        await this.store.tasks.transition(taskId, task.status, "active");
     });
     this.events.emit({
       scope: taskId,
@@ -244,14 +249,14 @@ export class WorkerLoop {
     return true;
   }
 
-  notifyOperationComplete(operationId: string): void {
-    const op = this.store.operations.get(operationId);
+  async notifyOperationComplete(operationId: string): Promise<void> {
+    const op = await this.store.operations.get(operationId);
     if (!op) return;
     const externalId = `operation:${operationId}`;
-    if (this.store.triggers.findByExternal("system", externalId)) return;
+    if (await this.store.triggers.findByExternal("system", externalId)) return;
 
-    this.store.transaction(() => {
-      const trigger = this.store.triggers.insert({
+    await this.store.transaction(async () => {
+      const trigger = await this.store.triggers.insert({
         source: "system",
         externalId,
         threadId: null,
@@ -260,7 +265,7 @@ export class WorkerLoop {
         preview: `Operation ${operationId} ${op.status} (exit ${op.exitCode})`,
         status: "routed",
       });
-      this.store.inbox.insertOrGet({
+      await this.store.inbox.insertOrGet({
         target: op.taskId,
         triggerId: trigger.id,
       });
@@ -274,12 +279,22 @@ function orderInbox(items: InboxItem[]): InboxItem[] {
   return [...steer, ...rest];
 }
 
-function buildWorkerPrompt(systemPrompt: string, skills: string[]): string {
+function buildWorkerPrompt(
+  systemPrompt: string,
+  skills: string[],
+  agentType: AgentType,
+): string {
   const skillLines =
     skills.length === 0
       ? ""
-      : `\n\nAvailable skills (use _skill through cli, or read the snapshot files listed by Pizza):\n${skills.map((s) => `- ${s}`).join("\n")}`;
-  return `${systemPrompt}\n\nTool interface: the only model tool is Pizza native cli. Use _read/_write/_edit for file operations, _skill list/load/read for skills, and authorized shell commands for execution. cli.timeout is in milliseconds and commands wait for completion. Submit results with _submit_result --outcome completed --notice TEXT --summary TEXT; choose failed or needs_input when appropriate. A prose answer does not finish the Task: invoke _submit_result through cli before ending your turn. Use needs_input only for a concrete question that requires a user answer. Quote text values. Run _submit_result --help for JSON/heredoc input. It is always available.${skillLines}`;
+      : agentType === "pi"
+        ? `\n\nAvailable skills (Pi loads them into the system prompt; use the read tool on the listed SKILL.md files):\n${skills.map((s) => `- ${s}`).join("\n")}`
+        : `\n\nAvailable skills (use _skill through cli, or read the snapshot files listed by Pizza):\n${skills.map((s) => `- ${s}`).join("\n")}`;
+  const toolInterface =
+    agentType === "pi"
+      ? "Tool interface: use Pi tools (read/write/edit and, when authorized, bash/powershell). Available skills are listed in the system prompt. Submit the final result with the _submit_result tool: pass a JSON object with outcome (completed/failed/needs_input), notice and summary. A prose answer does not finish the Task: call _submit_result before ending your turn. Use needs_input only for a concrete question that requires a user answer."
+      : "Tool interface: the only model tool is Pizza native cli. Use _read/_write/_edit for file operations, _skill list/load/read for skills, and authorized shell commands for execution. cli.timeout is in milliseconds and commands wait for completion. Submit results with _submit_result --outcome completed --notice TEXT --summary TEXT; choose failed or needs_input when appropriate. A prose answer does not finish the Task: invoke _submit_result through cli before ending your turn. Use needs_input only for a concrete question that requires a user answer. Quote text values. Run _submit_result --help for JSON/heredoc input. It is always available.";
+  return `${systemPrompt}\n\n${toolInterface}${skillLines}`;
 }
 
 function formatWorkerBatch(

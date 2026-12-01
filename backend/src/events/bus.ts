@@ -1,10 +1,9 @@
-import type { Db } from "../storage/db.js";
-import { rows } from "../storage/db.js";
+import type { Store } from "../storage/index.js";
 import { newId, nowIso } from "../ids.js";
 
 export interface JournalEvent {
   id: string;
-  scope: string; // 'router' | task_id | 'system'
+  scope: string;
   kind: string;
   summary: string;
   payload: unknown;
@@ -16,8 +15,10 @@ type Listener = (event: JournalEvent) => void;
 /** In-process event bus + durable journal for Console timeline / SSE. */
 export class EventBus {
   private listeners = new Set<Listener>();
+  private journalQueue: Promise<void> = Promise.resolve();
+  private pending = new Map<string, JournalEvent>();
 
-  constructor(private readonly db: Db) {}
+  constructor(private readonly store: Store) {}
 
   on(listener: Listener): () => void {
     this.listeners.add(listener);
@@ -38,19 +39,16 @@ export class EventBus {
       payload: input.payload ?? null,
       createdAt: nowIso(),
     };
-    this.db
-      .prepare(
-        `INSERT INTO journal (id, scope, kind, summary, payload, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        event.id,
-        event.scope,
-        event.kind,
-        event.summary,
-        JSON.stringify(event.payload),
-        event.createdAt,
-      );
+    this.pending.set(event.id, event);
+    this.journalQueue = this.journalQueue.then(async () => {
+      try {
+        await this.store.journal.emit({ ...input, payload: event.payload });
+      } catch (err) {
+        console.error("[events] journal write failed", err);
+      } finally {
+        this.pending.delete(event.id);
+      }
+    });
     for (const l of this.listeners) {
       try {
         l(event);
@@ -61,59 +59,32 @@ export class EventBus {
     return event;
   }
 
-  latestAt(scope: string): string | null {
-    const row = this.db
-      .prepare("SELECT MAX(created_at) AS at FROM journal WHERE scope = ?")
-      .get(scope) as { at: string | null } | undefined;
-    return row?.at ?? null;
+  async latestAt(scope: string, kind = ""): Promise<string | null> {
+    const persisted = await this.store.journal.list({ scope, kind, limit: 1 });
+    const queued = [...this.pending.values()]
+      .filter((event) => event.scope === scope && (!kind || event.kind === kind))
+      .map((event) => event.createdAt)
+      .sort()
+      .at(-1);
+    const latest = [persisted[0]?.createdAt, queued].filter(Boolean).sort();
+    return latest.at(-1) ?? null;
   }
 
-  list(scope?: string, limit = 200): JournalEvent[] {
-    if (scope) {
-      return rows<{
-        id: string;
-        scope: string;
-        kind: string;
-        summary: string;
-        payload: string;
-        created_at: string;
-      }>(
-        this.db
-          .prepare(
-            `SELECT * FROM journal WHERE scope = ? ORDER BY created_at DESC LIMIT ?`,
-          )
-          .all(scope, limit),
-      ).map(mapJournal);
-    }
-    return rows<{
-      id: string;
-      scope: string;
-      kind: string;
-      summary: string;
-      payload: string;
-      created_at: string;
-    }>(
-      this.db
-        .prepare(`SELECT * FROM journal ORDER BY created_at DESC LIMIT ?`)
-        .all(limit),
-    ).map(mapJournal);
+  async list(scope?: string, limit = 200): Promise<JournalEvent[]> {
+    const rows = await this.store.journal.list({ scope, limit });
+    const persisted = rows.map((r) => ({
+      id: r.id,
+      scope: r.scope,
+      kind: r.kind,
+      summary: r.summary,
+      payload: JSON.parse(r.payload) as unknown,
+      createdAt: r.createdAt,
+    }));
+    const queued = [...this.pending.values()].filter(
+      (event) => !scope || event.scope === scope,
+    );
+    return [...persisted, ...queued]
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, limit);
   }
-}
-
-function mapJournal(r: {
-  id: string;
-  scope: string;
-  kind: string;
-  summary: string;
-  payload: string;
-  created_at: string;
-}): JournalEvent {
-  return {
-    id: r.id,
-    scope: r.scope,
-    kind: r.kind,
-    summary: r.summary,
-    payload: JSON.parse(r.payload) as unknown,
-    createdAt: r.created_at,
-  };
 }

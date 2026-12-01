@@ -1,84 +1,71 @@
-import type { Db } from "../db.js";
-import { row, rows } from "../db.js";
+import { currentClient } from "../client.js";
 import type { Operation, OperationStatus } from "../../types.js";
 import { newId, nowIso } from "../../ids.js";
 
-interface OpRow {
+function mapOp(r: {
   id: string;
-  task_id: string;
+  taskId: string;
   cmd: string;
   status: string;
   pgid: number | null;
-  proc_start_time: string | null;
-  deadline_at: string | null;
-  log_path: string | null;
-  exit_code: number | null;
-  created_at: string;
-  updated_at: string;
-}
-
-function mapOp(r: OpRow): Operation {
+  procStartTime: string | null;
+  deadlineAt: string | null;
+  logPath: string | null;
+  exitCode: number | null;
+  createdAt: string;
+  updatedAt: string;
+}): Operation {
   return {
     id: r.id,
-    taskId: r.task_id,
+    taskId: r.taskId,
     cmd: r.cmd,
     status: r.status as OperationStatus,
     pgid: r.pgid,
-    procStartTime: r.proc_start_time,
-    deadlineAt: r.deadline_at,
-    logPath: r.log_path,
-    exitCode: r.exit_code,
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
+    procStartTime: r.procStartTime,
+    deadlineAt: r.deadlineAt,
+    logPath: r.logPath,
+    exitCode: r.exitCode,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
   };
 }
 
 export class OperationRepo {
-  constructor(private readonly db: Db) {}
-
-  get(id: string): Operation | null {
-    const r = row<OpRow>(
-      this.db.prepare("SELECT * FROM operations WHERE id = ?").get(id),
-    );
+  async get(id: string): Promise<Operation | null> {
+    const r = await currentClient().operation.findUnique({ where: { id } });
     return r ? mapOp(r) : null;
   }
 
-  findActiveForTask(taskId: string): Operation | null {
-    const r = row<OpRow>(
-      this.db
-        .prepare(
-          `SELECT * FROM operations
-           WHERE task_id = ? AND status IN ('pending', 'running', 'unknown')
-           LIMIT 1`,
-        )
-        .get(taskId),
-    );
+  async findActiveForTask(taskId: string): Promise<Operation | null> {
+    const r = await currentClient().operation.findFirst({
+      where: {
+        taskId,
+        status: { in: ["pending", "running", "unknown"] },
+      },
+    });
     return r ? mapOp(r) : null;
   }
 
-  insert(input: {
+  async insert(input: {
     taskId: string;
     cmd: string;
     deadlineAt?: string | null;
     logPath?: string | null;
-  }): Operation {
+  }): Promise<Operation> {
     const id = newId("op");
     const now = nowIso();
-    this.db
-      .prepare(
-        `INSERT INTO operations
-         (id, task_id, cmd, status, pgid, proc_start_time, deadline_at, log_path, exit_code, created_at, updated_at)
-         VALUES (?, ?, ?, 'pending', NULL, NULL, ?, ?, NULL, ?, ?)`,
-      )
-      .run(
+    await currentClient().operation.create({
+      data: {
         id,
-        input.taskId,
-        input.cmd,
-        input.deadlineAt ?? null,
-        input.logPath ?? null,
-        now,
-        now,
-      );
+        taskId: input.taskId,
+        cmd: input.cmd,
+        status: "pending",
+        deadlineAt: input.deadlineAt ?? null,
+        logPath: input.logPath ?? null,
+        createdAt: now,
+        updatedAt: now,
+      },
+    });
     return {
       id,
       taskId: input.taskId,
@@ -94,55 +81,57 @@ export class OperationRepo {
     };
   }
 
-  markRunning(
+  async markRunning(
     id: string,
     pgid: number,
     procStartTime: string,
     logPath: string,
-  ): boolean {
-    const result = this.db
-      .prepare(
-        `UPDATE operations
-         SET status = 'running', pgid = ?, proc_start_time = ?, log_path = ?, updated_at = ?
-         WHERE id = ? AND status = 'pending'`,
-      )
-      .run(pgid, procStartTime, logPath, nowIso(), id);
-    return Number(result.changes) > 0;
+  ): Promise<boolean> {
+    const result = await currentClient().operation.updateMany({
+      where: { id, status: "pending" },
+      data: {
+        status: "running",
+        pgid,
+        procStartTime,
+        logPath,
+        updatedAt: nowIso(),
+      },
+    });
+    return result.count > 0;
   }
 
-  finish(
+  async finish(
     id: string,
     from: OperationStatus[],
     to: Exclude<OperationStatus, "pending" | "running">,
     exitCode: number | null,
-  ): boolean {
-    const placeholders = from.map(() => "?").join(",");
-    const result = this.db
-      .prepare(
-        `UPDATE operations SET status = ?, exit_code = ?, updated_at = ?
-         WHERE id = ? AND status IN (${placeholders})`,
-      )
-      .run(to, exitCode, nowIso(), id, ...from);
-    return Number(result.changes) > 0;
+  ): Promise<boolean> {
+    const result = await currentClient().operation.updateMany({
+      where: { id, status: { in: from } },
+      data: { status: to, exitCode, updatedAt: nowIso() },
+    });
+    return result.count > 0;
   }
 
-  listIncomplete(): Operation[] {
-    return rows<OpRow>(
-      this.db
-        .prepare(
-          `SELECT * FROM operations
-           WHERE status IN ('pending', 'running')
-           ORDER BY created_at`,
-        )
-        .all(),
-    ).map(mapOp);
+  async listIncomplete(): Promise<Operation[]> {
+    const rows = await currentClient().operation.findMany({
+      where: { status: { in: ["pending", "running"] } },
+      orderBy: { createdAt: "asc" },
+    });
+    return rows.map(mapOp);
   }
 
-  listUnknown(): Operation[] {
-    return rows<OpRow>(
-      this.db
-        .prepare("SELECT * FROM operations WHERE status = 'unknown'")
-        .all(),
-    ).map(mapOp);
+  async listUnknown(): Promise<Operation[]> {
+    const rows = await currentClient().operation.findMany({
+      where: { status: "unknown" },
+    });
+    return rows.map(mapOp);
+  }
+
+  async setPgid(id: string, pgid: number): Promise<void> {
+    await currentClient().operation.update({
+      where: { id },
+      data: { pgid, updatedAt: nowIso() },
+    });
   }
 }

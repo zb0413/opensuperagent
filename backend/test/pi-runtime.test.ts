@@ -1,0 +1,80 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { resolveAgentType } from "../src/agent-type.js";
+import { RESULT_SCHEMA, validateResult } from "../src/worker/commands.js";
+import { piHarness } from "./helpers/pi.js";
+import { temporaryStore } from "./helpers/harness.js";
+
+describe("Pi agent type", () => {
+  it("resolves worker overrides over the supervisor default", () => {
+    assert.equal(resolveAgentType({}, "pi"), "pi");
+    assert.equal(resolveAgentType({ agent_type: "pizza" }, "pi"), "pizza");
+    assert.equal(resolveAgentType({ agent_type: "pi" }, "pizza"), "pi");
+    assert.throws(() => resolveAgentType({ agent_type: "bad" as never }, "pizza"), /agent_type/);
+  });
+
+  it("shares the structured submit-result schema with Pizza", () => {
+    assert.deepEqual(
+      validateResult({
+        outcome: "completed",
+        notice: "Done",
+        summary: "All checks passed",
+      }),
+      { outcome: "completed", notice: "Done", summary: "All checks passed" },
+    );
+    assert.throws(
+      () => validateResult({ outcome: "bad", notice: "x", summary: "y" }),
+      /_submit_result/,
+    );
+    assert.equal((RESULT_SCHEMA as { required: string[] }).required.length, 3);
+  });
+
+  it("records Pi run receipts for recovery", async () => {
+    const h = await temporaryStore();
+    try {
+      await h.store.agentReceipts.begin("run_pi", "session_pi", "pi");
+      await h.store.agentReceipts.finish("run_pi", "aborted");
+      const receipt = await h.store.agentReceipts.get("run_pi");
+      assert.equal(receipt?.agentType, "pi");
+      assert.equal(receipt?.status, "aborted");
+      writeFileSync(join(h.dir, "probe"), "ok");
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("runs the embedded Pi Agent with structured result submission", async () => {
+    const h = await piHarness();
+    try {
+      const id = await h.task();
+      await h.app.workerLoop.tick(id);
+      assert.equal(h.app.engineMode, "pi");
+      assert.ok(h.requests.length >= 1);
+      const toolNames = h.requests[0].tools.map(
+        (tool: any) => tool.function?.name,
+      );
+      assert.ok(
+        toolNames.includes("_submit_result") ||
+          JSON.stringify(h.requests[0]).includes("_submit_result"),
+        `expected Pi request to include _submit_result tool, got ${toolNames.join(", ")}`,
+      );
+      const events = await h.app.events.list(id);
+      assert.ok(events.some((e) => e.kind === "prompt"));
+      assert.ok(
+        events.some(
+          (e) => e.kind === "tool_result" && e.summary.includes("_submit_result"),
+        ),
+      );
+      assert.equal((await h.app.store.tasks.get(id))?.status, "completed");
+      const incomplete = await h.app.store.runs.listIncomplete();
+      assert.equal(
+        (await h.app.store.agentReceipts.get(incomplete[0]?.id ?? ""))?.status ?? "completed",
+        "completed",
+      );
+    } finally {
+      await h.close();
+    }
+  });
+});

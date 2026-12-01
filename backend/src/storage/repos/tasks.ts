@@ -1,5 +1,4 @@
-import type { Db } from "../db.js";
-import { row, rows } from "../db.js";
+import { currentClient } from "../client.js";
 import type {
   SubscriptionRole,
   Task,
@@ -10,52 +9,45 @@ import type {
 import type { ThreadRepo } from "./threads.js";
 import { newId, nowIso } from "../../ids.js";
 
-interface TaskRow {
+function mapTask(r: {
   id: string;
-  owner_id: string;
+  ownerId: string;
   objective: string;
   definition: string;
-  origin_trigger_id: string;
-  workspace_path: string;
+  originTriggerId: string;
+  workspacePath: string;
   branch: string | null;
   status: string;
   result: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-function mapTask(r: TaskRow): Task {
+  createdAt: string;
+  updatedAt: string;
+}): Task {
   return {
     id: r.id,
-    ownerId: r.owner_id,
+    ownerId: r.ownerId,
     objective: r.objective,
     definition: JSON.parse(r.definition) as WorkerDefinitionSpec,
-    originTriggerId: r.origin_trigger_id,
-    workspacePath: r.workspace_path,
+    originTriggerId: r.originTriggerId,
+    workspacePath: r.workspacePath,
     branch: r.branch,
     status: r.status as TaskStatus,
     result: r.result ? (JSON.parse(r.result) as TaskResult) : null,
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
   };
 }
 
 const OPEN_STATUSES: TaskStatus[] = ["pending", "active", "waiting"];
 
 export class TaskRepo {
-  constructor(
-    private readonly db: Db,
-    private readonly threads?: ThreadRepo,
-  ) {}
+  constructor(private readonly threads?: ThreadRepo) {}
 
-  get(id: string): Task | null {
-    const r = row<TaskRow>(
-      this.db.prepare("SELECT * FROM tasks WHERE id = ?").get(id),
-    );
+  async get(id: string): Promise<Task | null> {
+    const r = await currentClient().task.findUnique({ where: { id } });
     return r ? mapTask(r) : null;
   }
 
-  insert(input: {
+  async insert(input: {
     ownerId: string;
     objective: string;
     definition: WorkerDefinitionSpec;
@@ -63,28 +55,24 @@ export class TaskRepo {
     workspacePath: string;
     branch?: string | null;
     status?: TaskStatus;
-  }): Task {
+  }): Promise<Task> {
     const id = newId("task");
     const now = nowIso();
     const status = input.status ?? "pending";
-    this.db
-      .prepare(
-        `INSERT INTO tasks
-         (id, owner_id, objective, definition, origin_trigger_id, workspace_path, branch, status, result, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
-      )
-      .run(
+    await currentClient().task.create({
+      data: {
         id,
-        input.ownerId,
-        input.objective,
-        JSON.stringify(input.definition),
-        input.originTriggerId,
-        input.workspacePath,
-        input.branch ?? null,
+        ownerId: input.ownerId,
+        objective: input.objective,
+        definition: JSON.stringify(input.definition),
+        originTriggerId: input.originTriggerId,
+        workspacePath: input.workspacePath,
+        branch: input.branch ?? null,
         status,
-        now,
-        now,
-      );
+        createdAt: now,
+        updatedAt: now,
+      },
+    });
     return {
       id,
       ownerId: input.ownerId,
@@ -100,187 +88,151 @@ export class TaskRepo {
     };
   }
 
-  transition(id: string, from: TaskStatus, to: TaskStatus): boolean {
-    const result = this.db
-      .prepare(
-        "UPDATE tasks SET status = ?, updated_at = ? WHERE id = ? AND status = ?",
-      )
-      .run(to, nowIso(), id, from);
-    return Number(result.changes) > 0;
+  async transition(id: string, from: TaskStatus, to: TaskStatus): Promise<boolean> {
+    const result = await currentClient().task.updateMany({
+      where: { id, status: from },
+      data: { status: to, updatedAt: nowIso() },
+    });
+    return result.count > 0;
   }
 
-  retry(id: string): boolean {
-    const result = this.db.prepare(
-      "UPDATE tasks SET status = 'pending', result = NULL, updated_at = ? WHERE id = ? AND status = 'failed'",
-    ).run(nowIso(), id);
-    return Number(result.changes) > 0;
+  async retry(id: string): Promise<boolean> {
+    const result = await currentClient().task.updateMany({
+      where: { id, status: "failed" },
+      data: { status: "pending", result: null, updatedAt: nowIso() },
+    });
+    return result.count > 0;
   }
 
-  complete(
+  async complete(
     id: string,
     from: TaskStatus[],
     to: TaskStatus,
     result: TaskResult,
-  ): boolean {
-    const placeholders = from.map(() => "?").join(",");
-    const res = this.db
-      .prepare(
-        `UPDATE tasks SET status = ?, result = ?, updated_at = ?
-         WHERE id = ? AND status IN (${placeholders})`,
-      )
-      .run(to, JSON.stringify(result), nowIso(), id, ...from);
-    return Number(res.changes) > 0;
+  ): Promise<boolean> {
+    const res = await currentClient().task.updateMany({
+      where: { id, status: { in: from } },
+      data: { status: to, result: JSON.stringify(result), updatedAt: nowIso() },
+    });
+    return res.count > 0;
   }
 
-  list(filter?: { status?: TaskStatus }): Task[] {
-    if (filter?.status) {
-      return rows<TaskRow>(
-        this.db
-          .prepare(
-            "SELECT * FROM tasks WHERE status = ? ORDER BY created_at DESC",
-          )
-          .all(filter.status),
-      ).map(mapTask);
-    }
-    return rows<TaskRow>(
-      this.db.prepare("SELECT * FROM tasks ORDER BY created_at DESC").all(),
-    ).map(mapTask);
+  async list(filter?: { status?: TaskStatus }): Promise<Task[]> {
+    const rows = await currentClient().task.findMany({
+      where: filter?.status ? { status: filter.status } : undefined,
+      orderBy: { createdAt: "desc" },
+    });
+    return rows.map(mapTask);
   }
 
-  listOpen(): Task[] {
-    const placeholders = OPEN_STATUSES.map(() => "?").join(",");
-    return rows<TaskRow>(
-      this.db
-        .prepare(
-          `SELECT * FROM tasks WHERE status IN (${placeholders}) ORDER BY created_at`,
-        )
-        .all(...OPEN_STATUSES),
-    ).map(mapTask);
+  async listOpen(): Promise<Task[]> {
+    const rows = await currentClient().task.findMany({
+      where: { status: { in: OPEN_STATUSES } },
+      orderBy: { createdAt: "asc" },
+    });
+    return rows.map(mapTask);
   }
 
-  countActive(): number {
-    const r = row<{ c: number }>(
-      this.db
-        .prepare(
-          "SELECT COUNT(*) AS c FROM tasks WHERE status IN ('pending', 'active')",
-        )
-        .get(),
-    );
-    return Number(r?.c ?? 0);
+  async countActive(): Promise<number> {
+    return currentClient().task.count({
+      where: { status: { in: ["pending", "active"] } },
+    });
   }
 
-  /**
-   * Subscribe a Task to a Thread.
-   *
-   * The first subscriber becomes the executor unless a role is explicitly
-   * requested. Later subscribers default to observer; multi-executor Threads
-   * require an explicit `role: "executor"` (Router does this when it assigns a
-   * trigger to an existing Task).
-   */
-  addSubscription(
+  async addSubscription(
     taskId: string,
     threadId: string,
     requestedRole?: SubscriptionRole,
-  ): SubscriptionRole {
-    this.threads?.ensure({
+  ): Promise<SubscriptionRole> {
+    await this.threads?.ensure({
       id: threadId,
       source: "system",
       externalKey: threadId,
     });
-    const existing = row<{ role: string }>(
-      this.db
-        .prepare(
-          "SELECT role FROM subscriptions WHERE task_id = ? AND thread_id = ?",
-        )
-        .get(taskId, threadId),
-    );
+    const existing = await currentClient().subscription.findUnique({
+      where: { taskId_threadId: { taskId, threadId } },
+    });
     if (existing) {
       if (requestedRole === "executor" && existing.role !== "executor") {
-        this.db
-          .prepare(
-            "UPDATE subscriptions SET role = 'executor' WHERE task_id = ? AND thread_id = ?",
-          )
-          .run(taskId, threadId);
-        this.threads?.claimOwner(threadId, taskId);
+        await currentClient().subscription.update({
+          where: { taskId_threadId: { taskId, threadId } },
+          data: { role: "executor" },
+        });
+        await this.threads?.claimOwner(threadId, taskId);
         return "executor";
       }
       return existing.role as SubscriptionRole;
     }
 
-    const hasExecutor = row<{ x: number }>(
-      this.db
-        .prepare(
-          `SELECT 1 AS x
-           FROM subscriptions s
-           JOIN tasks t ON t.id = s.task_id
-           WHERE s.thread_id = ? AND s.role = 'executor'
-             AND t.status IN ('pending', 'active', 'waiting')
-           LIMIT 1`,
-        )
-        .get(threadId),
-    );
+    const hasExecutor = await currentClient().subscription.findFirst({
+      where: {
+        threadId,
+        role: "executor",
+        task: { status: { in: OPEN_STATUSES } },
+      },
+    });
     const role: SubscriptionRole =
       requestedRole ?? (hasExecutor ? "observer" : "executor");
-    this.db
-      .prepare(
-        "INSERT INTO subscriptions (task_id, thread_id, role, cursor_seq) VALUES (?, ?, ?, 0)",
-      )
-      .run(taskId, threadId, role);
-    if (role === "executor") this.threads?.claimOwner(threadId, taskId);
+    await currentClient().subscription.create({
+      data: { taskId, threadId, role, cursorSeq: 0 },
+    });
+    if (role === "executor") await this.threads?.claimOwner(threadId, taskId);
     return role;
   }
 
-  isExecutor(taskId: string): boolean {
-    return !!row<{ x: number }>(
-      this.db
-        .prepare(
-          "SELECT 1 AS x FROM subscriptions WHERE task_id = ? AND role = 'executor' LIMIT 1",
-        )
-        .get(taskId),
-    );
+  async isExecutor(taskId: string): Promise<boolean> {
+    const count = await currentClient().subscription.count({
+      where: { taskId, role: "executor" },
+    });
+    return count > 0;
   }
 
-  hasSubscription(taskId: string): boolean {
-    return !!row<{ x: number }>(
-      this.db
-        .prepare("SELECT 1 AS x FROM subscriptions WHERE task_id = ? LIMIT 1")
-        .get(taskId),
-    );
+  async hasSubscription(taskId: string): Promise<boolean> {
+    const count = await currentClient().subscription.count({ where: { taskId } });
+    return count > 0;
   }
 
-  advanceCursor(taskId: string, threadId: string, seq: number): void {
-    this.db
-      .prepare(
-        `UPDATE subscriptions
-         SET cursor_seq = CASE WHEN cursor_seq < ? THEN ? ELSE cursor_seq END
-         WHERE task_id = ? AND thread_id = ?`,
-      )
-      .run(seq, seq, taskId, threadId);
+  async advanceCursor(taskId: string, threadId: string, seq: number): Promise<void> {
+    await currentClient().subscription.updateMany({
+      where: { taskId, threadId, cursorSeq: { lt: seq } },
+      data: { cursorSeq: seq },
+    });
   }
 
-  findOpenByThread(threadId: string): Task[] {
+  async findOpenByThread(threadId: string): Promise<Task[]> {
     return this.findOpenByRole(threadId, "executor");
   }
 
-  findOpenObserversByThread(threadId: string): Task[] {
+  async findOpenObserversByThread(threadId: string): Promise<Task[]> {
     return this.findOpenByRole(threadId, "observer");
   }
 
-  private findOpenByRole(
+  private async findOpenByRole(
     threadId: string,
     role: SubscriptionRole,
-  ): Task[] {
-    const placeholders = OPEN_STATUSES.map(() => "?").join(",");
-    return rows<TaskRow>(
-      this.db
-        .prepare(
-          `SELECT t.* FROM tasks t
-           JOIN subscriptions s ON s.task_id = t.id
-           WHERE s.thread_id = ? AND s.role = ? AND t.status IN (${placeholders})
-           ORDER BY t.created_at, t.id`,
-        )
-        .all(threadId, role, ...OPEN_STATUSES),
-    ).map(mapTask);
+  ): Promise<Task[]> {
+    const rows = await currentClient().task.findMany({
+      where: {
+        status: { in: OPEN_STATUSES },
+        subscriptions: { some: { threadId, role } },
+      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    return rows.map(mapTask);
+  }
+
+  async updateWorkspacePath(id: string, path: string): Promise<void> {
+    await currentClient().task.update({
+      where: { id },
+      data: { workspacePath: path, updatedAt: nowIso() },
+    });
+  }
+
+  async findTaskForTrigger(triggerId: string): Promise<Task | null> {
+    const item = await currentClient().inbox.findFirst({ where: { triggerId } });
+    if (!item) return null;
+    const r = await currentClient().task.findUnique({ where: { id: item.target } });
+    return r ? mapTask(r) : null;
   }
 
   isTerminal(status: TaskStatus): boolean {

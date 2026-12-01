@@ -25,6 +25,11 @@ const tarball = resolve(
 const root = mkdtempSync(join(tmpdir(), "osa-npm-package-"));
 const prefix = join(root, "prefix");
 const pizzaPackage = "@tomsun28/pizza";
+const piPackages = [
+  "@earendil-works/pi-agent-core",
+  "@earendil-works/pi-coding-agent",
+  "@earendil-works/pi-ai",
+];
 const env = { ...process.env, OPENSUPERAGENT_DATA_ROOT: join(root, "data") };
 delete env.DEEPSEEK_API_KEY;
 delete env.OPENSUPERAGENT_CONFIG;
@@ -80,11 +85,21 @@ try {
   assert.ok(existsSync(join(installed, "resource/flow.png")));
   assert.ok(existsSync(join(installed, "backend/package.json")));
   assert.ok(existsSync(join(installed, "backend/dist/frontend/index.html")));
+  assert.ok(existsSync(join(installed, "backend/prisma/sqlite/schema.prisma")));
+  assert.ok(existsSync(join(installed, "backend/prisma/postgresql/schema.prisma")));
+  assert.ok(existsSync(join(installed, "backend/prisma/sqlite/migrations/migration_lock.toml")));
+  assert.ok(existsSync(join(installed, "backend/prisma/postgresql/migrations/migration_lock.toml")));
+  assert.ok(existsSync(join(installed, "backend/dist/generated/prisma-sqlite/index.js")));
+  assert.ok(existsSync(join(installed, "backend/dist/generated/prisma-postgresql/index.js")));
   const sdkVersion = project.dependencies[pizzaPackage];
   assert.match(sdkVersion, /^\d+\.\d+\.\d+$/);
   assert.equal(manifest.dependencies[pizzaPackage], sdkVersion);
   assert.ok(!manifest.optionalDependencies?.[pizzaPackage]);
   assert.equal(JSON.parse(readFileSync(join(sdkDir, "package.json"), "utf8")).version, sdkVersion);
+  for (const piPackage of piPackages) {
+    assert.ok(manifest.dependencies?.[piPackage], `${piPackage} must be a runtime dependency`);
+    assert.ok(existsSync(join(installed, "node_modules", piPackage, "package.json")));
+  }
   for (const file of [
     "session/llm-agent.js",
     "session/mvp-agent.js",
@@ -104,6 +119,7 @@ try {
     JSON.stringify({
       instance: { data_root: join(root, "data") },
       console: { listen: "127.0.0.1:0" },
+      works: ["coding"],
     }),
   );
   const init = spawnSync(bin, ["init", "--config", configPath], {
@@ -136,6 +152,7 @@ try {
   assert.ok(url, output);
   const state = await (await fetch(url + "/api/system")).json();
   assert.equal(state.engine, "pizza");
+  assert.equal(state.agentType, "pizza");
   assert.equal(state.agent, "unconfigured");
   assert.equal((await fetch(url)).status, 200);
   await stopChild();
@@ -175,23 +192,23 @@ try {
   const { loadConfig } = await import(
     pathToFileURL(join(installed, "backend/dist/config.js"))
   );
-  app = new App(loadConfig(configPath), { legacyLlm: null });
-  app.settings.saveProvider({
+  app = await App.create(loadConfig(configPath), { legacyLlm: null });
+  await app.settings.saveProvider({
     id: "local",
     name: "Local",
     baseUrl: `http://127.0.0.1:${remote.address().port}`,
     apiKey: "smoke-only",
     models: ["smoke"],
   });
-  app.settings.saveRouting({
+  await app.settings.saveRouting({
     router: { providerId: "local", model: "smoke" },
     worker: { providerId: "local", model: "smoke" },
     profiles: {},
   });
-  const trigger = app.submitConsole({
+  const trigger = (await app.submitConsole({
     text: "Package runtime verification",
-  }).trigger;
-  const { taskId } = app.routerTools.startTask({
+  })).trigger;
+  const { taskId } = await app.routerTools.startTask({
     sessionId: "router",
     runId: "smoke",
     toolCallId: "start",
@@ -200,7 +217,7 @@ try {
     objective: "Verify npm SDK execution",
   });
   await app.workerLoop.tick(taskId);
-  assert.equal(app.store.tasks.get(taskId)?.status, "completed");
+  assert.equal((await app.store.tasks.get(taskId))?.status, "completed");
   assert.equal(
     readFileSync(join(app.paths.workspace(taskId), "npm-smoke.txt"), "utf8"),
     "PIZZA_NPM_OK",
@@ -231,6 +248,8 @@ try {
     chineseReadmeIncluded: true,
     omitOptional: true,
     sdkInstalled: true,
+    piSdkInstalled: true,
+    defaultAgentType: state.agentType,
     cliInit: true,
     serverEngine: state.engine,
     webStatus: 200,

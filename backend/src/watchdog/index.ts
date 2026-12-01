@@ -7,6 +7,7 @@ import type { SessionManager } from "../session/manager.js";
 import type { Store } from "../storage/index.js";
 import type { InboxItem } from "../types.js";
 import { newId } from "../ids.js";
+import { resolveRoleAgentType } from "../agent-type.js";
 
 export const WATCHDOG_OWNER = "watchdog";
 export const WATCHDOG_SOURCE = "watchdog";
@@ -28,7 +29,7 @@ interface WatchdogEvidence {
   readonly lastProgressAt: string;
 }
 
-/** Dedicated, read-only Watchdog loop. Detection lives here; execution uses a separate session. */
+/** Dedicated, read-only Watchdog loop. */
 export class WatchdogLoop {
   constructor(
     private readonly store: Store,
@@ -39,29 +40,34 @@ export class WatchdogLoop {
   ) {}
 
   async tick(): Promise<boolean> {
-    this.enqueueStalledTasks();
+    await this.enqueueStalledTasks();
 
-    if (!this.sessions.isIdle(WATCHDOG_OWNER)) return false;
-    if (this.store.inbox.listPending(WATCHDOG_OWNER).length === 0) return false;
+    if (!(await this.sessions.isIdle(WATCHDOG_OWNER))) return false;
+    if ((await this.store.inbox.listPending(WATCHDOG_OWNER)).length === 0) return false;
 
     const handle = await this.sessions.open(WATCHDOG_OWNER, {
       systemPrompt: WATCHDOG_SYSTEM_PROMPT,
+      agentType: resolveRoleAgentType(
+        this.config.watchdog.agent_type,
+        this.config.supervisor.agent_type,
+      ),
+      model: this.config.watchdog.model,
     });
-    const batch = this.sessions.beginRun(WATCHDOG_OWNER, (items) =>
+    const batch = await this.sessions.beginRun(WATCHDOG_OWNER, async (items) =>
       this.formatBatch(items),
     );
     if (!batch) return false;
 
-    this.store.runs.transition(batch.run.id, "pending", "submitted");
+    await this.store.runs.transition(batch.run.id, "pending", "submitted");
     try {
       await handle.prompt(batch.promptText);
     } catch (error) {
-      this.store.runs.transition(batch.run.id, "submitted", "failed");
+      await this.store.runs.transition(batch.run.id, "submitted", "failed");
       throw error;
     } finally {
-      if (this.store.runs.get(batch.run.id)?.status === "submitted")
-        this.store.runs.transition(batch.run.id, "submitted", "completed");
-      this.store.inbox.markDone(batch.items.map((item) => item.id));
+      if ((await this.store.runs.get(batch.run.id))?.status === "submitted")
+        await this.store.runs.transition(batch.run.id, "submitted", "completed");
+      await this.store.inbox.markDone(batch.items.map((item) => item.id));
     }
     this.events.emit({
       scope: WATCHDOG_OWNER,
@@ -72,24 +78,24 @@ export class WatchdogLoop {
     return true;
   }
 
-  private enqueueStalledTasks(): number {
+  private async enqueueStalledTasks(): Promise<number> {
     const stallMs = this.config.supervisor.stall_after_sec * 1000;
     const now = Date.now();
     let queued = 0;
 
-    for (const task of this.store.tasks.listOpen()) {
+    for (const task of await this.store.tasks.listOpen()) {
       if (task.status !== "waiting") continue;
       if (
-        this.store.tasks.hasSubscription(task.id) &&
-        !this.store.tasks.isExecutor(task.id)
+        (await this.store.tasks.hasSubscription(task.id)) &&
+        !(await this.store.tasks.isExecutor(task.id))
       )
         continue;
-      const lastProgressAt = this.events.latestAt(task.id) ?? task.updatedAt;
+      const lastProgressAt = (await this.events.latestAt(task.id)) ?? task.updatedAt;
       const ageMs = now - Date.parse(lastProgressAt);
       if (!Number.isFinite(ageMs) || ageMs <= stallMs) continue;
 
       const externalId = `stall:${task.id}:${lastProgressAt}`;
-      if (this.store.triggers.findByExternal(WATCHDOG_SOURCE, externalId)) continue;
+      if (await this.store.triggers.findByExternal(WATCHDOG_SOURCE, externalId)) continue;
 
       const evidence: WatchdogEvidence = {
         taskId: task.id,
@@ -103,8 +109,8 @@ export class WatchdogLoop {
         `Task ${task.id} (${task.status}) has made no progress for ` +
         `${Math.round(ageMs / 1000)}s. Objective: ${task.objective}`;
 
-      this.store.transaction(() => {
-        const trigger = this.store.triggers.insert({
+      await this.store.transaction(async () => {
+        const trigger = await this.store.triggers.insert({
           source: WATCHDOG_SOURCE,
           externalId,
           threadId: null,
@@ -113,7 +119,7 @@ export class WatchdogLoop {
           preview,
           status: "routed",
         });
-        this.store.inbox.insertOrGet({
+        await this.store.inbox.insertOrGet({
           target: WATCHDOG_OWNER,
           triggerId: trigger.id,
         });
@@ -136,14 +142,14 @@ export class WatchdogLoop {
     return ref;
   }
 
-  private formatBatch(items: readonly InboxItem[]): string {
+  private async formatBatch(items: readonly InboxItem[]): Promise<string> {
     const lines = [
       "Watchdog alert batch.",
       "Inspect each Task with the read-only tools before diagnosing.",
       "",
     ];
     for (const item of items) {
-      const trigger = this.store.triggers.get(item.triggerId);
+      const trigger = await this.store.triggers.get(item.triggerId);
       if (!trigger) {
         lines.push(`- triggerId=${item.triggerId} (missing trigger)`);
         continue;

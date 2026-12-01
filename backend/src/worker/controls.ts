@@ -1,6 +1,6 @@
 import type { Store } from "../storage/index.js";
 import type { DeliveryService } from "../delivery/index.js";
-import type { SubmitOutcome, TaskResult } from "../types.js";
+import type { SubmitOutcome, WorkerDefinitionSpec } from "../types.js";
 
 /** Application task controls. Generic tools execute in Pizza. */
 export class WorkerControls {
@@ -9,14 +9,14 @@ export class WorkerControls {
     private readonly delivery: DeliveryService,
   ) {}
 
-  definition(taskId: string) {
-    const task = this.store.tasks.get(taskId);
+  async definition(taskId: string): Promise<WorkerDefinitionSpec> {
+    const task = await this.store.tasks.get(taskId);
     if (!task) throw new Error("Task not found");
     if (this.store.tasks.isTerminal(task.status)) throw new Error("Task is closed");
     return task.definition;
   }
 
-  submitResult(input: {
+  async submitResult(input: {
     sessionId: string;
     toolCallId: string;
     runId: string;
@@ -25,8 +25,8 @@ export class WorkerControls {
     notice: string;
     summary: string;
     artifacts?: string[];
-  }): { ok: true; deliveryId?: string } | { ok: false; reason: string } {
-    const existing = this.store.toolActions.get(
+  }): Promise<{ ok: true; deliveryId?: string } | { ok: false; reason: string }> {
+    const existing = await this.store.toolActions.get(
       input.sessionId,
       input.toolCallId,
     );
@@ -36,10 +36,10 @@ export class WorkerControls {
         | { ok: false; reason: string };
     }
 
-    const task = this.store.tasks.get(input.taskId);
+    const task = await this.store.tasks.get(input.taskId);
     if (!task || this.store.tasks.isTerminal(task.status)) {
       const result = { ok: false as const, reason: "task not open" };
-      this.store.toolActions.recordOrGet({
+      await this.store.toolActions.recordOrGet({
         sessionId: input.sessionId,
         toolCallId: input.toolCallId,
         runId: input.runId,
@@ -50,13 +50,13 @@ export class WorkerControls {
     }
 
     if (input.outcome === "completed") {
-      const busy = this.store.operations.findActiveForTask(input.taskId);
+      const busy = await this.store.operations.findActiveForTask(input.taskId);
       if (busy) {
         const result = {
           ok: false as const,
           reason: `command still running: ${busy.id}`,
         };
-        this.store.toolActions.recordOrGet({
+        await this.store.toolActions.recordOrGet({
           sessionId: input.sessionId,
           toolCallId: input.toolCallId,
           runId: input.runId,
@@ -65,13 +65,13 @@ export class WorkerControls {
         });
         return result;
       }
-      const pending = this.store.inbox.listPending(input.taskId);
+      const pending = await this.store.inbox.listPending(input.taskId);
       if (pending.length > 0) {
         const result = {
           ok: false as const,
           reason: `pending inbox items: ${pending.length}`,
         };
-        this.store.toolActions.recordOrGet({
+        await this.store.toolActions.recordOrGet({
           sessionId: input.sessionId,
           toolCallId: input.toolCallId,
           runId: input.runId,
@@ -82,13 +82,12 @@ export class WorkerControls {
       }
     }
 
-    const taskResult: TaskResult = {
+    const taskResult = {
       outcome: input.outcome,
       notice: input.notice,
       summary: input.summary,
       artifacts: input.artifacts,
     };
-
     const status =
       input.outcome === "needs_input"
         ? "waiting"
@@ -96,19 +95,15 @@ export class WorkerControls {
           ? "failed"
           : "completed";
 
-    const delivery = this.store.transaction(() => {
-      this.store.tasks.complete(
+    const delivery = await this.store.transaction(async () => {
+      await this.store.tasks.complete(
         task.id,
         ["pending", "active", "waiting"],
         status === "waiting" ? "waiting" : status,
         taskResult,
       );
-
-      const origin = this.store.triggers.get(task.originTriggerId);
-      const channel =
-        origin?.source === "console"
-          ? "console"
-          : (origin?.source ?? "console");
+      const origin = await this.store.triggers.get(task.originTriggerId);
+      const channel = origin?.source === "console" ? "console" : (origin?.source ?? "console");
       const target = origin?.threadId ?? task.originTriggerId;
       return this.delivery.enqueue({
         channel,
@@ -119,7 +114,7 @@ export class WorkerControls {
     });
 
     const result = { ok: true as const, deliveryId: delivery.id };
-    this.store.toolActions.recordOrGet({
+    await this.store.toolActions.recordOrGet({
       sessionId: input.sessionId,
       toolCallId: input.toolCallId,
       runId: input.runId,

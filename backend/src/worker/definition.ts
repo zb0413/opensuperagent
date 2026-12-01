@@ -1,5 +1,6 @@
 import type { WorkerDefinitionSpec } from "../types.js";
 import type { BuiltinCommand } from "@tomsun28/pizza";
+import { validateDefinitionAgentType } from "../agent-type.js";
 
 const workerCommands = [
   "_read", "_write", "_edit", "_skill",
@@ -11,6 +12,7 @@ export const NATIVE_WORKER_COMMANDS: ReadonlySet<string> = new Set(workerCommand
 export function validateWorkerTools(
   spec: WorkerDefinitionSpec,
 ): asserts spec is WorkerDefinitionSpec & { tools: (typeof workerCommands)[number][] } {
+  validateDefinitionAgentType(spec);
   if (!Array.isArray(spec.tools) || !spec.tools.every((name) => typeof name === "string"))
     throw new Error(`Worker ${spec.id}: tools must be an array of allowed CLI commands`);
   const unsupported = spec.tools.filter((name) =>

@@ -1,79 +1,65 @@
-import type { Db } from "../db.js";
-import { row, rows } from "../db.js";
+import { currentClient } from "../client.js";
 import type { Delivery, DeliveryStatus } from "../../types.js";
 import { newId, nowIso } from "../../ids.js";
 
-interface DeliveryRow {
+function mapDelivery(r: {
   id: string;
-  idempotency_key: string;
+  idempotencyKey: string;
   channel: string;
   target: string;
   content: string;
   status: string;
-  external_message_id: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-function mapDelivery(r: DeliveryRow): Delivery {
+  externalMessageId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}): Delivery {
   return {
     id: r.id,
-    idempotencyKey: r.idempotency_key,
+    idempotencyKey: r.idempotencyKey,
     channel: r.channel,
     target: r.target,
     content: r.content,
     status: r.status as DeliveryStatus,
-    externalMessageId: r.external_message_id,
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
+    externalMessageId: r.externalMessageId,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
   };
 }
 
 export class DeliveryRepo {
-  constructor(private readonly db: Db) {}
-
-  get(id: string): Delivery | null {
-    const r = row<DeliveryRow>(
-      this.db.prepare("SELECT * FROM deliveries WHERE id = ?").get(id),
-    );
+  async get(id: string): Promise<Delivery | null> {
+    const r = await currentClient().delivery.findUnique({ where: { id } });
     return r ? mapDelivery(r) : null;
   }
 
-  findByKey(idempotencyKey: string): Delivery | null {
-    const r = row<DeliveryRow>(
-      this.db
-        .prepare("SELECT * FROM deliveries WHERE idempotency_key = ?")
-        .get(idempotencyKey),
-    );
+  async findByKey(idempotencyKey: string): Promise<Delivery | null> {
+    const r = await currentClient().delivery.findUnique({ where: { idempotencyKey } });
     return r ? mapDelivery(r) : null;
   }
 
-  insert(input: {
+  async insert(input: {
     idempotencyKey: string;
     channel: string;
     target: string;
     content: string;
-  }): Delivery {
-    const existing = this.findByKey(input.idempotencyKey);
+  }): Promise<Delivery> {
+    const existing = await this.findByKey(input.idempotencyKey);
     if (existing) return existing;
 
     const id = newId("dlv");
     const now = nowIso();
-    this.db
-      .prepare(
-        `INSERT INTO deliveries
-         (id, idempotency_key, channel, target, content, status, external_message_id, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, 'pending', NULL, ?, ?)`,
-      )
-      .run(
+    await currentClient().delivery.create({
+      data: {
         id,
-        input.idempotencyKey,
-        input.channel,
-        input.target,
-        input.content,
-        now,
-        now,
-      );
+        idempotencyKey: input.idempotencyKey,
+        channel: input.channel,
+        target: input.target,
+        content: input.content,
+        status: "pending",
+        createdAt: now,
+        updatedAt: now,
+      },
+    });
     return {
       id,
       idempotencyKey: input.idempotencyKey,
@@ -87,56 +73,67 @@ export class DeliveryRepo {
     };
   }
 
-  markSent(id: string, externalMessageId: string | null): boolean {
-    const result = this.db
-      .prepare(
-        `UPDATE deliveries
-         SET status = 'sent', external_message_id = ?, updated_at = ?
-         WHERE id = ? AND status IN ('pending', 'sending')`,
-      )
-      .run(externalMessageId, nowIso(), id);
-    return Number(result.changes) > 0;
+  async markSent(id: string, externalMessageId: string | null): Promise<boolean> {
+    const result = await currentClient().delivery.updateMany({
+      where: { id, status: { in: ["pending", "sending"] } },
+      data: { status: "sent", externalMessageId, updatedAt: nowIso() },
+    });
+    return result.count > 0;
   }
 
-  markStatus(id: string, from: DeliveryStatus, to: DeliveryStatus): boolean {
-    const result = this.db
-      .prepare(
-        "UPDATE deliveries SET status = ?, updated_at = ? WHERE id = ? AND status = ?",
-      )
-      .run(to, nowIso(), id, from);
-    return Number(result.changes) > 0;
+  async markStatus(id: string, from: DeliveryStatus, to: DeliveryStatus): Promise<boolean> {
+    const result = await currentClient().delivery.updateMany({
+      where: { id, status: from },
+      data: { status: to, updatedAt: nowIso() },
+    });
+    return result.count > 0;
   }
 
-  listPending(): Delivery[] {
-    return rows<DeliveryRow>(
-      this.db
-        .prepare(
-          "SELECT * FROM deliveries WHERE status = 'pending' ORDER BY created_at",
-        )
-        .all(),
-    ).map(mapDelivery);
+  async listPending(): Promise<Delivery[]> {
+    const rows = await currentClient().delivery.findMany({
+      where: { status: "pending" },
+      orderBy: { createdAt: "asc" },
+    });
+    return rows.map(mapDelivery);
   }
 
-  listByTarget(channel: string, target: string, limit = 100): Delivery[] {
-    return rows<DeliveryRow>(
-      this.db
-        .prepare(
-          `SELECT * FROM deliveries
-           WHERE channel = ? AND target = ?
-           ORDER BY created_at DESC LIMIT ?`,
-        )
-        .all(channel, target, limit),
-    ).map(mapDelivery);
+  async listByTarget(channel: string, target: string, limit = 100): Promise<Delivery[]> {
+    const rows = await currentClient().delivery.findMany({
+      where: { channel, target },
+      orderBy: { createdAt: "desc" },
+      take: limit,
+    });
+    return rows.map(mapDelivery);
   }
 
-  hasExternalMessageId(externalMessageId: string): boolean {
-    const r = row<{ x: number }>(
-      this.db
-        .prepare(
-          "SELECT 1 AS x FROM deliveries WHERE external_message_id = ? LIMIT 1",
-        )
-        .get(externalMessageId),
-    );
-    return !!r;
+  async hasExternalMessageId(externalMessageId: string): Promise<boolean> {
+    const count = await currentClient().delivery.count({
+      where: { externalMessageId },
+    });
+    return count > 0;
+  }
+
+  async recoverInterrupted(): Promise<number> {
+    const result = await currentClient().delivery.updateMany({
+      where: { status: "sending" },
+      data: { status: "unknown", updatedAt: nowIso() },
+    });
+    return result.count;
+  }
+
+  async listBlockedTargets(): Promise<Set<string>> {
+    const rows = await currentClient().delivery.findMany({
+      where: { status: { in: ["sending", "unknown"] } },
+      select: { channel: true, target: true },
+      distinct: ["channel", "target"],
+    });
+    return new Set(rows.map((r) => `${r.channel}:${r.target}`));
+  }
+
+  async listUnknown(): Promise<Delivery[]> {
+    const rows = await currentClient().delivery.findMany({
+      where: { status: "unknown" },
+    });
+    return rows.map(mapDelivery);
   }
 }

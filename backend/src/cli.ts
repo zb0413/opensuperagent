@@ -89,20 +89,20 @@ async function cmdInit(args: string[]): Promise<void> {
   const config = loadConfig(configPath);
   ensureDataDirs(config.instance.data_root);
   const paths = new DataPaths(config.instance.data_root);
-  const store = Store.open(paths.stateDb);
+  const store = await Store.open(config);
 
   const seedRoot = join(ROOT, "seed");
-  const imported = importSeed(store, seedRoot);
+  const imported = await importSeed(store, seedRoot);
   console.log(`Data root: ${paths.root}`);
   console.log(`Definitions: ${imported.definitions.join(", ") || "(none)"}`);
   console.log(`Skills: ${imported.skills.join(", ") || "(none)"}`);
-  store.close();
+  await store.close();
   console.log("Init complete.");
 }
 
 async function cmdServe(args: string[]): Promise<void> {
   const config = loadConfig(configPathFromArgs(args));
-  const app = new App(config);
+  const app = await App.create(config);
   const api = new ApiServer(app);
 
   const shutdown = async () => {
@@ -121,40 +121,40 @@ async function cmdServe(args: string[]): Promise<void> {
 async function cmdDef(args: string[]): Promise<void> {
   const [sub, fileOrId] = args;
   const config = loadConfig(configPathFromArgs(args));
-  const store = Store.open(new DataPaths(config.instance.data_root).stateDb);
+  const store = await Store.open(config);
 
   if (sub === "import") {
     if (!fileOrId) throw new Error("def import <file.json|.yaml|.yml>");
-    const spec = importDefinitionFile(store, resolve(fileOrId));
+    const spec = await importDefinitionFile(store, resolve(fileOrId));
     console.log(`Imported definition ${spec.id}`);
   } else if (sub === "export") {
     if (!fileOrId) throw new Error("def export <id>");
-    const spec = store.catalog.getDefinition(fileOrId);
+    const spec = await store.catalog.getDefinition(fileOrId);
     if (!spec) throw new Error(`Unknown definition: ${fileOrId}`);
     console.log(JSON.stringify(spec, null, 2));
   } else {
     throw new Error("def import|export");
   }
-  store.close();
+  await store.close();
 }
 
 async function cmdSkill(args: string[]): Promise<void> {
   const [sub, dir] = args;
   const config = loadConfig(configPathFromArgs(args));
-  const store = Store.open(new DataPaths(config.instance.data_root).stateDb);
+  const store = await Store.open(config);
 
   if (sub === "import") {
     if (!dir) throw new Error("skill import <dir>");
-    const name = importSkillDir(store, resolve(dir));
+    const name = await importSkillDir(store, resolve(dir));
     console.log(`Imported skill ${name}`);
   } else if (sub === "list") {
-    for (const s of store.catalog.listSkills()) {
+    for (const s of await store.catalog.listSkills()) {
       console.log(`${s.name}\t${s.description}`);
     }
   } else {
     throw new Error("skill import|list");
   }
-  store.close();
+  await store.close();
 }
 
 main().catch((err) => {

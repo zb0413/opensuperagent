@@ -133,7 +133,7 @@ export async function executeRouterTool(input: {
   const { tools, name, args } = input;
   switch (name) {
     case "list_tasks":
-      return tools.listTasks().map((t) => ({
+      return (await tools.listTasks()).map((t) => ({
         id: t.id,
         status: t.status,
         objective: t.objective,
@@ -169,13 +169,7 @@ export async function executeRouterTool(input: {
         taskId: String(args.taskId),
       });
     case "reply":
-      if (
-        !input.store.db
-          .prepare(
-            "SELECT 1 FROM inbox WHERE target = 'router' AND trigger_id = ? AND run_id = ?",
-          )
-          .get(String(args.triggerId), input.runId)
-      )
+      if (!(await input.store.inbox.existsForRun(String(args.triggerId), input.runId)))
         return {
           error:
             "Only reply to a trigger in the current Router Run; prior context is already processed",

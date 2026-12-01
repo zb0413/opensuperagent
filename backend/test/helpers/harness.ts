@@ -8,10 +8,25 @@ import {
 } from "node:http";
 import { App } from "../../src/app.js";
 import { ApiServer } from "../../src/api/server.js";
-import { loadConfig } from "../../src/config.js";
+import { Store } from "../../src/storage/index.js";
+import { loadConfig, type AppConfig } from "../../src/config.js";
 import { importSeed } from "../../src/catalog/index.js";
 import { createFixtureFacadeFactory } from "./fixture-session.js";
 import type { FacadeFactory } from "../../src/session/manager.js";
+export async function removeTempDir(path: string): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      rmSync(path, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (!["EPERM", "EBUSY"].includes(code ?? "")) throw error;
+      if (attempt >= 100) return;
+      await delay(50);
+    }
+  }
+}
+
 export function deferred() {
   let resolve!: () => void;
   const promise = new Promise<void>((r) => {
@@ -19,14 +34,18 @@ export function deferred() {
   });
   return { promise, resolve };
 }
-export function temporaryApp(wrap?: (factory: FacadeFactory) => FacadeFactory) {
+export async function temporaryApp(
+  wrap?: (factory: FacadeFactory) => FacadeFactory,
+  configure?: (config: AppConfig) => void,
+) {
   const dir = mkdtempSync(join(tmpdir(), "osa-integration-"));
   const config = loadConfig(resolve("config.example.yaml"));
   config.instance.data_root = dir;
   config.console.listen = "127.0.0.1:0";
   config.supervisor.interval_sec = 100;
+  configure?.(config);
   let fixture: FacadeFactory;
-  const app = new App(config, {
+  const app = await App.create(config, {
     legacyLlm: null,
     testFacadeFactory: (opts) => fixture(opts),
   });
@@ -37,7 +56,7 @@ export function temporaryApp(wrap?: (factory: FacadeFactory) => FacadeFactory) {
     events: app.events,
   });
   fixture = wrap ? wrap(factory) : factory;
-  importSeed(app.store, resolve("seed"));
+  await importSeed(app.store, resolve("seed"));
   const api = new ApiServer(app);
   return {
     app,
@@ -46,7 +65,26 @@ export function temporaryApp(wrap?: (factory: FacadeFactory) => FacadeFactory) {
     async close() {
       await api.stop();
       await app.stop();
-      rmSync(dir, { recursive: true, force: true });
+      await removeTempDir(dir);
+    },
+  };
+}
+export async function temporaryStore(
+  configure?: (config: AppConfig) => void,
+  keepDir = false,
+) {
+  const dir = mkdtempSync(join(tmpdir(), "osa-store-"));
+  const config = loadConfig(resolve("config.example.yaml"));
+  config.instance.data_root = dir;
+  configure?.(config);
+  const store = await Store.open(config);
+  return {
+    store,
+    dir,
+    config,
+    async close() {
+      await store.close();
+      if (!keepDir) await removeTempDir(dir);
     },
   };
 }
@@ -74,9 +112,12 @@ export async function httpServer(
 }
 export const delay = (ms: number) =>
   new Promise<void>((r) => setTimeout(r, ms));
-export async function eventually(predicate: () => boolean, timeout = 10000) {
+export async function eventually(
+  predicate: () => boolean | Promise<boolean>,
+  timeout = 10000,
+) {
   const until = Date.now() + timeout;
-  while (!predicate()) {
+  while (!(await predicate())) {
     if (Date.now() > until) throw new Error("Timed out waiting for condition");
     await delay(10);
   }

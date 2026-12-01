@@ -3,6 +3,16 @@ import { dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
+import {
+  AdaptersSchema,
+  ModelParamsSchema,
+  ProviderSchema,
+  providerIdFromName,
+  type ModelParams,
+  type ModelSelection,
+  type Provider,
+} from "./settings/store.js";
+export type { ModelParams } from "./settings/store.js";
 
 export const DEFAULT_DATA_ROOT = "~/.opensuperagent";
 
@@ -25,6 +35,13 @@ const SourceSchema = z.object({
   source: z.string(),
 });
 
+/** Config providers omit `id`; it is derived from `name` when seeding. */
+const ConfigProviderSchema = ProviderSchema.omit({ id: true });
+export type ConfigProvider = z.infer<typeof ConfigProviderSchema>;
+
+/** Sampling fields available both on providers and on individual roles. */
+export { ModelParamsSchema } from "./settings/store.js";
+
 const ConfigSchema = z.object({
   instance: z
     .object({
@@ -32,16 +49,49 @@ const ConfigSchema = z.object({
       max_active_tasks: z.number().int().positive().default(2),
     })
     .prefault({}),
+  database: z
+    .object({
+      provider: z.enum(["sqlite", "postgresql"]).default("sqlite"),
+      url: z.string().optional(),
+    })
+    .prefault({}),
   models: z
     .object({
+      // Legacy profile name retained for console fallback display.
       router: z.string().default("router-profile"),
     })
     .prefault({}),
+  // Provider definitions seeded into the database on startup. `id` is derived
+  // from `name`; model names in `models` are referenced by other sections.
+  // Secret fields accept ${ENV_VAR} references expanded before validation.
+  providers: z.array(ConfigProviderSchema).default([]),
   router: z
     .object({
       instructions: z.string().default(""),
+      agent_type: z.enum(["pizza", "pi"]).optional(),
+      // Provider name (or derived id) and a model it declares. When provider
+      // is omitted the model is looked up across all providers.
+      provider: z.string().optional(),
+      model: z.string().optional(),
+      // Role-level overrides merged over the provider's model parameters.
+      model_params: ModelParamsSchema.prefault({}),
     })
-    .default({ instructions: "" }),
+    .default({ instructions: "", model_params: {} }),
+  watchdog: z
+    .object({
+      agent_type: z.enum(["pizza", "pi"]).optional(),
+      provider: z.string().optional(),
+      model: z.string().optional(),
+      model_params: ModelParamsSchema.prefault({}),
+    })
+    .prefault({}),
+  worker: z
+    .object({
+      provider: z.string().optional(),
+      model: z.string().optional(),
+      model_params: ModelParamsSchema.prefault({}),
+    })
+    .prefault({}),
   execution: z
     .object({
       exec_timeout_sec: z.number().int().positive().default(120),
@@ -50,6 +100,7 @@ const ConfigSchema = z.object({
     .prefault({}),
   supervisor: z
     .object({
+      agent_type: z.enum(["pizza", "pi"]).default("pizza"),
       max_turn_duration_sec: z.number().int().positive().default(1200),
       stall_after_sec: z.number().int().positive().default(1800),
       interval_sec: z.number().int().positive().default(60),
@@ -62,14 +113,18 @@ const ConfigSchema = z.object({
     })
     .prefault({}),
   sources: z.array(SourceSchema).default([{ source: "console" }]),
+  // Inbound channel settings seeded into the database on startup. Adapters
+  // already configured from the console are left untouched.
+  connections: AdaptersSchema.optional(),
+  // Only worker definition ids listed here are enabled. Empty means none.
+  works: z.array(z.string()).default([]),
   agent: z
     .object({
-      // Normalize the old default selector for existing config files.
-      // Execution is always Pizza; other engine values are rejected.
+      // Legacy selector kept for compatibility; supervisor.agent_type is authoritative.
       engine: z
         .preprocess(
           (value) => (value === "auto" ? "pizza" : value),
-          z.literal("pizza"),
+          z.enum(["pizza", "pi"]),
         )
         .default("pizza"),
     })
@@ -77,6 +132,84 @@ const ConfigSchema = z.object({
 });
 
 export type AppConfig = z.infer<typeof ConfigSchema>;
+export type DatabaseConfig = AppConfig["database"];
+
+/** Derive a stable runtime provider id from the configured display name. */
+export const configProviderId = providerIdFromName;
+
+/** Convert provider/model references into runtime routing selections. */
+/** Role-level model parameter overrides (only explicitly set fields). */
+export function roleModelParams(config: AppConfig): {
+  router: ModelParams;
+  watchdog: ModelParams;
+  worker: ModelParams;
+} {
+  return {
+    router: config.router.model_params,
+    watchdog: config.watchdog.model_params,
+    worker: config.worker.model_params,
+  };
+}
+
+export function modelSeedFromConfig(config: AppConfig): {
+  providers: Provider[];
+  routing: {
+    router?: ModelSelection;
+    worker?: ModelSelection;
+    watchdog?: ModelSelection;
+  };
+} {
+  const providers: Provider[] = config.providers.map((provider) => ({
+    ...provider,
+    id: configProviderId(provider.name),
+  }));
+  const selection = (
+    providerRef: string | undefined,
+    model: string | undefined,
+  ): ModelSelection | undefined => {
+    if (!model) return undefined;
+    const provider = providerRef
+      ? providers.find(
+          (p) => p.name === providerRef || p.id === configProviderId(providerRef),
+        )
+      : providers.find((p) => p.models.includes(model));
+    return provider ? { providerId: provider.id, model } : undefined;
+  };
+  return {
+    providers,
+    routing: {
+      router: selection(config.router.provider, config.router.model),
+      worker: selection(config.worker.provider, config.worker.model),
+      watchdog: selection(config.watchdog.provider, config.watchdog.model),
+    },
+  };
+}
+
+const envReference = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
+
+/** Expand `${ENV_VAR}` in string values. Referenced values are not rescanned. */
+function expandEnvReferences(value: unknown, path: string): unknown {
+  if (typeof value === "string") {
+    return value.replace(envReference, (_match, name: string) => {
+      const resolved = process.env[name];
+      if (resolved === undefined)
+        throw new Error(
+          `Missing environment variable ${name} referenced at ${path}`,
+        );
+      return resolved;
+    });
+  }
+  if (Array.isArray(value))
+    return value.map((item, i) => expandEnvReferences(item, `${path}[${i}]`));
+  if (value && typeof value === "object")
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        expandEnvReferences(item, `${path}.${key}`),
+      ]),
+    );
+  return value;
+}
 
 /**
  * Config file discovery: explicit path, then env, then ./config.yaml
@@ -104,13 +237,52 @@ export function discoverConfigPath(configPath?: string): string | undefined {
 export function loadConfig(configPath?: string): AppConfig {
   const path = discoverConfigPath(configPath);
   const raw = path ? parseYaml(readFileSync(path, "utf8")) : undefined;
+  const rawConfig =
+    raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  if (rawConfig.connections !== undefined) {
+    rawConfig.connections = expandEnvReferences(
+      rawConfig.connections,
+      "connections",
+    );
+  }
+  if (rawConfig.providers !== undefined) {
+    rawConfig.providers = expandEnvReferences(rawConfig.providers, "providers");
+  }
   const parsed = ConfigSchema.parse(raw ?? {});
+
+  // Legacy configs only had agent.engine. Honour it when no explicit
+  // supervisor.agent_type is present, while keeping the new field authoritative.
+  const rawSupervisor =
+    rawConfig.supervisor && typeof rawConfig.supervisor === "object"
+      ? (rawConfig.supervisor as Record<string, unknown>)
+      : {};
+  const rawAgent =
+    rawConfig.agent && typeof rawConfig.agent === "object"
+      ? (rawConfig.agent as Record<string, unknown>)
+      : {};
+  if (
+    rawSupervisor.agent_type === undefined &&
+    (rawAgent.engine === "pizza" || rawAgent.engine === "pi")
+  )
+    parsed.supervisor.agent_type = parsed.agent.engine;
 
   if (process.env.OPENSUPERAGENT_ADMIN_TOKEN) {
     parsed.console.admin_token = process.env.OPENSUPERAGENT_ADMIN_TOKEN;
   }
   if (process.env.OPENSUPERAGENT_DATA_ROOT) {
     parsed.instance.data_root = process.env.OPENSUPERAGENT_DATA_ROOT;
+  }
+  if (process.env.DATABASE_URL) {
+    parsed.database.url = process.env.DATABASE_URL;
+  }
+  if (process.env.OPENSUPERAGENT_DB_PROVIDER) {
+    const provider = process.env.OPENSUPERAGENT_DB_PROVIDER;
+    if (provider !== "sqlite" && provider !== "postgresql") {
+      throw new Error(
+        `Invalid OPENSUPERAGENT_DB_PROVIDER: ${provider}. Expected sqlite or postgresql.`,
+      );
+    }
+    parsed.database.provider = provider;
   }
 
   // Relative data_root resolves against the config file's directory so a

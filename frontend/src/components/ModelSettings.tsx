@@ -135,6 +135,12 @@ function ProviderEditor({
     apiKey: "",
     models: provider?.models.join("\n") ?? "",
     maxTokens: provider?.maxTokens ?? 8192,
+    contextWindow: provider?.contextWindow ?? "",
+    temperature: provider?.temperature ?? "",
+    topP: provider?.topP ?? "",
+    samplingParams: Object.entries(provider?.samplingParams ?? {})
+      .map(([key, value]) => `${key}=${value}`)
+      .join("\n"),
   }));
   const [savedId, setSavedId] = useState(provider?.id ?? "");
   const [testModel, setTestModel] = useState(provider?.models[0] ?? "");
@@ -158,6 +164,21 @@ function ProviderEditor({
             .split(/[\n,]/)
             .map((x) => x.trim())
             .filter(Boolean),
+          contextWindow: draft.contextWindow === "" ? undefined : Number(draft.contextWindow),
+          temperature: draft.temperature === "" ? undefined : Number(draft.temperature),
+          topP: draft.topP === "" ? undefined : Number(draft.topP),
+          samplingParams: Object.fromEntries(
+            draft.samplingParams
+              .split(/[\n,]/)
+              .map((line) => line.trim())
+              .filter(Boolean)
+              .map((line) => {
+                const sep = line.indexOf("=");
+                return sep < 0
+                  ? [line, ""]
+                  : [line.slice(0, sep).trim(), line.slice(sep + 1).trim()];
+              }),
+          ),
         });
         setDraft((d) => ({ ...d, apiKey: "" }));
         setSavedId(draft.id);
@@ -279,6 +300,54 @@ function ProviderEditor({
             value={draft.maxTokens}
             onChange={(e) => patch("maxTokens", Number(e.target.value))}
             required
+          />
+        </label>
+        <label>
+          Context Window
+          <input
+            aria-label="Context Window"
+            type="number"
+            min="1000"
+            max="2000000"
+            placeholder="128000"
+            value={draft.contextWindow}
+            onChange={(e) => patch("contextWindow", e.target.value)}
+          />
+        </label>
+        <label>
+          Temperature
+          <input
+            aria-label="Temperature"
+            type="number"
+            min="0"
+            max="2"
+            step="0.01"
+            placeholder="provider default"
+            value={draft.temperature}
+            onChange={(e) => patch("temperature", e.target.value)}
+          />
+        </label>
+        <label>
+          Top P
+          <input
+            aria-label="Top P"
+            type="number"
+            min="0"
+            max="1"
+            step="0.01"
+            placeholder="provider default"
+            value={draft.topP}
+            onChange={(e) => patch("topP", e.target.value)}
+          />
+        </label>
+        <label>
+          Sampling Params (key=value per line)
+          <textarea
+            aria-label="Sampling Params"
+            rows={2}
+            placeholder={"top_k=20\nrepetition_penalty=1.05"}
+            value={draft.samplingParams}
+            onChange={(e) => patch("samplingParams", e.target.value)}
           />
         </label>
       </div>
@@ -480,6 +549,13 @@ function RoutingEditor({ settings, profiles, onSaved }: Props) {
           providers={settings.providers}
           value={routing.worker}
           onChange={(v) => setRouting((r) => ({ ...r, worker: v }))}
+        />
+        <ModelPicker
+          label="Watchdog"
+          providers={settings.providers}
+          value={routing.watchdog ?? null}
+          optional
+          onChange={(v) => setRouting((r) => ({ ...r, watchdog: v }))}
         />
         {profiles.map((profile) => (
           <ModelPicker

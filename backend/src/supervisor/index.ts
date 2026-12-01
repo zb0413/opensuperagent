@@ -1,6 +1,7 @@
 import type { Store } from "../storage/index.js";
 import type { AppConfig } from "../config.js";
 import type { SessionManager } from "../session/manager.js";
+import { currentClient } from "../storage/client.js";
 
 /**
  * In-process supervisor — runs on an interval.
@@ -33,7 +34,7 @@ export class Supervisor {
 
   async check(): Promise<void> {
     try {
-      this.store.db.prepare("SELECT 1").get();
+      await currentClient().session.count();
       this.consecutiveDbFailures = 0;
     } catch (err) {
       this.consecutiveDbFailures += 1;
@@ -45,19 +46,18 @@ export class Supervisor {
       return;
     }
 
-    // Turn duration
     const maxMs = this.config.supervisor.max_turn_duration_sec * 1000;
-    for (const run of this.store.runs.listIncomplete()) {
+    for (const run of await this.store.runs.listIncomplete()) {
       if (run.status !== "submitted") continue;
       const age = Date.now() - Date.parse(run.createdAt);
       if (age > maxMs) {
         console.warn(`[supervisor] run ${run.id} exceeded max_turn_duration`);
-        const session = this.store.sessions.get(run.sessionId);
+        const session = await this.store.sessions.get(run.sessionId);
         if (session) {
           const handle = this.sessions.get(session.owner);
           await handle?.abort("max_turn_duration");
         }
-        this.store.runs.transition(run.id, "submitted", "aborted");
+        await this.store.runs.transition(run.id, "submitted", "aborted");
       }
     }
   }

@@ -1,134 +1,120 @@
-import type { Db } from "../db.js";
-import { row, rows, withTransaction } from "../db.js";
+import { currentClient, isInTransaction, runWithClient } from "../client.js";
 import type { Thread, ThreadEvent, ThreadStatus } from "../../types.js";
 import { newId, nowIso } from "../../ids.js";
 
-interface ThreadRow {
+function mapThread(r: {
   id: string;
   source: string;
-  external_key: string;
+  externalKey: string;
   status: string;
-  owner_task_id: string | null;
-  last_seq: number;
-  created_at: string;
-  updated_at: string;
-}
-
-interface ThreadEventRow {
-  id: string;
-  thread_id: string;
-  seq: number;
-  trigger_id: string | null;
-  kind: string;
-  summary: string;
-  payload_ref: string | null;
-  created_at: string;
-}
-
-function mapThread(r: ThreadRow): Thread {
+  ownerTaskId: string | null;
+  lastSeq: number;
+  createdAt: string;
+  updatedAt: string;
+}): Thread {
   return {
     id: r.id,
     source: r.source,
-    externalKey: r.external_key,
+    externalKey: r.externalKey,
     status: r.status as ThreadStatus,
-    ownerTaskId: r.owner_task_id,
-    lastSeq: Number(r.last_seq),
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
+    ownerTaskId: r.ownerTaskId,
+    lastSeq: r.lastSeq,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
   };
 }
 
-function mapThreadEvent(r: ThreadEventRow): ThreadEvent {
+function mapThreadEvent(r: {
+  id: string;
+  threadId: string;
+  seq: number;
+  triggerId: string | null;
+  kind: string;
+  summary: string;
+  payloadRef: string | null;
+  createdAt: string;
+}): ThreadEvent {
   return {
     id: r.id,
-    threadId: r.thread_id,
-    seq: Number(r.seq),
-    triggerId: r.trigger_id,
+    threadId: r.threadId,
+    seq: r.seq,
+    triggerId: r.triggerId,
     kind: r.kind,
     summary: r.summary,
-    payloadRef: r.payload_ref,
-    createdAt: r.created_at,
+    payloadRef: r.payloadRef,
+    createdAt: r.createdAt,
   };
 }
 
 export class ThreadRepo {
-  constructor(private readonly db: Db) {}
-
-  get(id: string): Thread | null {
-    const r = row<ThreadRow>(
-      this.db.prepare("SELECT * FROM threads WHERE id = ?").get(id),
-    );
+  async get(id: string): Promise<Thread | null> {
+    const r = await currentClient().thread.findUnique({ where: { id } });
     return r ? mapThread(r) : null;
   }
 
-  /** Create the Thread projection if absent and touch its activity time. */
-  ensure(input: {
+  async ensure(input: {
     id: string;
     source: string;
     externalKey?: string | null;
-  }): Thread {
+  }): Promise<Thread> {
     const now = nowIso();
-    this.db
-      .prepare(
-        `INSERT INTO threads
-         (id, source, external_key, status, owner_task_id, last_seq, created_at, updated_at)
-         VALUES (?, ?, ?, 'active', NULL, 0, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET
-           updated_at = excluded.updated_at,
-           source = CASE
-             WHEN threads.source = 'system' THEN excluded.source
-             ELSE threads.source
-           END`,
-      )
-      .run(
-        input.id,
-        input.source,
-        input.externalKey ?? input.id,
-        now,
-        now,
-      );
-    return this.get(input.id)!;
+    const db = currentClient();
+    const existing = await db.thread.findUnique({ where: { id: input.id } });
+    if (existing) {
+      await db.thread.update({
+        where: { id: input.id },
+        data: {
+          updatedAt: now,
+          ...(existing.source === "system" ? { source: input.source } : {}),
+        },
+      });
+    } else {
+      await db.thread.create({
+        data: {
+          id: input.id,
+          source: input.source,
+          externalKey: input.externalKey ?? input.id,
+          status: "active",
+          createdAt: now,
+          updatedAt: now,
+        },
+      });
+    }
+    return (await this.get(input.id))!;
   }
 
-  /** Claim ownership when the Thread has no owner or its owner is terminal. */
-  claimOwner(threadId: string, taskId: string): void {
-    this.db
-      .prepare(
-        `UPDATE threads
-         SET owner_task_id = ?, updated_at = ?
-         WHERE id = ?
-           AND (
-             owner_task_id IS NULL
-             OR EXISTS (
-               SELECT 1 FROM tasks
-               WHERE tasks.id = threads.owner_task_id
-                 AND tasks.status IN ('completed', 'failed', 'cancelled')
-             )
-           )`,
-      )
-      .run(taskId, nowIso(), threadId);
+  async claimOwner(threadId: string, taskId: string): Promise<void> {
+    const db = currentClient();
+    const thread = await db.thread.findUnique({ where: { id: threadId } });
+    if (!thread) return;
+    if (thread.ownerTaskId) {
+      const owner = await db.task.findUnique({ where: { id: thread.ownerTaskId } });
+      if (!owner || !["completed", "failed", "cancelled"].includes(owner.status)) return;
+    }
+    await db.thread.update({
+      where: { id: threadId },
+      data: { ownerTaskId: taskId, updatedAt: nowIso() },
+    });
   }
 
-  /** Append one ordered Thread event. */
-  appendEvent(input: {
+  async appendEvent(input: {
     threadId: string;
     triggerId?: string | null;
     kind: string;
     summary: string;
     payloadRef?: string | null;
-  }): ThreadEvent {
-    return withTransaction(this.db, () => {
-      const thread = this.get(input.threadId);
+  }): Promise<ThreadEvent> {
+    const run = async (): Promise<ThreadEvent> => {
+      const db = currentClient();
+      const thread = await db.thread.findUnique({ where: { id: input.threadId } });
       if (!thread) throw new Error(`Unknown Thread ${input.threadId}`);
       const seq = thread.lastSeq + 1;
       const now = nowIso();
-      const updated = this.db
-        .prepare(
-          "UPDATE threads SET last_seq = ?, updated_at = ? WHERE id = ? AND last_seq = ?",
-        )
-        .run(seq, now, thread.id, thread.lastSeq);
-      if (Number(updated.changes) !== 1)
-        throw new Error(`Thread ${thread.id} sequence conflict`);
+      const updated = await db.thread.updateMany({
+        where: { id: thread.id, lastSeq: thread.lastSeq },
+        data: { lastSeq: seq, updatedAt: now },
+      });
+      if (updated.count !== 1) throw new Error(`Thread ${thread.id} sequence conflict`);
 
       const event: ThreadEvent = {
         id: newId("tev"),
@@ -140,36 +126,34 @@ export class ThreadRepo {
         payloadRef: input.payloadRef ?? null,
         createdAt: now,
       };
-      this.db
-        .prepare(
-          `INSERT INTO thread_events
-           (id, thread_id, seq, trigger_id, kind, summary, payload_ref, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
-          event.id,
-          event.threadId,
-          event.seq,
-          event.triggerId,
-          event.kind,
-          event.summary,
-          event.payloadRef,
-          event.createdAt,
-        );
+      await db.threadEvent.create({
+        data: {
+          id: event.id,
+          threadId: event.threadId,
+          seq: event.seq,
+          triggerId: event.triggerId,
+          kind: event.kind,
+          summary: event.summary,
+          payloadRef: event.payloadRef,
+          createdAt: event.createdAt,
+        },
+      });
       return event;
-    });
+    };
+
+    if (isInTransaction()) return run();
+    return currentClient().$transaction(
+      (tx) => runWithClient(tx as never, run),
+      { maxWait: 30000, timeout: 60000 },
+    );
   }
 
-  listEvents(threadId: string, afterSeq = 0, limit = 100): ThreadEvent[] {
-    return rows<ThreadEventRow>(
-      this.db
-        .prepare(
-          `SELECT * FROM thread_events
-           WHERE thread_id = ? AND seq > ?
-           ORDER BY seq
-           LIMIT ?`,
-        )
-        .all(threadId, afterSeq, Math.max(1, Math.min(limit, 500))),
-    ).map(mapThreadEvent);
+  async listEvents(threadId: string, afterSeq = 0, limit = 100): Promise<ThreadEvent[]> {
+    const rows = await currentClient().threadEvent.findMany({
+      where: { threadId, seq: { gt: afterSeq } },
+      orderBy: { seq: "asc" },
+      take: Math.max(1, Math.min(limit, 500)),
+    });
+    return rows.map(mapThreadEvent);
   }
 }

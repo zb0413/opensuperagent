@@ -1,5 +1,9 @@
 import { mkdirSync } from "node:fs";
-import type { AppConfig } from "./config.js";
+import {
+  modelSeedFromConfig,
+  roleModelParams,
+  type AppConfig,
+} from "./config.js";
 import { DataPaths, DATA_SUBDIRS } from "./paths.js";
 import { InstanceLock } from "./instance-lock.js";
 import { Store } from "./storage/index.js";
@@ -7,11 +11,12 @@ import { Ingress } from "./ingress/index.js";
 import { DeliveryService } from "./delivery/index.js";
 import { ConsoleChannelIngress } from "./channels/index.js";
 import { WorkspaceManager, CommandRunner } from "./execution/index.js";
-import { SessionManager, type FacadeFactory } from "./session/index.js";
 import {
-  createPizzaFacadeFactory,
-  ensurePizzaRuntime,
-} from "./session/pizza-agent.js";
+  SessionManager,
+  createAgentFacadeFactory,
+  ensureAgentRuntime,
+  type FacadeFactory,
+} from "./session/index.js";
 import { buildRouterSystemPrompt } from "./router/prompts.js";
 import { RouterTools, RouterLoop } from "./router/index.js";
 import { WorkerControls, WorkerLoop } from "./worker/index.js";
@@ -22,7 +27,13 @@ import { loadLlmConfig } from "./llm/index.js";
 import { SettingsStore } from "./settings/store.js";
 import { Adapters } from "./channels/adapters/index.js";
 import { FeishuConnection } from "./channels/feishu-connection.js";
-import type { IngressInput } from "./types.js";
+import type { AgentType, IngressInput, WorkerDefinitionSpec } from "./types.js";
+import { resolveAgentType, resolveRoleAgentType } from "./agent-type.js";
+import {
+  createWorkerAllowlist,
+  filterEnabledDefinitions,
+  type WorkerPredicate,
+} from "./worker/allowlist.js";
 import type { LlmConfig } from "./llm/types.js";
 import type { IngressResult } from "./ingress/index.js";
 
@@ -44,7 +55,6 @@ function routeObserverIds(decision: IngressResult["decision"]): string[] {
 
 export class App {
   readonly paths: DataPaths;
-  readonly store: Store;
   readonly lock: InstanceLock;
   readonly events: EventBus;
   readonly ingress: Ingress;
@@ -63,32 +73,55 @@ export class App {
   readonly adapters: Adapters;
   readonly feishuConnection: FeishuConnection;
   private readonly hasTestFacade: boolean;
-  get engineMode(): "pizza" {
-    return "pizza";
+  private readonly workerAllowed: WorkerPredicate;
+  get engineMode(): "pizza" | "pi" {
+    return this.config.supervisor.agent_type;
+  }
+  get routerAgentType(): AgentType {
+    return resolveRoleAgentType(
+      this.config.router.agent_type,
+      this.config.supervisor.agent_type,
+    );
+  }
+  get watchdogAgentType(): AgentType {
+    return resolveRoleAgentType(
+      this.config.watchdog.agent_type,
+      this.config.supervisor.agent_type,
+    );
   }
   get agentMode(): "llm" | "unconfigured" {
     return this.hasTestFacade || this.settings.ready ? "llm" : "unconfigured";
   }
 
+  /** Worker definitions enabled by the `works` config list. */
+  async enabledDefinitions(): Promise<WorkerDefinitionSpec[]> {
+    return filterEnabledDefinitions(
+      this.workerAllowed,
+      await this.store.catalog.listActiveDefinitions(),
+    );
+  }
+
+  isWorkerEnabled(id: string): boolean {
+    return this.workerAllowed(id);
+  }
+
   private pumpTimer: NodeJS.Timeout | null = null;
   private stopping = false;
   private pendingPumps = new Set<Promise<void>>();
+  private ingressQueue: Promise<void> = Promise.resolve();
 
-  constructor(
+  private constructor(
     readonly config: AppConfig,
+    readonly store: Store,
+    settings: SettingsStore,
     opts?: { testFacadeFactory?: FacadeFactory; legacyLlm?: LlmConfig | null },
   ) {
     this.paths = new DataPaths(config.instance.data_root);
     this.lock = new InstanceLock(this.paths.instanceLock);
-    this.store = Store.open(this.paths.stateDb);
-    this.events = new EventBus(this.store.db);
+    this.workerAllowed = createWorkerAllowlist(config.works);
+    this.events = new EventBus(this.store);
     this.hasTestFacade = !!opts?.testFacadeFactory;
-    this.settings = new SettingsStore(
-      this.paths.root,
-      opts?.legacyLlm === undefined
-        ? loadLlmConfig(process.cwd(), this.paths.root)
-        : opts.legacyLlm,
-    );
+    this.settings = settings;
     this.adapters = new Adapters(this.settings, this.store);
     this.ingress = new Ingress(this.store, this.paths, config, (source) => {
       if (source === "github" || source === "feishu" || source === "webhook")
@@ -119,8 +152,8 @@ export class App {
       this.paths,
       this.delivery,
       this.workspaces,
-      (taskId, operationId) => {
-        if (operationId) this.runner.stop(operationId);
+      async (taskId, operationId) => {
+        if (operationId) await this.runner.stop(operationId);
         void this.sessions.get(taskId)?.abort("stop");
         this.events.emit({
           scope: taskId,
@@ -128,6 +161,7 @@ export class App {
           summary: `Task ${taskId} stopped`,
         });
       },
+      this.workerAllowed,
     );
     this.workerControls = new WorkerControls(
       this.store,
@@ -140,27 +174,30 @@ export class App {
       workerControls: this.workerControls,
       events: this.events,
     };
-    const pizzaFactory = createPizzaFacadeFactory({
-      ...deps,
-      paths: this.paths,
+    const paramsByRole = roleModelParams(config);
+    const agentFactory = createAgentFacadeFactory(
+      {
+        ...deps,
+        paths: this.paths,
       resolveModel: (owner, profile) => this.settings.resolve(owner, profile),
-      routerSystemPrompt: () =>
-        buildRouterSystemPrompt(
-          config,
-          this.store.catalog.listActiveDefinitions(),
-        ),
-      redact: (message) => this.settings.redact(message),
-    });
+      modelParams: (owner) => paramsByRole[owner],
+      routerSystemPrompt: async () =>
+        buildRouterSystemPrompt(config, await this.enabledDefinitions()),
+        redact: (message) => this.settings.redact(message),
+      },
+      config.supervisor.agent_type,
+    );
     this.sessions = new SessionManager(
       this.store,
       this.paths,
-      opts?.testFacadeFactory ?? pizzaFactory,
+      opts?.testFacadeFactory ?? agentFactory,
     );
     this.routerLoop = new RouterLoop(
       this.store,
       this.sessions,
       config,
       this.paths,
+      this.workerAllowed,
     );
     this.workerLoop = new WorkerLoop(
       this.store,
@@ -170,6 +207,8 @@ export class App {
       config.instance.max_active_tasks,
       this.paths,
       (message) => this.settings.redact(message),
+      config.supervisor.agent_type,
+      this.workerAllowed,
     );
     this.watchdogLoop = new WatchdogLoop(
       this.store,
@@ -186,8 +225,8 @@ export class App {
     this.feishuConnection = new FeishuConnection(
       this.settings,
       this.adapters.feishu,
-      (input) => {
-        this.submitExternal(input);
+      async (input) => {
+        await this.submitExternal(input);
         queueMicrotask(() => {
           void this.pump();
         });
@@ -196,33 +235,85 @@ export class App {
     );
   }
 
+  static async create(
+    config: AppConfig,
+    opts?: { testFacadeFactory?: FacadeFactory; legacyLlm?: LlmConfig | null },
+  ): Promise<App> {
+    const store = await Store.open(config);
+    const legacy =
+      opts?.legacyLlm === undefined
+        ? loadLlmConfig(process.cwd(), config.instance.data_root)
+        : opts.legacyLlm;
+    const settings = await SettingsStore.open(store, legacy);
+    const app = new App(config, store, settings, opts);
+    if (config.connections && (await settings.seedConnections(config.connections)))
+      app.events.emit({
+        scope: "system",
+        kind: "settings",
+        summary: "Connections initialized from config",
+        payload: { source: "config" },
+      });
+    if (await settings.seedModels(modelSeedFromConfig(config)))
+      app.events.emit({
+        scope: "system",
+        kind: "settings",
+        summary: "Model providers and routes initialized from config",
+        payload: { source: "config", roles: ["router", "worker", "watchdog"] },
+      });
+    const definitions = await store.catalog.listActiveDefinitions();
+    await settings.seedDefinitionModels(definitions, config.worker.model);
+    return app;
+  }
+
   async start(): Promise<void> {
-    if (!this.hasTestFacade) await ensurePizzaRuntime();
+    if (!this.hasTestFacade) {
+      const agentTypes = new Set<AgentType>([
+        this.config.supervisor.agent_type,
+        this.routerAgentType,
+        this.watchdogAgentType,
+      ]);
+      for (const definition of await this.enabledDefinitions())
+        agentTypes.add(resolveAgentType(definition, this.config.supervisor.agent_type));
+      await Promise.all(
+        [...agentTypes].map((agentType) => ensureAgentRuntime(agentType)),
+      );
+    }
     ensureDataDirs(this.paths.root);
     this.lock.acquire();
 
-    const ops = this.runner.recoverIncomplete();
+    const knownDefinitions = new Set(
+      (await this.store.catalog.listActiveDefinitions()).map((definition) => definition.id),
+    );
+    const unknownWorks = this.config.works.filter((id) => !knownDefinitions.has(id));
+    if (unknownWorks.length > 0) {
+      console.warn(
+        `[works] unknown or inactive worker definitions: ${unknownWorks.join(", ")}`,
+      );
+    }
+
+    const ops = await this.runner.recoverIncomplete();
     if (ops > 0) console.log(`[recover] finalized ${ops} operations`);
 
     const runs = await this.sessions.recoverIncomplete();
     if (runs > 0) console.log(`[recover] handled ${runs} incomplete runs`);
 
-    for (const t of this.store.triggers.listPending()) {
-      this.store.triggers.setStatus(t.id, "pending", "routed");
-      this.store.inbox.insertOrGet({ target: "router", triggerId: t.id });
+    for (const t of await this.store.triggers.listPending()) {
+      await this.store.triggers.setStatus(t.id, "pending", "routed");
+      await this.store.inbox.insertOrGet({ target: "router", triggerId: t.id });
     }
 
     if (!this.hasTestFacade && this.settings.ready) {
       await this.sessions.open("router", {
+        agentType: this.routerAgentType,
         systemPrompt: buildRouterSystemPrompt(
           this.config,
-          this.store.catalog.listActiveDefinitions(),
+          await this.enabledDefinitions(),
         ),
-        model: this.config.models.router,
+        model: this.config.router.model ?? this.config.models.router,
       });
     }
 
-    this.delivery.recoverInterrupted();
+    await this.delivery.recoverInterrupted();
     await this.delivery.flushPending();
 
     this.supervisor.start();
@@ -252,18 +343,18 @@ export class App {
     await this.sessions.closeAll();
     await Promise.allSettled([...this.pendingPumps]);
     this.lock.release();
-    this.store.close();
+    await this.store.close();
   }
 
-  submitConsole(input: {
+  async submitConsole(input: {
     text: string;
     actorId?: string;
     taskId?: string | null;
     threadId?: string | null;
     steer?: boolean;
     stopTaskId?: string;
-  }): IngressResult {
-    const result = this.console.submit(input);
+  }): Promise<IngressResult> {
+    const result = await this.console.submit(input);
     if (input.steer) {
       for (const taskId of routeTargetIds(result.decision))
         void this.sessions.get(taskId)?.abort("steer");
@@ -290,14 +381,23 @@ export class App {
       result.decision?.kind === "control" &&
       result.decision.action === "stop"
     ) {
-      this.handleStop(result.decision.taskId);
+      await this.handleStop(result.decision.taskId);
     }
     return result;
   }
 
-  submitExternal(input: IngressInput): IngressResult {
-    const result = this.store.transaction(() => {
-      const accepted = this.ingress.accept(input);
+  submitExternal(input: IngressInput): Promise<IngressResult> {
+    const accepted = this.ingressQueue.then(() => this.acceptExternal(input));
+    this.ingressQueue = accepted.then(
+      () => undefined,
+      () => undefined,
+    );
+    return accepted;
+  }
+
+  private async acceptExternal(input: IngressInput): Promise<IngressResult> {
+    const result = await this.store.transaction(async () => {
+      const accepted = await this.ingress.accept(input);
       if (
         input.source === "feishu" &&
         input.threadId &&
@@ -308,16 +408,11 @@ export class App {
         const messageId = input.threadId.endsWith(":p2p")
           ? payload.messageId
           : input.threadId.split(":").at(-1)!;
-        this.store.db
-          .prepare(
-            `INSERT INTO channel_routes (channel, thread_id, target, updated_at) VALUES ('feishu', ?, ?, ?)
-          ON CONFLICT(channel, thread_id) DO UPDATE SET target = excluded.target, updated_at = excluded.updated_at`,
-          )
-          .run(
-            input.threadId,
-            JSON.stringify({ messageId, chatId: payload.chatId }),
-            new Date().toISOString(),
-          );
+        await this.store.channelRoutes.upsert(
+          "feishu",
+          input.threadId,
+          JSON.stringify({ messageId, chatId: payload.chatId }),
+        );
       }
       return accepted;
     });
@@ -341,14 +436,14 @@ export class App {
       });
     }
     if (result.decision?.kind === "control")
-      this.handleStop(result.decision.taskId);
+      await this.handleStop(result.decision.taskId);
     return result;
   }
 
-  handleStop(taskId: string): void {
-    const session = this.store.sessions.getByOwner("router");
-    const run = session ? this.store.runs.findActive(session.id) : null;
-    this.routerTools.stopTask({
+  async handleStop(taskId: string): Promise<void> {
+    const session = await this.store.sessions.getByOwner("router");
+    const run = session ? await this.store.runs.findActive(session.id) : null;
+    await this.routerTools.stopTask({
       sessionId: session?.id ?? "router",
       toolCallId: `ctrl:stop:${taskId}:${Date.now()}`,
       runId: run?.id ?? "control",
@@ -365,11 +460,12 @@ export class App {
   }
   private async pumpOnce(): Promise<void> {
     try {
-      const completed = this.runner.poll();
+      const completed = await this.runner.poll();
       for (const opId of completed) {
-        this.workerLoop.notifyOperationComplete(opId);
+        await this.workerLoop.notifyOperationComplete(opId);
+        const op = await this.store.operations.get(opId);
         this.events.emit({
-          scope: this.store.operations.get(opId)?.taskId ?? "system",
+          scope: op?.taskId ?? "system",
           kind: "operation",
           summary: `Operation ${opId} finished`,
           payload: { operationId: opId },

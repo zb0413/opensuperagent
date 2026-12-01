@@ -1,42 +1,29 @@
-import type { Db } from "./db.js";
-import { rows } from "./db.js";
-import { MIGRATIONS } from "./migrations.js";
-import { nowIso } from "../ids.js";
+import { spawnSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { DatabaseConfig } from "../config.js";
+import { backendRoot, prismaCliPath, resolveDatabaseUrl } from "./client.js";
 
-export function migrate(db: Db): number {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS schema_migrations (
-      version INTEGER PRIMARY KEY,
-      applied_at TEXT NOT NULL
-    );
-  `);
+/** Run Prisma migrations for the configured provider at startup. */
+export function migrate(config: DatabaseConfig, dataRoot: string): void {
+  const url = resolveDatabaseUrl(config, dataRoot);
 
-  const applied = new Set(
-    rows<{ version: number }>(
-      db.prepare("SELECT version FROM schema_migrations").all(),
-    ).map((r) => Number(r.version)),
-  );
-
-  let count = 0;
-  for (const m of MIGRATIONS) {
-    if (applied.has(m.version)) continue;
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      db.exec(m.sql);
-      db.prepare(
-        "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
-      ).run(m.version, nowIso());
-      db.exec("COMMIT");
-      count += 1;
-      console.log(`Applied migration ${m.version}: ${m.name}`);
-    } catch (err) {
-      try {
-        db.exec("ROLLBACK");
-      } catch {
-        /* ignore */
-      }
-      throw err;
-    }
+  if (config.provider === "sqlite" && url.startsWith("file:")) {
+    const raw = url.slice("file:".length);
+    const path = /^[A-Za-z]:/.test(raw) ? raw : raw.replace(/^\//, "");
+    mkdirSync(dirname(path), { recursive: true });
   }
-  return count;
+
+  const schemaPath = join(backendRoot(), "prisma", config.provider, "schema.prisma");
+  const env = { ...process.env, DATABASE_URL: url };
+  const result = spawnSync(
+    process.execPath,
+    [prismaCliPath(), "migrate", "deploy", "--schema", schemaPath],
+    { cwd: backendRoot(), env, stdio: "pipe", encoding: "utf8" },
+  );
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    const detail = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
+    throw new Error(`Prisma migration failed (exit code ${result.status ?? 1}): ${detail}`);
+  }
 }

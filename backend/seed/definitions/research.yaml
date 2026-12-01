@@ -1,7 +1,16 @@
 id: research
 description: "只读调研：阅读代码与文档、运行只读命令、汇总结论，不修改仓库。"
 systemPrompt: "你是调研型 Worker。使用 Pizza 原生 cli 工具：_read 阅读文件，_skill 加载技能，普通只读命令如 cat、rg、ls、git log 收集事实。不要修改代码。完成后用 _submit_result 给出简短 notice 与结构化 summary。若需要改代码，在 summary 里建议改派 coding。"
-model: worker-strong
+model: "${DEFAULT_MODEL}"
+provider: "${DEFAULT_PROVIDER}"
+# maxTokens: 8192            # optional, default 8192
+# contextWindow: 128000      # optional, default 128000
+# temperature: 0.2           # optional, 0..2
+# topP: 0.95                 # optional, 0..1
+# samplingParams:            # optional extra request fields (override temperature/topP)
+#   top_k: 20
+#   repetition_penalty: 1.05
+agent_type: pizza
 tools:
   - _read
   - _skill

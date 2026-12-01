@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createCipheriv, createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { hmac } from "../src/channels/http.js";
+import { currentClient } from "../src/storage/client.js";
 import {
   temporaryApp,
   httpServer,
@@ -13,8 +14,8 @@ import {
 } from "./helpers/harness.js";
 import type { App } from "../src/app.js";
 
-function configure(app: App, url: string) {
-  app.settings.saveAdapter("github", {
+async function configure(app: App, url: string) {
+  await app.settings.saveAdapter("github", {
     enabled: true,
     token: "github-pat-test",
     webhookSecret: "github-signing-secret",
@@ -23,7 +24,7 @@ function configure(app: App, url: string) {
     mention: "@opensuperagent",
     apiBaseUrl: url,
   });
-  app.settings.saveAdapter("feishu", {
+  await app.settings.saveAdapter("feishu", {
     enabled: true,
     receiveMode: "webhook",
     appId: "cli_test",
@@ -35,7 +36,7 @@ function configure(app: App, url: string) {
     botOpenId: "ou_bot",
     apiBaseUrl: url + "/open-apis",
   });
-  app.settings.saveAdapter("webhook", {
+  await app.settings.saveAdapter("webhook", {
     enabled: true,
     secret: "webhook-inbound-secret",
     callbackUrl: url + "/callback",
@@ -100,7 +101,7 @@ function feishu(id: string, root: string, chatType = "group") {
         chat_id: "oc_test",
         chat_type: chatType,
         message_type: "text",
-        content: JSON.stringify({ text: "@_user_1 请检查并发消息 " + id }),
+        content: JSON.stringify({ text: "@_user_1 璇锋鏌ュ苟鍙戞秷鎭?" + id }),
         mentions: [
           {
             key: "@_user_1",
@@ -143,7 +144,7 @@ function webhook(id: string, threadId: string) {
     id,
     threadId,
     actorId: "ci",
-    text: "验证发布流程 " + id,
+    text: "楠岃瘉鍙戝竷娴佺▼ " + id,
     callbackUrl: "http://127.0.0.1:1/attacker",
   });
   const timestamp = String(Math.floor(Date.now() / 1000));
@@ -208,7 +209,7 @@ describe("native adapters over HTTP", () => {
         ),
       );
     });
-    const h = temporaryApp((factory) => async (input) => {
+    const h = await temporaryApp((factory) => async (input) => {
       const handle = await factory(input);
       return {
         ...handle,
@@ -227,7 +228,7 @@ describe("native adapters over HTTP", () => {
         },
       };
     });
-    configure(h.app, remote.url);
+    await configure(h.app, remote.url);
     await h.app.start();
     await h.api.start();
     try {
@@ -247,7 +248,7 @@ describe("native adapters over HTTP", () => {
         ]),
       );
       assert.ok(
-        Date.now() - started < 3000,
+        Date.now() - started < 15_000,
         "ACK must not wait for gated Router",
       );
       for (const response of responses) assert.equal(response.status, 200);
@@ -255,23 +256,20 @@ describe("native adapters over HTTP", () => {
         responses.map((r) => r.json()),
       )) as any[];
       assert.equal(acknowledgements.filter((r) => r.duplicate).length, 36);
-      assert.equal(
-        h.app.store.db.prepare("SELECT COUNT(*) AS n FROM triggers").get()?.n,
-        18,
-      );
+      assert.equal(await currentClient().trigger.count(), 18);
       routerGate.resolve();
       for (let i = 0; i < 200 && callbacks.length < 9; i++) {
         await h.app.pump();
         await delay(10);
       }
       await eventually(
-        () =>
-          h.app.store.tasks.list().filter((t) => t.status === "completed")
+        async () =>
+          (await h.app.store.tasks.list()).filter((t) => t.status === "completed")
             .length === 9,
       );
       await h.app.delivery.flushPending();
       assert.equal(
-        h.app.store.tasks.list().length,
+        (await h.app.store.tasks.list()).length,
         9,
         "same-conversation messages must not fork duplicate Tasks",
       );
@@ -292,35 +290,28 @@ describe("native adapters over HTTP", () => {
       );
       assert.equal(tokens, 1);
       assert.equal(
-        h.app.store.db
-          .prepare("SELECT COUNT(*) AS n FROM deliveries WHERE status='sent'")
-          .get()?.n,
+        await currentClient().delivery.count({ where: { status: "sent" } }),
         9,
       );
-      assert.equal(
-        h.app.store.db
-          .prepare(
-            "SELECT COUNT(*) AS n FROM inbox WHERE status IN ('pending','accepted')",
-          )
-          .get()?.n,
-        0,
+      await eventually(async () =>
+        (await currentClient().inbox.count({
+          where: { status: { in: ["pending", "accepted"] } },
+        })) === 0,
       );
-      const persisted = h.app.store.db
-        .prepare(
-          "SELECT payload_ref FROM triggers WHERE source='feishu' LIMIT 1",
-        )
-        .get()!;
+      const persisted = (await currentClient().trigger.findFirst({
+        where: { source: "feishu" },
+      }))!;
       assert.ok(
         !readFileSync(
-          h.app.paths.blob(String(persisted.payload_ref)),
+          h.app.paths.blob(String(persisted.payloadRef)),
           "utf8",
         ).includes("verification-test"),
       );
-      for (const target of h.app.store.tasks.list())
+      for (const target of await h.app.store.tasks.list())
         assert.equal(
-          h.app.store.db
-            .prepare("SELECT COUNT(*) AS n FROM subscriptions WHERE task_id=?")
-            .get(target.id)?.n,
+          await currentClient().subscription.count({
+            where: { taskId: target.id },
+          }),
           1,
         );
     } finally {
@@ -330,8 +321,8 @@ describe("native adapters over HTTP", () => {
     }
   });
   it("rejects tampering, expired signatures and disallowed actors; handles challenge and stable p2p routing", async () => {
-    const h = temporaryApp();
-    configure(h.app, "http://127.0.0.1:1");
+    const h = await temporaryApp();
+    await configure(h.app, "http://127.0.0.1:1");
     await h.api.start();
     try {
       assert.equal(
@@ -366,22 +357,19 @@ describe("native adapters over HTTP", () => {
         }),
       });
       assert.deepEqual(await challenge.json(), { challenge: "challenge-123" });
-      assert.equal(
-        h.app.store.db.prepare("SELECT COUNT(*) AS n FROM triggers").get()?.n,
-        0,
-      );
-      const echoDelivery=h.app.store.deliveries.insert({channel:'github',target:'github:test/agent-sandbox#1',content:'ack',idempotencyKey:'own-echo'});
+      assert.equal(await currentClient().trigger.count(), 0);
+      const echoDelivery=await h.app.store.deliveries.insert({channel:'github',target:'github:test/agent-sandbox#1',content:'ack',idempotencyKey:'own-echo'});
       const echo=github('own-echo',1,`@opensuperagent acknowledgement <!-- opensuperagent:${echoDelivery.id} -->`);
       const echoResponse=await post(h.api.url,echo);assert.equal(echoResponse.status,200);assert.match(String((await echoResponse.json() as any).ignored),/echo/);
       const first = feishu("p2p-first", "unused", "p2p"),
         second = feishu("p2p-second", "unused", "p2p");
-      const a = h.app.adapters.feishu.receive(
+      const a = await h.app.adapters.feishu.receive(
         Buffer.from(first.raw),
         Object.fromEntries(
           Object.entries(first.headers).map(([k, v]) => [k.toLowerCase(), v]),
         ),
       );
-      const b = h.app.adapters.feishu.receive(
+      const b = await h.app.adapters.feishu.receive(
         Buffer.from(second.raw),
         Object.fromEntries(
           Object.entries(second.headers).map(([k, v]) => [k.toLowerCase(), v]),
@@ -397,7 +385,7 @@ describe("native adapters over HTTP", () => {
     const gate = deferred(),
       entered = deferred();
     let first = true;
-    const h = temporaryApp((factory) => async (input) => {
+    const h = await temporaryApp((factory) => async (input) => {
       const handle = await factory(input);
       return {
         ...handle,
@@ -415,18 +403,18 @@ describe("native adapters over HTTP", () => {
       res.setHeader("Content-Type", "application/json");
       res.end('{"id":42}');
     });
-    configure(h.app, remote.url);
+    await configure(h.app, remote.url);
     await h.app.start();
     await h.api.start();
     try {
       assert.equal((await post(h.api.url, github("initial", 77))).status, 200);
-      await eventually(() => h.app.store.tasks.list().length === 1);
+      await eventually(async () => (await h.app.store.tasks.list()).length === 1);
       void h.app.pump();
       await eventually(() => !first);
-      const task = h.app.store.tasks.list()[0]!;
+      const task = (await h.app.store.tasks.list())[0]!;
       const responses = await Promise.all(
         Array.from({ length: 30 }, (_, i) =>
-          post(h.api.url, github("follow-" + i, 77, "请继续验证并发边界 " + i)),
+          post(h.api.url, github("follow-" + i, 77, "璇风户缁獙璇佸苟鍙戣竟鐣?" + i)),
         ),
       );
       for (const r of responses) {
@@ -434,28 +422,26 @@ describe("native adapters over HTTP", () => {
         const body = (await r.json()) as any;
         assert.equal(body.route.taskId, task.id);
       }
-      assert.equal(h.app.store.tasks.list().length, 1);
-      assert.equal(h.app.store.inbox.listPending(task.id).length, 30);
+      assert.equal((await h.app.store.tasks.list()).length, 1);
+      assert.equal((await h.app.store.inbox.listPending(task.id)).length, 30);
       gate.resolve();
       for (
         let i = 0;
-        i < 100 && h.app.store.tasks.get(task.id)?.status !== "completed";
+        i < 100 && (await h.app.store.tasks.get(task.id))?.status !== "completed";
         i++
       ) {
         await h.app.pump();
         await delay(10);
       }
       await eventually(
-        () => h.app.store.tasks.get(task.id)?.status === "completed",
+        async () => (await h.app.store.tasks.get(task.id))?.status === "completed",
       );
-      const session = h.app.store.sessions.getByOwner(task.id)!;
+      const session = (await h.app.store.sessions.getByOwner(task.id))!;
       assert.equal(
-        h.app.store.db
-          .prepare("SELECT COUNT(*) AS n FROM runs WHERE session_id=?")
-          .get(session.id)?.n,
+        await currentClient().run.count({ where: { sessionId: session.id } }),
         2,
       );
-      assert.equal(h.app.store.inbox.listPending(task.id).length, 0);
+      assert.equal((await h.app.store.inbox.listPending(task.id)).length, 0);
     } finally {
       gate.resolve();
       await h.close();

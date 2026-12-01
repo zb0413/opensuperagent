@@ -6,6 +6,11 @@ export interface LlmConfig {
   routerModel: string;
   workerModel: string;
   maxTokens?: number;
+  contextWindow?: number;
+  temperature?: number;
+  topP?: number;
+  /** Extra sampling parameters merged into the model request body. */
+  samplingParams?: Record<string, unknown>;
 }
 
 export interface ChatTool {

@@ -30,7 +30,7 @@ export class FeishuConnection {
   constructor(
     private readonly settings: SettingsStore,
     private readonly adapter: FeishuAdapter,
-    private readonly accept: (input: IngressInput) => void,
+    private readonly accept: (input: IngressInput) => void | Promise<void>,
     private readonly events: EventBus,
     private readonly factory: FeishuWsFactory = (options) =>
       new WSClient(options),
@@ -114,12 +114,12 @@ export class FeishuConnection {
         "im.message.receive_v1": async (data) => {
           if (!current()) return {};
           try {
-            const input = this.adapter.receiveSdkEvent(data);
+            const input = await this.adapter.receiveSdkEvent(data);
             if ("ignored" in input) {
               this.ignoredEvents++;
               return {};
             }
-            this.accept(input); // Durably persist before returning the SDK acknowledgement.
+            await this.accept(input); // Durably persist before returning the SDK acknowledgement.
             this.receivedEvents++;
             this.lastEventAt = new Date().toISOString();
             return {};

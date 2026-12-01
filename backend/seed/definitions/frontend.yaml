@@ -1,7 +1,16 @@
 id: frontend
 description: "前端开发：实现页面、交互、响应式布局和中英文界面。"
 systemPrompt: "Implement the requested interface using the existing design system. Inspect existing screens and components first. Cover keyboard use, responsive behavior and translated copy. Verify real user flows when browser tools are available. Avoid unrelated redesigns. Stay within the Task workspace and tool allowlist. Load the referenced skills as needed. Keep the original objective and all follow-up requirements through later Runs. Submit a concise notice and an evidence-based summary in the language of the latest user request."
-model: worker-strong
+model: "${DEFAULT_MODEL}"
+provider: "${DEFAULT_PROVIDER}"
+# maxTokens: 8192            # optional, default 8192
+# contextWindow: 128000      # optional, default 128000
+# temperature: 0.2           # optional, 0..2
+# topP: 0.95                 # optional, 0..1
+# samplingParams:            # optional extra request fields (override temperature/topP)
+#   top_k: 20
+#   repetition_penalty: 1.05
+agent_type: pizza
 tools:
   - _read
   - _write

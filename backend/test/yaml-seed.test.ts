@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Store } from "../src/storage/index.js";
 import { importSeed, importSkillDir, parseDefinitionFile, parseSkillFrontmatter } from "../src/catalog/index.js";
+import { temporaryStore } from "./helpers/harness.js";
 
 describe("YAML seed configuration", () => {
   it("parses YAML worker definitions by file extension", () => {
@@ -18,6 +18,7 @@ describe("YAML seed configuration", () => {
           'description: "A custom worker"',
           'systemPrompt: "Do the work carefully."',
           "model: worker-fast",
+          "agent_type: pi",
           "tools:",
           "  - _read",
           "  - _skill",
@@ -29,6 +30,7 @@ describe("YAML seed configuration", () => {
       );
       const spec = parseDefinitionFile(path);
       assert.equal(spec.id, "custom");
+      assert.equal(spec.agent_type, "pi");
       assert.equal(spec.description, "A custom worker");
       assert.deepEqual(spec.tools, ["_read", "_skill"]);
       assert.equal(spec.cli?.allowShell, false);
@@ -37,7 +39,46 @@ describe("YAML seed configuration", () => {
     }
   });
 
-  it("prefers YAML over JSON with the same base name", () => {
+  it("parses provider and optional model params from worker definitions", () => {
+    const dir = mkdtempSync(join(tmpdir(), "osa-yamlmodel-"));
+    try {
+      const path = join(dir, "worker.yaml");
+      writeFileSync(
+        path,
+        [
+          "id: custom",
+          'description: "A custom worker"',
+          'systemPrompt: "Do the work carefully."',
+          "model: worker-strong",
+          "provider: DeepSeek",
+          "maxTokens: 4096",
+          "contextWindow: 128000",
+          "temperature: 0.2",
+          "topP: 0.95",
+          "samplingParams:",
+          "  top_k: 20",
+          "  repetition_penalty: 1.05",
+          "tools:",
+          "  - _read",
+          "skills: []",
+        ].join("\n"),
+      );
+      const spec = parseDefinitionFile(path);
+      assert.equal(spec.provider, "DeepSeek");
+      assert.equal(spec.maxTokens, 4096);
+      assert.equal(spec.contextWindow, 128000);
+      assert.equal(spec.temperature, 0.2);
+      assert.equal(spec.topP, 0.95);
+      assert.deepEqual(spec.samplingParams, {
+        top_k: 20,
+        repetition_penalty: 1.05,
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("prefers YAML over JSON with the same base name", async () => {
     const dir = mkdtempSync(join(tmpdir(), "osa-yamlpriority-"));
     try {
       const seedRoot = join(dir, "seed");
@@ -67,20 +108,20 @@ describe("YAML seed configuration", () => {
         ].join("\n"),
       );
 
-      const store = Store.open(join(dir, "state.sqlite"));
+      const h = await temporaryStore();
       try {
-        const imported = importSeed(store, seedRoot);
+        const imported = await importSeed(h.store, seedRoot);
         assert.deepEqual(imported.definitions, ["worker"]);
-        assert.equal(store.catalog.getDefinition("worker")?.description, "from YAML");
+        assert.equal((await h.store.catalog.getDefinition("worker"))?.description, "from YAML");
       } finally {
-        store.close();
+        await h.close();
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  it("applies YAML definitions last so they override JSON definitions by ID", () => {
+  it("applies YAML definitions last so they override JSON definitions by ID", async () => {
     const dir = mkdtempSync(join(tmpdir(), "osa-yamlid-"));
     try {
       const seedRoot = join(dir, "seed");
@@ -110,12 +151,12 @@ describe("YAML seed configuration", () => {
         ].join("\n"),
       );
 
-      const store = Store.open(join(dir, "state.sqlite"));
+      const h = await temporaryStore();
       try {
-        importSeed(store, seedRoot);
-        assert.equal(store.catalog.getDefinition("shared")?.description, "YAML id");
+        await importSeed(h.store, seedRoot);
+        assert.equal((await h.store.catalog.getDefinition("shared"))?.description, "YAML id");
       } finally {
-        store.close();
+        await h.close();
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -131,7 +172,7 @@ describe("YAML seed configuration", () => {
     assert.equal(result.body, "\nbody\n");
   });
 
-  it("lets skill.yaml override SKILL.md frontmatter", () => {
+  it("lets skill.yaml override SKILL.md frontmatter", async () => {
     const dir = mkdtempSync(join(tmpdir(), "osa-yamlskill-"));
     try {
       const skillDir = join(dir, "skill");
@@ -145,14 +186,14 @@ describe("YAML seed configuration", () => {
         ['name: yaml-name', 'description: "YAML description"'].join("\n"),
       );
 
-      const store = Store.open(join(dir, "state.sqlite"));
+      const h = await temporaryStore();
       try {
-        const name = importSkillDir(store, skillDir);
+        const name = await importSkillDir(h.store, skillDir);
         assert.equal(name, "yaml-name");
-        assert.equal(store.catalog.listSkills().find((s) => s.name === "yaml-name")?.description, "YAML description");
-        assert.equal(store.catalog.getSkillFiles("yaml-name").some((f) => f.path === "skill.yaml"), true);
+        assert.equal((await h.store.catalog.listSkills()).find((s) => s.name === "yaml-name")?.description, "YAML description");
+        assert.equal((await h.store.catalog.getSkillFiles("yaml-name")).some((f) => f.path === "skill.yaml"), true);
       } finally {
-        store.close();
+        await h.close();
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });

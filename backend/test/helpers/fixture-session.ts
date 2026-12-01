@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import type { Store } from "../../src/storage/index.js";
-import { rows, row } from "../../src/storage/db.js";
+import { currentClient } from "../../src/storage/client.js";
 import type { RouterTools } from "../../src/router/tools.js";
 import type { WorkerControls } from "../../src/worker/controls.js";
 import type { EventBus } from "../../src/events/bus.js";
@@ -16,11 +16,6 @@ import { newId, nowIso } from "../../src/ids.js";
 
 const runFile = promisify(execFile);
 
-/**
- * fixture agent runtime without Pizza LLM.
- * Router auto-dispatches to `coding`; Worker writes artifacts, runs a probe
- * command, and submits a completed result — enough to exercise the full pipeline.
- */
 export function createFixtureFacadeFactory(deps: {
   store: Store;
   routerTools: RouterTools;
@@ -34,10 +29,10 @@ export function createFixtureFacadeFactory(deps: {
       tagging: null,
       async prompt(text: string) {
         if (aborted) return;
-        const active = deps.store.runs.findActive(session.id);
+        const active = await deps.store.runs.findActive(session.id);
         if (!active) return;
         if (active.status === "pending") {
-          deps.store.runs.transition(active.id, "pending", "submitted");
+          await deps.store.runs.transition(active.id, "pending", "submitted");
         }
 
         deps.events.emit({
@@ -59,9 +54,9 @@ export function createFixtureFacadeFactory(deps: {
           await runWorkerTurn(deps, session.owner, session.id, active.id, cwd);
         }
 
-        const run = deps.store.runs.get(active.id);
+        const run = await deps.store.runs.get(active.id);
         if (run?.status === "submitted") {
-          deps.store.runs.transition(active.id, "submitted", "completed");
+          await deps.store.runs.transition(active.id, "submitted", "completed");
         }
         deps.events.emit({
           scope: session.owner,
@@ -72,9 +67,9 @@ export function createFixtureFacadeFactory(deps: {
       },
       async abort(reason?: string) {
         aborted = true;
-        const active = deps.store.runs.findActive(session.id);
+        const active = await deps.store.runs.findActive(session.id);
         if (active) {
-          deps.store.runs.transition(
+          await deps.store.runs.transition(
             active.id,
             active.status as "pending" | "submitted",
             "aborted",
@@ -103,7 +98,7 @@ async function runRouterTurn(
   sessionId: string,
   runId: string,
 ): Promise<void> {
-  const coding = deps.store.catalog.getDefinition("coding");
+  const coding = await deps.store.catalog.getDefinition("coding");
   if (!coding) {
     deps.events.emit({
       scope: "router",
@@ -113,29 +108,23 @@ async function runRouterTurn(
     return;
   }
 
-  const bound = rows<{ trigger_id: string }>(
-    deps.store.db
-      .prepare(
-        `SELECT trigger_id FROM inbox WHERE run_id = ? AND status = 'accepted'`,
-      )
-      .all(runId),
-  );
+  const db = currentClient();
+  const bound = await db.inbox.findMany({
+    where: { runId, status: "accepted" },
+    select: { triggerId: true },
+  });
 
   for (const item of bound) {
-    const triggerId = item.trigger_id;
-    const assigned = row<{ x: number }>(
-      deps.store.db
-        .prepare(
-          `SELECT 1 AS x FROM inbox WHERE trigger_id = ? AND target != 'router' LIMIT 1`,
-        )
-        .get(triggerId),
-    );
-    if (assigned) continue;
+    const triggerId = item.triggerId;
+    const assigned = await db.inbox.count({
+      where: { triggerId, target: { not: "router" } },
+    });
+    if (assigned > 0) continue;
 
-    const trigger = deps.store.triggers.get(triggerId);
+    const trigger = await deps.store.triggers.get(triggerId);
     if (!trigger) continue;
 
-    const result = deps.routerTools.startTask({
+    const result = await deps.routerTools.startTask({
       sessionId,
       toolCallId: `fixture:${newId("tc")}`,
       runId,
@@ -164,22 +153,18 @@ async function runWorkerTurn(
   runId: string,
   cwd?: string,
 ): Promise<void> {
-  const task = deps.store.tasks.get(taskId);
+  const task = await deps.store.tasks.get(taskId);
   if (!task || deps.store.tasks.isTerminal(task.status)) return;
 
   const workspace = cwd ?? task.workspacePath;
   mkdirSync(workspace, { recursive: true });
 
-  // Follow-up messages after an open task: append note and re-complete.
-  const bound = rows<{ preview: string }>(
-    deps.store.db
-      .prepare(
-        `SELECT t.preview FROM inbox i
-         JOIN triggers t ON t.id = i.trigger_id
-         WHERE i.run_id = ?`,
-      )
-      .all(runId),
-  ).map((r) => r.preview);
+  const bound = (
+    await currentClient().inbox.findMany({
+      where: { runId },
+      include: { trigger: true },
+    })
+  ).map((row) => row.trigger.preview);
 
   const objectiveBlock = [
     `# Task ${task.id}`,
@@ -224,7 +209,14 @@ async function runWorkerTurn(
     payload: { tool: "write", path: "NOTES.md" },
   });
 
-  const execResult = await runFile("sh", ["-c", "pwd && date && ls -la"], { cwd: workspace, timeout: 30000 });
+  const execResult = await runFile(
+    process.execPath,
+    [
+      "-e",
+      "console.log(process.cwd(), new Date().toISOString(), require('node:fs').readdirSync('.').join(' '))",
+    ],
+    { cwd: workspace, timeout: 30000 },
+  );
   deps.events.emit({
     scope: taskId,
     kind: "tool",
@@ -232,9 +224,9 @@ async function runWorkerTurn(
     payload: { tool: "exec", result: execResult },
   });
 
-  // Skill snapshot check
   const skills = loadSkillsFromDir({
-    dir: join(workspace, "..", "..", "tasks", taskId, "skills"), source: "task",
+    dir: join(workspace, "..", "..", "tasks", taskId, "skills"),
+    source: "task",
   }).skills;
   deps.events.emit({
     scope: taskId,
@@ -243,7 +235,7 @@ async function runWorkerTurn(
     payload: { tool: "skill", skills },
   });
 
-  const submit = deps.workerControls.submitResult({
+  const submit = await deps.workerControls.submitResult({
     sessionId,
     toolCallId: `fixture:${newId("tc")}`,
     runId,

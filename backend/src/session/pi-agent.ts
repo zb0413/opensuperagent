@@ -1,0 +1,559 @@
+import { existsSync, lstatSync, mkdirSync, realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import type { Store } from "../storage/index.js";
+import type { DataPaths } from "../paths.js";
+import type { RouterTools } from "../router/tools.js";
+import type { WorkerControls } from "../worker/controls.js";
+import type { EventBus } from "../events/bus.js";
+import type { LlmConfig } from "../llm/types.js";
+import { mergeModelParams, modelSamplingParams } from "../llm/sampling.js";
+import type { FacadeFactory, SessionFacadeHandle } from "./manager.js";
+import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import {
+  ROUTER_CHAT_TOOLS,
+  WATCHDOG_CHAT_TOOLS,
+  executeRouterTool,
+} from "../llm/tools-router.js";
+import { RESULT_SCHEMA, validateResult } from "../worker/commands.js";
+import { validateWorkerTools } from "../worker/definition.js";
+import { validateToolArguments } from "../llm/tool-validation.js";
+
+type PiCoding = typeof import("@earendil-works/pi-coding-agent");
+type PiAi = typeof import("@earendil-works/pi-ai");
+type Model = NonNullable<
+  ReturnType<PiCoding["ModelRuntime"]["prototype"]["getModel"]>
+>;
+type ToolExecuteArgs = Parameters<ToolDefinition["execute"]>;
+
+let sdk: Promise<{ coding: PiCoding; ai: PiAi }> | undefined;
+function loadPi(): Promise<{ coding: PiCoding; ai: PiAi }> {
+  return (sdk ??= Promise.all([
+    import("@earendil-works/pi-coding-agent"),
+    import("@earendil-works/pi-ai"),
+  ]).then(([coding, ai]) => ({ coding, ai })));
+}
+export async function ensurePiRuntime(): Promise<void> {
+  await loadPi();
+}
+
+const ROUTER_MAX_CALLS = 16;
+const WORKER_MAX_CALLS = 40;
+const PI_TOOLS: Record<string, string> = {
+  _read: "read",
+  _write: "write",
+  _edit: "edit",
+};
+
+function toolSchema(coding: PiCoding, schema: Record<string, unknown>) {
+  return coding.defineTool({
+    name: "schema",
+    label: "schema",
+    description: "schema",
+    parameters: schema as never,
+    async execute() {
+      return { content: [], details: undefined };
+    },
+  }).parameters;
+}
+
+function contentText(content: unknown): string {
+  if (!Array.isArray(content)) return "";
+  return content
+    .filter(
+      (c): c is { type: string; text?: string } =>
+        !!c && c.type === "text" && typeof c.text === "string",
+    )
+    .map((c) => c.text ?? "")
+    .join("\n")
+    .trim();
+}
+
+function summarize(value: unknown): string {
+  try {
+    const s = typeof value === "string" ? value : (JSON.stringify(value) ?? "");
+    return s.length > 160 ? `${s.slice(0, 160)}…` : s;
+  } catch {
+    return String(value);
+  }
+}
+
+function isWithin(root: string, path: string): boolean {
+  const rel = relative(root, path);
+  return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
+function realPath(path: string): string {
+  if (lstatSync(path, { throwIfNoEntry: false })) return realpathSync.native(path);
+  const parent = dirname(path);
+  if (parent === path) return realpathSync.native(path);
+  return join(realPath(parent), basename(path));
+}
+
+function assertPiPathScope(
+  cwd: string,
+  rawPath: string,
+  roots: string[],
+): void {
+  const normalized = rawPath
+    .replace(/^@/, "")
+    .replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, " ");
+  const candidate = [
+    normalized,
+    normalized.normalize("NFD"),
+    normalized.replace(/ (AM|PM)\./gi, "\u202F$1."),
+    normalized.replace(/'/g, "\u2019"),
+  ].find((value) => existsSync(isAbsolute(value) ? value : resolve(cwd, value)));
+  const absolute = isAbsolute(candidate ?? normalized)
+    ? (candidate ?? normalized)
+    : resolve(cwd, candidate ?? normalized);
+  const target = realPath(absolute);
+  if (!roots.some((root) => isWithin(root, target)))
+    throw new Error(`Path escapes workspace: ${rawPath}`);
+}
+
+function stopReasonMessage(stop: string, message?: string): string {
+  if (stop === "length")
+    return "Response exceeded the length limit; narrow the task scope.";
+  const code = message?.match(/^(\d{3}):/)?.[1];
+  if (code === "401" || code === "403") return "Model auth failed (401/403)";
+  if (code === "402") return "Model provider balance insufficient (402)";
+  if (code === "429") return "Model rate limited (429)";
+  if (code && Number(code) >= 500)
+    return `Model provider unavailable (${code})`;
+  return message ?? `Agent turn ended without completing (${stop})`;
+}
+
+function statusKind(status?: string): string {
+  return status === "completed"
+    ? "run_completed"
+    : status === "aborted"
+      ? "aborted"
+      : "run_failed";
+}
+
+/**
+ * Pi Agent backed session facade. The SDK runs in-process; OSA owns the Run
+ * lifecycle and records completion in agent_run_receipts for crash recovery.
+ */
+export function createPiFacadeFactory(deps: {
+  store: Store;
+  paths: DataPaths;
+  routerTools: RouterTools;
+  workerControls: WorkerControls;
+  events: EventBus;
+  resolveModel: (owner: "router" | "worker" | "watchdog", profile?: string) => LlmConfig;
+  modelParams?: (owner: "router" | "worker" | "watchdog") => Partial<LlmConfig>;
+  routerSystemPrompt?: () => string | Promise<string>;
+  redact?: (message: string) => string;
+}): FacadeFactory {
+  return async ({ session, cwd, systemPrompt, model: modelName }) => {
+    const { coding, ai } = await loadPi();
+    const owner = session.owner;
+    const isRouter = owner === "router";
+    const isWatchdog = owner === "watchdog";
+    const isAgent = isRouter || isWatchdog;
+    const task = isAgent ? null : await deps.store.tasks.get(owner);
+    if (!isAgent && !task) throw new Error(`Worker session ${owner} has no task`);
+    const workDir = cwd ?? task?.workspacePath ?? deps.paths.root;
+    const definition = task?.definition;
+    if (definition) validateWorkerTools(definition);
+    const allowShell = definition?.cli?.allowShell ?? false;
+    const redact = (message: string) => deps.redact?.(message) ?? message;
+
+    const agentDir = join(dirname(session.eventsPath), "agent");
+    mkdirSync(agentDir, { recursive: true });
+    const runtime = await coding.ModelRuntime.create({
+      credentials: new ai.InMemoryCredentialStore(),
+      modelsStore: new ai.InMemoryModelsStore(),
+      modelsPath: null,
+      refreshOnCreate: false,
+      allowModelNetwork: false,
+    });
+
+    const resolveModel = (): Model => {
+      const owner = isWatchdog ? "watchdog" : isRouter ? "router" : "worker";
+      const cfg = mergeModelParams(
+        deps.resolveModel(owner, modelName),
+        deps.modelParams?.(owner),
+      );
+      const modelId = isRouter || isWatchdog ? cfg.routerModel : cfg.workerModel;
+      runtime.registerProvider(cfg.provider, {
+        baseUrl: cfg.baseUrl,
+        apiKey: cfg.apiKey || "unused",
+        api:
+          cfg.protocol === "anthropic"
+            ? "anthropic-messages"
+            : "openai-completions",
+        models: [
+          {
+            id: modelId,
+            name: modelId,
+            reasoning: false,
+            input: ["text"],
+            contextWindow: cfg.contextWindow ?? 128000,
+            maxTokens: cfg.maxTokens ?? 8192,
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+          },
+        ],
+      });
+      runtime.setRuntimeApiKey(cfg.provider, cfg.apiKey || "unused");
+      const model = runtime.getModel(cfg.provider, modelId);
+      if (!model) throw new Error(`Model ${cfg.provider}/${modelId} unavailable`);
+      const sampling = modelSamplingParams(cfg);
+      if (sampling) model.samplingParams = sampling;
+      return model;
+    };
+
+    const initialModel = resolveModel();
+    const settingsManager = coding.SettingsManager.inMemory({
+      cacheWarming: "off",
+    });
+    const sessionManager = coding.SessionManager.inMemory(workDir);
+    const skills = task
+      ? coding.loadSkillsFromDir({
+          dir: deps.paths.taskSkills(owner),
+          source: "task",
+        })
+      : { skills: [], diagnostics: [] };
+    const loader = new coding.DefaultResourceLoader({
+      cwd: workDir,
+      agentDir,
+      settingsManager,
+      noExtensions: true,
+      noSkills: true,
+      noPromptTemplates: true,
+      noThemes: true,
+      noContextFiles: true,
+      systemPrompt: systemPrompt ?? "",
+      skillsOverride: () => skills,
+    });
+    await loader.reload();
+
+    let activeRunId = "";
+    let yielded = false;
+    let toolTail: Promise<unknown> = Promise.resolve();
+    let aborted = false;
+    let llmCalls = 0;
+    let overBudget = false;
+    const maxCalls = isAgent ? ROUTER_MAX_CALLS : WORKER_MAX_CALLS;
+    const chatTools = isRouter
+      ? ROUTER_CHAT_TOOLS
+      : isWatchdog
+        ? WATCHDOG_CHAT_TOOLS
+        : [];
+
+    const controlTools: ToolDefinition[] = chatTools.map((tool) =>
+      coding.defineTool({
+        name: tool.function.name,
+        label: tool.function.name,
+        description: tool.function.description ?? "",
+        parameters: tool.function.parameters as never,
+        promptSnippet: tool.function.description,
+        async execute(toolCallId: ToolExecuteArgs[0], params: ToolExecuteArgs[1]) {
+          const args = (params ?? {}) as Record<string, unknown>;
+          const result = await executeRouterTool({
+            tools: deps.routerTools,
+            store: deps.store,
+            sessionId: session.id,
+            runId: activeRunId,
+            toolCallId,
+            name: tool.function.name,
+            args,
+          });
+          return {
+            details: { result },
+            content: [
+              {
+                type: "text",
+                text:
+                  typeof result === "string" ? result : JSON.stringify(result),
+              },
+            ],
+          };
+        },
+      } as never),
+    );
+
+    const submitTool: ToolDefinition | null = definition
+      ? coding.defineTool({
+          name: "_submit_result",
+          label: "_submit_result",
+          description: "Submit this Task's result and notify its user.",
+          parameters: toolSchema(coding, RESULT_SCHEMA),
+          promptSnippet: "Submit the final task outcome; required to finish a task.",
+          async execute(toolCallId: ToolExecuteArgs[0], params: ToolExecuteArgs[1]) {
+            const args = validateResult(params);
+            const result = await deps.workerControls.submitResult({
+              taskId: owner,
+              sessionId: session.id,
+              runId: activeRunId,
+              toolCallId,
+              outcome: args.outcome as "completed" | "failed" | "needs_input",
+              notice: args.notice as string,
+              summary: args.summary as string,
+              artifacts: args.artifacts as string[] | undefined,
+            });
+            if (result.ok) {
+              yielded = true;
+              queueMicrotask(() => void agentSession.abort());
+            }
+            return {
+              details: { result },
+              content: [{ type: "text", text: JSON.stringify(result) }],
+            };
+          },
+        } as never)
+      : null;
+
+    const piToolNames = definition
+      ? Array.from(
+          new Set(
+            definition.tools
+              .map((tool) => PI_TOOLS[tool])
+              .filter((name): name is string => !!name)
+              .concat(allowShell ? [process.platform === "win32" ? "powershell" : "bash"] : []),
+          ),
+        )
+      : [];
+    const toolNames = [
+      ...piToolNames,
+      ...controlTools.map((tool) => tool.name),
+      ...(submitTool ? [submitTool.name] : []),
+    ];
+
+    function guardTool(tool: ToolDefinition) {
+      const execute = tool.execute;
+      tool.execute = (...args) => {
+        const runId = activeRunId;
+        const execution = toolTail.then(async () => {
+          args[2]?.throwIfAborted();
+          if (runId !== activeRunId) throw new Error("Tool belongs to an earlier Run");
+          if (
+            !runId ||
+            yielded ||
+            (await deps.store.runs.get(runId))?.status !== "submitted"
+          )
+            throw new Error("Run is no longer active");
+          if (!isAgent && deps.store.tasks.isTerminal((await deps.store.tasks.get(owner))!.status))
+            throw new Error("Task is closed");
+          const invalid = validateToolArguments(args[1], tool.parameters as Record<string, unknown>);
+          if (invalid) throw new Error(`Invalid tool arguments: ${invalid}`);
+          const result = await execute(...args);
+          if (!yielded && llmCalls >= maxCalls) {
+            overBudget = true;
+            queueMicrotask(() => void agentSession.abort());
+          }
+          return result;
+        });
+        toolTail = execution.catch(() => undefined);
+        return execution as ReturnType<ToolDefinition["execute"]>;
+      };
+    }
+    controlTools.forEach(guardTool);
+    if (submitTool) guardTool(submitTool);
+
+    const { session: agentSession } = await coding.createAgentSession({
+      cwd: workDir,
+      agentDir,
+      modelRuntime: runtime,
+      model: initialModel,
+      thinkingLevel: "off",
+      tools: toolNames,
+      customTools: submitTool ? [...controlTools, submitTool] : controlTools,
+      resourceLoader: loader,
+      sessionManager,
+      settingsManager,
+    });
+    agentSession.agent.toolExecution = "sequential";
+
+    if (definition) {
+      const workspace = realpathSync.native(workDir);
+      const snapshots = skills.skills.map((skill) =>
+        realpathSync.native(skill.baseDir),
+      );
+      const previousGuard = agentSession.agent.beforeToolCall;
+      agentSession.agent.beforeToolCall = async (context, signal) => {
+        const toolName = context.toolCall.name;
+        if (toolName === "read" || toolName === "write" || toolName === "edit") {
+          const args = context.args as { path?: string };
+          if (typeof args?.path !== "string")
+            return { block: true, reason: "Invalid file path" };
+          try {
+            assertPiPathScope(
+              workDir,
+              args.path,
+              toolName === "read"
+                ? [workspace, ...snapshots]
+                : [workspace],
+            );
+          } catch (err) {
+            return { block: true, reason: String(err) };
+          }
+        }
+        if ((toolName === "bash" || toolName === "powershell") && !allowShell)
+          return { block: true, reason: "Shell commands are not permitted" };
+        return previousGuard?.(context, signal);
+      };
+    }
+
+    agentSession.subscribe((event) => {
+      const e = event as { type: string; [key: string]: unknown };
+      switch (e.type) {
+        case "turn_start":
+          if (++llmCalls > maxCalls) {
+            overBudget = true;
+            queueMicrotask(() => void agentSession.abort());
+          }
+          break;
+        case "message_end": {
+          const text = contentText(
+            (e.message as { content?: unknown } | undefined)?.content,
+          );
+          if (text && (e.message as { role?: string })?.role === "assistant")
+            deps.events.emit({
+              scope: owner,
+              kind: "assistant",
+              summary: text.slice(0, 240),
+            });
+          break;
+        }
+        case "tool_execution_start":
+          deps.events.emit({
+            scope: owner,
+            kind: "tool",
+            summary: String(e.toolName ?? "tool"),
+            payload: {
+              runId: activeRunId,
+              toolCallId: e.toolCallId,
+              args: e.args,
+            },
+          });
+          break;
+        case "tool_execution_end": {
+          const result = e.result;
+          deps.events.emit({
+            scope: owner,
+            kind: "tool_result",
+            summary: `${String(e.toolName ?? "tool")} → ${redact(summarize((result as { details?: { result?: unknown } })?.details?.result ?? result))}`,
+            payload: {
+              runId: activeRunId,
+              toolCallId: e.toolCallId,
+              isError: !!e.isError,
+              details: (result as { details?: unknown })?.details,
+              result,
+            },
+          });
+          break;
+        }
+      }
+    });
+
+    const handle: SessionFacadeHandle = {
+      session,
+      tagging: null,
+      async prompt(text) {
+        const active = await deps.store.runs.findActive(session.id);
+        if (!active) return;
+        aborted = false;
+        yielded = false;
+        llmCalls = 0;
+        overBudget = false;
+        activeRunId = active.id;
+        const runModel = resolveModel();
+        await agentSession.setModel(runModel, {});
+        if (isRouter && deps.routerSystemPrompt) {
+          const messages = agentSession.state.messages;
+          agentSession.state.messages = [
+            {
+              role: "system",
+              content: await deps.routerSystemPrompt(),
+              timestamp: Date.now(),
+            },
+            ...messages.filter((m) => m.role !== "system"),
+          ];
+        }
+        deps.events.emit({
+          scope: owner,
+          kind: "prompt",
+          summary: text.slice(0, 200),
+          payload: {
+            runId: active.id,
+            model: modelName,
+            resolvedModel: { provider: runModel.provider, id: runModel.id },
+          },
+        });
+        await deps.store.agentReceipts.begin(active.id, session.id, "pi");
+        try {
+          await agentSession.prompt(text);
+          if (overBudget) throw new Error(`Model call budget exceeded (${maxCalls})`);
+          const messages = agentSession.state.messages;
+          const last = [...messages].reverse().find((m) => m.role === "assistant") as
+            | { stopReason?: string; errorMessage?: string }
+            | undefined;
+          const stop = last?.stopReason;
+          if (
+            !yielded &&
+            !aborted &&
+            stop &&
+            stop !== "stop" &&
+            stop !== "aborted"
+          )
+            throw new Error(stopReasonMessage(stop, last?.errorMessage));
+          await deps.store.agentReceipts.finish(active.id, "completed");
+        } catch (err) {
+          await deps.store.agentReceipts.finish(
+            active.id,
+            aborted ? "aborted" : "failed",
+          );
+          await deps.store.runs.transition(
+            active.id,
+            "submitted",
+            aborted ? "aborted" : "failed",
+          );
+          deps.events.emit({
+            scope: owner,
+            kind: "error",
+            summary: redact(String(err)),
+          });
+          throw err;
+        } finally {
+          const run = await deps.store.runs.get(active.id);
+          if (run?.status === "submitted" && aborted)
+            await deps.store.runs.transition(active.id, "submitted", "aborted");
+          if (run?.status === "submitted" && !aborted)
+            await deps.store.runs.transition(active.id, "submitted", "completed");
+          const finalRun = await deps.store.runs.get(active.id);
+          deps.events.emit({
+            scope: owner,
+            kind: statusKind(finalRun?.status),
+            summary: `Run ${active.id} ${finalRun?.status ?? "ended"}`,
+            payload: { runId: active.id },
+          });
+        }
+      },
+      async abort(reason) {
+        aborted = true;
+        void agentSession.abort();
+        const active = await deps.store.runs.findActive(session.id);
+        if (active) {
+          await deps.store.agentReceipts.finish(active.id, "aborted");
+          await deps.store.runs.transition(
+            active.id,
+            active.status as "pending" | "submitted",
+            "aborted",
+          );
+        }
+        deps.events.emit({
+          scope: owner,
+          kind: "aborted",
+          summary: reason ?? "aborted",
+        });
+      },
+      async close() {
+        void agentSession.abort();
+        agentSession.dispose();
+      },
+    };
+    return handle;
+  };
+}

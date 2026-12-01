@@ -1,17 +1,9 @@
-import {
-  chmodSync,
-  closeSync,
-  existsSync,
-  fsyncSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  renameSync,
-  writeFileSync,
-} from "node:fs";
-import { dirname, join } from "node:path";
 import { z } from "zod";
+import { mergeModelParams } from "../llm/sampling.js";
 import type { LlmConfig } from "../llm/types.js";
+import type { Store } from "../storage/index.js";
+import type { SettingsRepo } from "../storage/repos/settings.js";
+import type { WorkerDefinitionSpec } from "../types.js";
 
 const httpUrl = z
   .string()
@@ -33,6 +25,9 @@ const httpUrl = z
   }, "Use an HTTP(S) URL without credentials, query or fragment")
   .transform((s) => s.replace(/\/+$/, ""));
 const names = z.array(z.string().trim().min(1).max(200)).max(200);
+const samplingParams = z
+  .record(z.string().min(1).max(100), z.union([z.string(), z.number(), z.boolean()]))
+  .default({});
 export const ProviderSchema = z.object({
   id: z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/),
   name: z.string().trim().min(1).max(100),
@@ -43,16 +38,47 @@ export const ProviderSchema = z.object({
   apiKey: z.string().max(4096).default(""),
   models: names.default([]),
   maxTokens: z.number().int().min(64).max(262144).default(8192),
+  contextWindow: z.number().int().min(1000).max(2000000).optional(),
+  temperature: z.number().min(0).max(2).optional(),
+  topP: z.number().min(0).max(1).optional(),
+  samplingParams,
 });
 export type Provider = z.infer<typeof ProviderSchema>;
-const selection = z.object({
+
+/** Model parameters shared by providers, role selections and definitions. */
+export const ModelParamsSchema = z.object({
+  maxTokens: z.number().int().min(64).max(262144).optional(),
+  contextWindow: z.number().int().min(1000).max(2000000).optional(),
+  temperature: z.number().min(0).max(2).optional(),
+  topP: z.number().min(0).max(1).optional(),
+  samplingParams: z
+    .record(z.string().min(1).max(100), z.union([z.string(), z.number(), z.boolean()]))
+    .optional(),
+});
+export type ModelParams = z.infer<typeof ModelParamsSchema>;
+
+/** Derive a stable runtime provider id from a display name. */
+export function providerIdFromName(name: string): string {
+  return (
+    name
+      .toLowerCase()
+      .replace(/[^a-zA-Z0-9_-]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "provider"
+  );
+}
+
+export const ModelSelectionSchema = z.object({
   providerId: z.string(),
   model: z.string().trim().min(1).max(200),
+  modelParams: ModelParamsSchema.optional(),
 });
+export type ModelSelection = z.infer<typeof ModelSelectionSchema>;
 export const RoutingSchema = z.object({
-  router: selection.nullable(),
-  worker: selection.nullable(),
-  profiles: z.record(z.string(), selection).default({}),
+  router: ModelSelectionSchema.nullable(),
+  worker: ModelSelectionSchema.nullable(),
+  // Optional: falls back to the Router route when unset.
+  watchdog: ModelSelectionSchema.nullable().default(null),
+  profiles: z.record(z.string(), ModelSelectionSchema).default({}),
 });
 export type ModelRouting = z.infer<typeof RoutingSchema>;
 const GithubSchema = z.object({
@@ -94,10 +120,59 @@ const Schema = z.object({
   version: z.literal(1).default(1),
   revision: z.number().int().default(0),
   providers: z.array(ProviderSchema).default([]),
-  routing: RoutingSchema.default({ router: null, worker: null, profiles: {} }),
+  routing: RoutingSchema.default({
+    router: null,
+    worker: null,
+    watchdog: null,
+    profiles: {},
+  }),
   adapters: AdaptersSchema.prefault({}),
 });
 type Settings = z.infer<typeof Schema>;
+
+const ModelSeedSchema = z.object({
+  providers: z.array(ProviderSchema).default([]),
+  routing: z
+    .object({
+      router: ModelSelectionSchema.nullable().optional(),
+      worker: ModelSelectionSchema.nullable().optional(),
+      watchdog: ModelSelectionSchema.nullable().optional(),
+    })
+    .prefault({}),
+});
+
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) && Array.isArray(b))
+    return a.length === b.length && a.every((v, i) => deepEqual(v, b[i]));
+  if (a && b && typeof a === "object" && typeof b === "object") {
+    const aKeys = Object.keys(a);
+    const bKeys = Object.keys(b);
+    return (
+      aKeys.length === bKeys.length &&
+      aKeys.every(
+        (key) =>
+          bKeys.includes(key) &&
+          deepEqual(
+            (a as Record<string, unknown>)[key],
+            (b as Record<string, unknown>)[key],
+          ),
+      )
+    );
+  }
+  return false;
+}
+
+/** Extract only explicitly set model parameters from a definition. */
+function definitionModelParams(def: WorkerDefinitionSpec): ModelParams | undefined {
+  const params: ModelParams = {};
+  for (const key of ["maxTokens", "contextWindow", "temperature", "topP"] as const)
+    if (def[key] !== undefined) params[key] = def[key];
+  if (def.samplingParams && Object.keys(def.samplingParams).length)
+    params.samplingParams = def.samplingParams;
+  return Object.keys(params).length ? params : undefined;
+}
+
 const secretFields = {
   github: ["token", "webhookSecret"],
   feishu: ["appSecret", "verificationToken", "encryptKey"],
@@ -112,16 +187,28 @@ export class SettingsError extends Error {
   }
 }
 
-/** Secrets are never returned to the browser. Writes are synchronous, atomic and 0600. */
+/** Secrets are never returned to the browser. Settings are persisted in the database. */
 export class SettingsStore {
   private state: Settings;
-  readonly file: string;
-  constructor(dataRoot: string, legacy: LlmConfig | null = null) {
-    this.file = join(dataRoot, "secrets", "runtime.json");
-    this.state = existsSync(this.file)
-      ? Schema.parse(JSON.parse(readFileSync(this.file, "utf8")))
-      : Schema.parse({});
-    if (!existsSync(this.file) && legacy) {
+  private writes: Promise<void> = Promise.resolve();
+
+  private constructor(
+    private readonly repo: SettingsRepo,
+    state: Settings,
+  ) {
+    this.state = state;
+  }
+
+  static async open(
+    store: Store,
+    legacy: LlmConfig | null = null,
+  ): Promise<SettingsStore> {
+    const row = await store.settings.get();
+    if (row)
+      return new SettingsStore(store.settings, Schema.parse(JSON.parse(row.data)));
+
+    const state = Schema.parse({});
+    if (legacy) {
       const provider = ProviderSchema.parse({
         id: legacy.provider.replace(/[^a-zA-Z0-9_-]/g, "-") || "legacy",
         name: legacy.provider,
@@ -131,14 +218,17 @@ export class SettingsStore {
         models: [...new Set([legacy.routerModel, legacy.workerModel])],
         maxTokens: legacy.maxTokens,
       });
-      this.state.providers = [provider];
-      this.state.routing = {
+      state.providers = [provider];
+      state.routing = {
         router: { providerId: provider.id, model: legacy.routerModel },
         worker: { providerId: provider.id, model: legacy.workerModel },
+        watchdog: null,
         profiles: {},
       };
     }
-    if (existsSync(this.file)) chmodSync(this.file, 0o600);
+    const instance = new SettingsStore(store.settings, state);
+    if (legacy) await instance.repo.upsert(state, new Date().toISOString());
+    return instance;
   }
   get adapters(): AdaptersConfig {
     return structuredClone(this.state.adapters);
@@ -174,37 +264,65 @@ export class SettingsStore {
     if (!p) throw new SettingsError("Provider not found", 404);
     return structuredClone(p);
   }
-  saveProvider(input: unknown) {
+  async saveProvider(input: unknown) {
+    const raw = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
     const incoming = ProviderSchema.parse(input);
     const existing = this.state.providers.find((p) => p.id === incoming.id);
+    // Preserve config-seeded model parameters when an older console client
+    // edits a provider without sending them.
     const provider = {
       ...incoming,
       apiKey: incoming.apiKey || existing?.apiKey || "",
+      contextWindow:
+        "contextWindow" in raw ? incoming.contextWindow : existing?.contextWindow,
+      temperature: "temperature" in raw ? incoming.temperature : existing?.temperature,
+      topP: "topP" in raw ? incoming.topP : existing?.topP,
+      samplingParams:
+        "samplingParams" in raw ? incoming.samplingParams : (existing?.samplingParams ?? {}),
     };
     const next = structuredClone(this.state);
     next.providers = [
       ...next.providers.filter((p) => p.id !== provider.id),
       provider,
     ];
-    this.commit(next);
+    await this.commit(next);
     return this.snapshot();
   }
-  removeProvider(id: string) {
+  async removeProvider(id: string) {
     if (
       [
         this.state.routing.router,
         this.state.routing.worker,
+        this.state.routing.watchdog,
         ...Object.values(this.state.routing.profiles),
       ].some((s) => s?.providerId === id)
     )
       throw new SettingsError("Provider is in use by a model route", 409);
     const next = structuredClone(this.state);
     next.providers = next.providers.filter((p) => p.id !== id);
-    this.commit(next);
+    await this.commit(next);
     return this.snapshot();
   }
-  saveRouting(input: unknown) {
-    const routing = RoutingSchema.parse(input);
+  async saveRouting(input: unknown) {
+    const raw = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
+    // Old console clients omit watchdog; preserve the seeded value so saving
+    // Router/Worker does not silently drop the Watchdog route.
+    const routing = RoutingSchema.parse(
+      "watchdog" in raw ? input : { ...raw, watchdog: this.state.routing.watchdog },
+    );
+    // Console clients do not send definition-seeded model params; keep them.
+    const preserveParams = (
+      selection: ModelSelection | null,
+      existing?: ModelSelection | null,
+    ) => {
+      if (selection && selection.modelParams === undefined && existing?.modelParams)
+        selection.modelParams = existing.modelParams;
+    };
+    preserveParams(routing.router, this.state.routing.router);
+    preserveParams(routing.worker, this.state.routing.worker);
+    preserveParams(routing.watchdog, this.state.routing.watchdog);
+    for (const [name, selection] of Object.entries(routing.profiles))
+      preserveParams(selection, this.state.routing.profiles[name]);
     if (!!routing.router !== !!routing.worker)
       throw new SettingsError(
         "Configure both Router and default Worker models",
@@ -212,13 +330,14 @@ export class SettingsStore {
     for (const s of [
       routing.router,
       routing.worker,
+      routing.watchdog,
       ...Object.values(routing.profiles),
     ])
       if (s) this.provider(s.providerId);
-    this.commit({ ...structuredClone(this.state), routing });
+    await this.commit({ ...structuredClone(this.state), routing });
     return this.snapshot();
   }
-  saveAdapter(name: string, input: unknown) {
+  async saveAdapter(name: string, input: unknown) {
     if (!["github", "feishu", "webhook"].includes(name))
       throw new SettingsError("Unknown adapter", 404);
     const patch = input as Record<string, unknown>;
@@ -231,6 +350,100 @@ export class SettingsStore {
       ...this.state.adapters,
       [name]: merged,
     });
+    this.assertAdaptersValid(adapters);
+    await this.commit({ ...structuredClone(this.state), adapters });
+    return this.snapshot();
+  }
+  /**
+   * Seed channel settings that have not been configured yet. Adapters already
+   * set up from the console are never overwritten. Returns whether a write
+   * happened, so repeated startup stays idempotent.
+   */
+  async seedConnections(input: unknown): Promise<boolean> {
+    const incoming = AdaptersSchema.parse(input);
+    const defaults = AdaptersSchema.parse({});
+    const adapters = structuredClone(this.state.adapters);
+    let changed = false;
+    for (const name of ["github", "feishu", "webhook"] as const) {
+      if (!deepEqual(adapters[name], defaults[name])) continue;
+      if (deepEqual(incoming[name], defaults[name])) continue;
+      this.assertAdaptersValid(AdaptersSchema.parse({ [name]: incoming[name] }));
+      Object.assign(adapters, { [name]: incoming[name] });
+      changed = true;
+    }
+    if (!changed) return false;
+    await this.commit({ ...structuredClone(this.state), adapters });
+    return true;
+  }
+  /**
+   * Seed providers and role routes that have not been configured yet. Provider
+   * ids and null role selections define "unconfigured"; console settings are
+   * never overwritten. Returns whether a write happened (idempotent).
+   */
+  async seedModels(input: unknown): Promise<boolean> {
+    const incoming = ModelSeedSchema.parse(input);
+    const next = structuredClone(this.state);
+    let changed = false;
+    for (const provider of incoming.providers) {
+      if (next.providers.some((p) => p.id === provider.id)) continue;
+      next.providers.push(provider);
+      changed = true;
+    }
+    for (const role of ["router", "worker", "watchdog"] as const) {
+      const selection = incoming.routing[role];
+      if (!selection || next.routing[role]) continue;
+      next.routing[role] = selection;
+      changed = true;
+    }
+    if (!changed) return false;
+    for (const role of ["router", "worker", "watchdog"] as const) {
+      const selection = next.routing[role];
+      if (selection && !next.providers.some((p) => p.id === selection.providerId))
+        throw new SettingsError(
+          `Provider not found for ${role} model route: ${selection.providerId}`,
+          404,
+        );
+    }
+    await this.commit(next);
+    return true;
+  }
+  /**
+   * Initialize worker model profiles from worker definitions. A definition's
+   * `provider` selects a configured provider by name (or derived id), `model`
+   * names the profile, and its optional model params seed the route. Existing
+   * profiles configured from the console are never overwritten (idempotent).
+   */
+  async seedDefinitionModels(
+    definitions: readonly WorkerDefinitionSpec[],
+    defaultModel?: string,
+  ): Promise<boolean> {
+    const next = structuredClone(this.state);
+    let changed = false;
+    for (const def of definitions) {
+      if (!def.provider || !def.model) continue;
+      if (next.routing.profiles[def.model]) continue;
+      const name = def.provider;
+      const provider = next.providers.find(
+        (p) => p.name === name || p.id === providerIdFromName(name),
+      );
+      if (!provider) continue;
+      const model =
+        defaultModel && provider.models.includes(defaultModel)
+          ? defaultModel
+          : provider.models[0];
+      if (!model) continue;
+      next.routing.profiles[def.model] = {
+        providerId: provider.id,
+        model,
+        modelParams: definitionModelParams(def),
+      };
+      changed = true;
+    }
+    if (!changed) return false;
+    await this.commit(next);
+    return true;
+  }
+  private assertAdaptersValid(adapters: AdaptersConfig) {
     const g = adapters.github,
       f = adapters.feishu,
       w = adapters.webhook;
@@ -263,26 +476,33 @@ export class SettingsStore {
       throw new SettingsError(
         "Webhook requires inbound secret, callback URL and outbound secret",
       );
-    this.commit({ ...structuredClone(this.state), adapters });
-    return this.snapshot();
   }
-  resolve(owner: "router" | "worker", profile?: string): LlmConfig {
+  resolve(owner: "router" | "worker" | "watchdog", profile?: string): LlmConfig {
     const route =
       owner === "router"
         ? this.state.routing.router
-        : (profile && this.state.routing.profiles[profile]) ||
-          this.state.routing.worker;
+        : owner === "watchdog"
+          ? this.state.routing.watchdog ?? this.state.routing.router
+          : (profile && this.state.routing.profiles[profile]) ||
+            this.state.routing.worker;
     if (!route) throw new SettingsError(`No model configured for ${owner}`);
     const provider = this.provider(route.providerId);
-    return {
-      provider: provider.id,
-      protocol: provider.protocol,
-      baseUrl: provider.baseUrl,
-      apiKey: provider.apiKey,
-      routerModel: route.model,
-      workerModel: route.model,
-      maxTokens: provider.maxTokens,
-    };
+    return mergeModelParams(
+      {
+        provider: provider.id,
+        protocol: provider.protocol,
+        baseUrl: provider.baseUrl,
+        apiKey: provider.apiKey,
+        routerModel: route.model,
+        workerModel: route.model,
+        maxTokens: provider.maxTokens,
+        contextWindow: provider.contextWindow,
+        temperature: provider.temperature,
+        topP: provider.topP,
+        samplingParams: provider.samplingParams,
+      },
+      route.modelParams,
+    );
   }
   redact(message: string): string {
     let result = message;
@@ -306,21 +526,13 @@ export class SettingsStore {
       result = result.split(secret).join("[REDACTED]");
     return result;
   }
-  private commit(next: Settings) {
+  private commit(next: Settings): Promise<void> {
     next.revision = this.state.revision + 1;
-    const dir = dirname(this.file);
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    chmodSync(dir, 0o700);
-    const tmp = `${this.file}.${process.pid}.tmp`;
-    const fd = openSync(tmp, "w", 0o600);
-    try {
-      writeFileSync(fd, JSON.stringify(next, null, 2));
-      fsyncSync(fd);
-    } finally {
-      closeSync(fd);
-    }
-    renameSync(tmp, this.file);
-    chmodSync(this.file, 0o600);
     this.state = next;
+    const persisted = structuredClone(next);
+    this.writes = this.writes
+      .catch(() => undefined)
+      .then(() => this.repo.upsert(persisted, new Date().toISOString()));
+    return this.writes;
   }
 }

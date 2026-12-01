@@ -1,39 +1,58 @@
 import type { App } from "../app.js";
-import { rows } from "../storage/db.js";
+import { currentClient } from "../storage/client.js";
+
+interface RunView {
+  id: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+  inputs: Array<{
+    id: string;
+    source: string;
+    preview: string;
+    steer: number;
+    threadId: string | null;
+    createdAt: string;
+  }>;
+  actions: Awaited<ReturnType<App["store"]["toolActions"]["listByRun"]>>;
+}
 
 /** Read models for the console. All relationships come from durable records. */
 export class ConsoleView {
   constructor(private readonly app: App) {}
 
-  overview() {
+  async overview() {
     const { store, config } = this.app;
+    const db = currentClient();
+
+    const sessionsWithCounts = await db.session.findMany({
+      include: { _count: { select: { runs: true } } },
+    });
     const runCounts = new Map(
-      rows<{ owner: string; count: number }>(
-        store.db
-          .prepare(
-            `SELECT s.owner, COUNT(r.id) AS count FROM sessions s
-       JOIN runs r ON r.session_id = s.id GROUP BY s.owner`,
-          )
-          .all(),
-      ).map((r) => [r.owner, r.count]),
+      sessionsWithCounts.map((s) => [s.owner, s._count.runs]),
     );
-    const tasks = store.tasks.list().map((task) => ({
+
+    const tasks = await store.tasks.list();
+    const triggers = await Promise.all(
+      tasks.map((t) => store.triggers.get(t.originTriggerId)),
+    );
+    const taskViews = tasks.map((task, i) => ({
       ...task,
-      source: store.triggers.get(task.originTriggerId)?.source ?? "console",
+      source: triggers[i]?.source ?? "console",
       runCount: runCounts.get(task.id) ?? 0,
     }));
-    const sourceCounts = rows<{
-      source: string;
-      count: number;
-      lastAt: string;
-    }>(
-      store.db
-        .prepare(
-          `SELECT source, COUNT(*) AS count, MAX(created_at) AS lastAt
-        FROM triggers GROUP BY source`,
-        )
-        .all(),
-    );
+
+    const grouped = await db.trigger.groupBy({
+      by: ["source"],
+      _count: { _all: true },
+      _max: { createdAt: true },
+    });
+    const sourceCounts = grouped.map((g) => ({
+      source: g.source,
+      count: g._count._all,
+      lastAt: g._max.createdAt ?? null,
+    }));
+
     const feishu = this.app.feishuConnection.snapshot();
     const sources = [
       ...new Set([
@@ -53,7 +72,6 @@ export class ConsoleView {
           (id === "github" || id === "feishu" || id === "webhook"
             ? this.app.settings.adapters[id].enabled
             : config.sources.some((s) => s.source === id)),
-        // A source allowlist does not mean a transport adapter is connected.
         transport:
           id === "feishu" && feishu.enabled && feishu.mode === "websocket"
             ? feishu.state === "connected"
@@ -71,34 +89,43 @@ export class ConsoleView {
         count: sourceCounts.find((s) => s.source === id)?.count ?? 0,
         lastAt: sourceCounts.find((s) => s.source === id)?.lastAt ?? null,
       }));
-    const routerRuns = this.runs("router");
+
+    const routerRuns = await this.runs("router");
+    const [inboxPending, skills, definitions, runCount, events, routerEvents] =
+      await Promise.all([
+        store.inbox.listPending("router"),
+        store.catalog.listSkills(),
+        this.app.enabledDefinitions(),
+        db.run.count(),
+        this.app.events.list(undefined, 100),
+        this.app.events.list("router", 100),
+      ]);
+
     return {
-      tasks,
-      definitions: store.catalog.listActiveDefinitions(),
-      skills: store.catalog.listSkills(),
+      tasks: taskViews,
+      definitions,
+      skills,
       sources,
       router: {
         model: this.app.settings.routing.router
           ? `${this.app.settings.routing.router.providerId} / ${this.app.settings.routing.router.model}`
-          : config.models.router,
+          : (config.router.model ?? config.models.router),
         instructions: config.router.instructions,
         runs: routerRuns,
-        queued: store.inbox.listPending("router").length,
+        queued: inboxPending.length,
         active: routerRuns.some(
           (r) => r.status === "pending" || r.status === "submitted",
         ),
-        journal: this.app.events.list("router", 100),
+        journal: routerEvents,
       },
-      events: this.app.events.list(undefined, 100),
+      events,
       stats: {
-        total: tasks.length,
-        active: tasks.filter((t) => t.status === "active").length,
-        open: tasks.filter((t) => !store.tasks.isTerminal(t.status)).length,
-        completed: tasks.filter((t) => t.status === "completed").length,
+        total: taskViews.length,
+        active: taskViews.filter((t) => t.status === "active").length,
+        open: taskViews.filter((t) => !store.tasks.isTerminal(t.status)).length,
+        completed: taskViews.filter((t) => t.status === "completed").length,
         capacity: config.instance.max_active_tasks,
-        runs: Number(
-          store.db.prepare("SELECT COUNT(*) AS n FROM runs").get()?.n ?? 0,
-        ),
+        runs: runCount,
         messages: sourceCounts
           .filter((s) => s.source !== "system")
           .reduce((n, s) => n + s.count, 0),
@@ -108,72 +135,50 @@ export class ConsoleView {
     };
   }
 
-  runs(owner: string) {
-    const session = this.app.store.sessions.getByOwner(owner);
+  async runs(owner: string): Promise<RunView[]> {
+    const session = await this.app.store.sessions.getByOwner(owner);
     if (!session) return [];
-    const records = rows<{
-      id: string;
-      status: string;
-      createdAt: string;
-      updatedAt: string;
-    }>(
-      this.app.store.db
-        .prepare(
-          `SELECT id, status, created_at AS createdAt,
-        updated_at AS updatedAt FROM runs WHERE session_id = ? ORDER BY created_at, rowid`,
-        )
-        .all(session.id),
+    const records = await currentClient().run.findMany({
+      where: { sessionId: session.id },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: { id: true, status: true, createdAt: true, updatedAt: true },
+    });
+    return Promise.all(
+      records.map(async (run) => ({
+        ...run,
+        inputs: await this.inputs(run.id),
+        actions: await this.app.store.toolActions.listByRun(run.id),
+      })),
     );
-    return records.map((run) => ({
-      ...run,
-      inputs: this.inputs(run.id),
-      actions: this.app.store.toolActions.listByRun(run.id),
+  }
+
+  private async inputs(runId: string): Promise<RunView["inputs"]> {
+    const items = await currentClient().inbox.findMany({
+      where: { runId },
+      orderBy: { createdAt: "asc" },
+      include: { trigger: true },
+    });
+    return items.map((item) => ({
+      id: item.trigger.id,
+      source: item.trigger.source,
+      preview: item.trigger.preview,
+      steer: item.steer,
+      threadId: item.trigger.threadId,
+      createdAt: item.trigger.createdAt,
     }));
   }
 
-  private inputs(runId: string) {
-    return rows<{
-      id: string;
-      source: string;
-      preview: string;
-      steer: number;
-      threadId: string | null;
-      createdAt: string;
-    }>(
-      this.app.store.db
-        .prepare(
-          `SELECT t.id, t.source, t.preview, i.steer, t.thread_id AS threadId, t.created_at AS createdAt FROM inbox i
-        JOIN triggers t ON t.id = i.trigger_id WHERE i.run_id = ? ORDER BY i.created_at`,
-        )
-        .all(runId),
-    );
-  }
-
-  routerRun(id: string) {
-    const run = this.app.store.runs.get(id);
-    const session = this.app.store.sessions.getByOwner("router");
+  async routerRun(id: string) {
+    const run = await this.app.store.runs.get(id);
+    const session = await this.app.store.sessions.getByOwner("router");
     if (!run || run.sessionId !== session?.id) return null;
-    const journal = rows<{
-      id: string;
-      scope: string;
-      kind: string;
-      summary: string;
-      payload: string;
-      created_at: string;
-    }>(
-      this.app.store.db
-        .prepare(
-          "SELECT * FROM journal WHERE scope = 'router' AND json_extract(payload, '$.runId') = ? ORDER BY created_at, rowid",
-        )
-        .all(id),
-    ).map((event) => ({
-      id: event.id,
-      scope: event.scope,
-      kind: event.kind,
-      summary: event.summary,
-      payload: JSON.parse(event.payload) as unknown,
-      createdAt: event.created_at,
-    }));
+
+    const allEvents = await this.app.events.list("router", 500);
+    const journal = allEvents.filter((event) => {
+      const payload = event.payload as { runId?: string } | null;
+      return payload?.runId === id;
+    });
+
     const argumentsByCall = new Map<string, Record<string, unknown>>();
     for (const event of journal) {
       if (
@@ -194,21 +199,23 @@ export class ConsoleView {
           payload.args as Record<string, unknown>,
         );
     }
-    const actions = this.app.store.toolActions.listByRun(id).map((action) => {
+    const actions = [];
+    for (const action of await this.app.store.toolActions.listByRun(id)) {
       const result =
         action.result && typeof action.result === "object"
           ? (action.result as Record<string, unknown>)
           : {};
-      return {
+      let replyText: string | null = null;
+      if (action.tool === "reply" && typeof result.deliveryId === "string") {
+        const delivery = await this.app.store.deliveries.get(result.deliveryId);
+        replyText = delivery?.content ?? null;
+      }
+      actions.push({
         ...action,
         args: argumentsByCall.get(action.toolCallId) ?? null,
-        replyText:
-          action.tool === "reply" && typeof result.deliveryId === "string"
-            ? (this.app.store.deliveries.get(result.deliveryId)?.content ??
-              null)
-            : null,
-      };
-    });
+        replyText,
+      });
+    }
     const prompt = journal.find((event) => event.kind === "prompt")?.payload as
       | { resolvedModel?: { provider?: unknown; id?: unknown } }
       | null
@@ -218,85 +225,93 @@ export class ConsoleView {
       typeof resolved?.provider === "string" && typeof resolved.id === "string"
         ? { provider: resolved.provider, model: resolved.id }
         : null;
-    return { ...run, inputs: this.inputs(id), actions, journal, model };
+    return {
+      ...run,
+      inputs: await this.inputs(id),
+      actions,
+      journal,
+      model,
+    };
   }
 
-  taskFlow(id: string) {
-    const task = this.app.store.tasks.get(id);
+  async taskFlow(id: string) {
+    const task = await this.app.store.tasks.get(id);
     if (!task) return null;
     const { store } = this.app;
-    const origin = store.triggers.get(task.originTriggerId);
-    const taskRuns = this.runs(id);
+    const origin = await store.triggers.get(task.originTriggerId);
+    const taskRuns = await this.runs(id);
     const deliveryIds = new Set(
       taskRuns
         .flatMap((run) => run.actions)
         .map((a) => (a.result as { deliveryId?: string } | null)?.deliveryId)
         .filter(Boolean),
     );
-    const routerRuns = this.runs("router").filter((run) =>
+    const routerRuns = (await this.runs("router")).filter((run) =>
       run.actions.some((action) => {
         const result = action.result as { taskId?: string } | null;
         return result?.taskId === id;
       }),
     );
+    const db = currentClient();
+    const [subscriptions, operations, deliveries, journal] = await Promise.all([
+      db.subscription.findMany({
+        where: { taskId: id },
+        select: { threadId: true },
+      }),
+      db.operation.findMany({
+        where: { taskId: id },
+        orderBy: { createdAt: "asc" },
+        select: { id: true },
+      }),
+      Promise.all([...deliveryIds].map((d) => store.deliveries.get(d!))),
+      this.app.events.list(id, 300),
+    ]);
     return {
       task,
       origin,
       runs: taskRuns,
       routerRuns,
-      journal: this.app.events.list(id, 300),
-      subscriptions: rows<{ threadId: string }>(
-        store.db
-          .prepare(
-            "SELECT thread_id AS threadId FROM subscriptions WHERE task_id = ?",
-          )
-          .all(id),
+      journal,
+      subscriptions,
+      operations: await Promise.all(
+        operations.map((r) => store.operations.get(r.id)),
       ),
-      operations: rows<{ id: string }>(
-        store.db
-          .prepare(
-            "SELECT id FROM operations WHERE task_id = ? ORDER BY created_at",
-          )
-          .all(id),
-      ).map((r) => store.operations.get(r.id)),
-      deliveries: [...deliveryIds].flatMap((deliveryId) => {
-        const delivery = store.deliveries.get(deliveryId!);
-        return delivery ? [delivery] : [];
-      }),
+      deliveries: deliveries.filter(Boolean),
     };
   }
 
-  messages(source?: string, offset = 0) {
-    const { store } = this.app;
-    const ids = rows<{ id: string }>(
-      store.db
-        .prepare(
-          `SELECT id FROM triggers
-      WHERE source != 'system' ${source ? "AND source = ?" : ""}
-      ORDER BY created_at DESC, rowid DESC LIMIT 100 OFFSET ?`,
-        )
-        .all(...(source ? [source, offset] : [offset])),
+  async messages(source?: string, offset = 0) {
+    const db = currentClient();
+    const [triggers, total] = await Promise.all([
+      db.trigger.findMany({
+        where: {
+          ...(source ? { source } : { source: { not: "system" } }),
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: 100,
+        skip: offset,
+      }),
+      db.trigger.count({
+        where: source ? { source } : { source: { not: "system" } },
+      }),
+    ]);
+    const messages = await Promise.all(
+      triggers.map(async (trigger) => {
+        const inboxItems = await currentClient().inbox.findMany({
+          where: { triggerId: trigger.id },
+          orderBy: { createdAt: "asc" },
+          select: { target: true, status: true, runId: true },
+        });
+        return {
+          ...trigger,
+          routes: inboxItems.map((i) => ({
+            target: i.target,
+            status: i.status,
+            runId: i.runId,
+          })),
+        };
+      }),
     );
-    const total = Number(
-      store.db
-        .prepare(
-          `SELECT COUNT(*) AS n FROM triggers
-      WHERE source != 'system' ${source ? "AND source = ?" : ""}`,
-        )
-        .get(...(source ? [source] : []))?.n ?? 0,
-    );
-    return {
-      total,
-      messages: ids.map(({ id }) => ({
-        ...store.triggers.get(id)!,
-        routes: rows<{ target: string; status: string; runId: string | null }>(
-          store.db
-            .prepare(
-              "SELECT target, status, run_id AS runId FROM inbox WHERE trigger_id = ? ORDER BY created_at",
-            )
-            .all(id),
-        ),
-      })),
-    };
+    return { total, messages };
   }
 }

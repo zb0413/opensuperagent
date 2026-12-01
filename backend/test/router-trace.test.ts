@@ -5,10 +5,10 @@ import { recordedRoutes, routingTotals } from "../../frontend/src/lib/router-tra
 import type { Run, RouterTrace, Task } from "../../frontend/src/api.js";
 
 it("serves an authenticated Router trace with the correct per-run arguments and reply", async () => {
-  const h = temporaryApp();
+  const h = await temporaryApp();
   try {
-    const origin = h.app.submitConsole({ text: "Initial goal" }).trigger;
-    const { taskId } = h.app.routerTools.startTask({
+    const origin = (await h.app.submitConsole({ text: "Initial goal" })).trigger;
+    const { taskId } = await h.app.routerTools.startTask({
       sessionId: "seed",
       runId: "seed",
       toolCallId: "seed",
@@ -16,15 +16,19 @@ it("serves an authenticated Router trace with the correct per-run arguments and 
       definition: "coding",
       objective: "Inspect fixture",
     });
-    h.app.store.inbox.markDone([
-      h.app.store.inbox.findByTargetTrigger("router", origin.id)!.id,
+    await h.app.store.inbox.markDone([
+      (await h.app.store.inbox.findByTargetTrigger("router", origin.id))!.id,
     ]);
-    const message = h.app.submitConsole({
-      text: "Continue this work",
-      threadId: "console:router-trace",
-    }).trigger;
-    const batch = h.app.sessions.beginRun("router", () => "Trace fixture")!;
-    h.app.store.runs.transition(batch.run.id, "pending", "submitted");
+    const message = (
+      await h.app.submitConsole({
+        text: "Continue this work",
+        threadId: "console:router-trace",
+      })
+    ).trigger;
+    const batch = (
+      await h.app.sessions.beginRun("router", () => "Trace fixture")
+    )!;
+    await h.app.store.runs.transition(batch.run.id, "pending", "submitted");
     h.app.events.emit({
       scope: "router",
       kind: "prompt",
@@ -55,7 +59,7 @@ it("serves an authenticated Router trace with the correct per-run arguments and 
         args: { taskId, triggerIds: [message.id] },
       },
     });
-    h.app.routerTools.sendToTask({
+    await h.app.routerTools.sendToTask({
       sessionId: batch.run.sessionId,
       runId: batch.run.id,
       toolCallId: "forward",
@@ -72,7 +76,7 @@ it("serves an authenticated Router trace with the correct per-run arguments and 
         args: { triggerId: message.id, content: "Continuing" },
       },
     });
-    h.app.routerTools.reply({
+    await h.app.routerTools.reply({
       sessionId: batch.run.sessionId,
       runId: batch.run.id,
       toolCallId: "reply",
@@ -85,8 +89,8 @@ it("serves an authenticated Router trace with the correct per-run arguments and 
       summary: "Null payload must be safe",
       payload: null,
     });
-    h.app.store.runs.transition(batch.run.id, "submitted", "completed");
-    h.app.store.inbox.markDone(batch.items.map((item) => item.id));
+    await h.app.store.runs.transition(batch.run.id, "submitted", "completed");
+    await h.app.store.inbox.markDone(batch.items.map((item) => item.id));
     h.app.config.console.admin_token = "fixture-admin";
     await h.api.start();
     const path = `${h.api.url}/api/router/runs/${batch.run.id}`;
@@ -111,15 +115,15 @@ it("serves an authenticated Router trace with the correct per-run arguments and 
       model: "router-model",
     });
     const task = {
-      ...h.app.store.tasks.get(taskId)!,
+      ...(await h.app.store.tasks.get(taskId))!,
       source: "console",
       runCount: 0,
     };
     const route = recordedRoutes(trace, trace, [task]);
     assert.equal(route.outcome, "mixed");
     assert.deepEqual(route.targets[0]!.taskIds, [taskId]);
-    const workerRun = h.app.store.runs.create(
-      h.app.sessions.ensureSession(taskId).id,
+    const workerRun = await h.app.store.runs.create(
+      (await h.app.sessions.ensureSession(taskId)).id,
     );
     assert.equal(
       (await fetch(`${h.api.url}/api/router/runs/${workerRun.id}`, { headers }))
@@ -131,7 +135,7 @@ it("serves an authenticated Router trace with the correct per-run arguments and 
         .status,
       404,
     );
-    const legacyRun = h.app.store.runs.create(batch.run.sessionId);
+    const legacyRun = await h.app.store.runs.create(batch.run.sessionId);
     h.app.events.emit({
       scope: "router",
       kind: "prompt",

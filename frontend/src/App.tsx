@@ -22,6 +22,7 @@ import {
   ArrowsSplitIcon,
   BooksIcon,
   CaretRightIcon,
+  ChatCircleIcon,
   CheckCircleIcon,
   CircleNotchIcon,
   CommandIcon,
@@ -65,6 +66,9 @@ const SystemPage = lazy(() =>
 const RouterPage = lazy(() =>
   import("./pages/RouterPage").then((module) => ({ default: module.RouterPage })),
 );
+const AiChatPage = lazy(() =>
+  import("./pages/AiChatPage").then((module) => ({ default: module.AiChatPage })),
+);
 const FlowCanvas = lazy(() =>
   import("./components/FlowCanvas").then((module) => ({
     default: module.FlowCanvas,
@@ -79,6 +83,7 @@ import {
 } from "./components/shared";
 type Page =
   | "overview"
+  | "aichat"
   | "tasks"
   | "router"
   | "workers"
@@ -95,6 +100,12 @@ const pages: {
     id: "overview",
     label: "nav.overview",
     icon: SquaresFourIcon,
+    group: "nav.groupWorkspace",
+  },
+  {
+    id: "aichat",
+    label: "nav.aichat",
+    icon: ChatCircleIcon,
     group: "nav.groupWorkspace",
   },
   {
@@ -527,6 +538,22 @@ export default function App() {
                     </section>
                   </div>
                 </>
+              )}
+              {page === "aichat" && (
+                <Suspense
+                  fallback={
+                    <div className="page-loading">
+                      <CircleNotchIcon className="spin" size={26} />
+                    </div>
+                  }
+                >
+                  <AiChatPage
+                    data={data}
+                    refresh={refresh}
+                    notify={notify}
+                    onTask={openTask}
+                  />
+                </Suspense>
               )}
               {page === "tasks" && (
                 <TasksPage

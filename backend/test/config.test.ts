@@ -1,6 +1,14 @@
 import { it } from "node:test";
 import assert from "node:assert/strict";
-import { parseListen } from "../src/config.js";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  loadConfig,
+  modelSeedFromConfig,
+  parseListen,
+  roleModelParams,
+} from "../src/config.js";
 
 it("parses IPv4, hostnames and bare ports", () => {
   assert.deepEqual(parseListen("127.0.0.1:7420"), {
@@ -33,4 +41,232 @@ it("rejects malformed listen values", () => {
       message: `Invalid console.listen: ${value}`,
     });
   }
+});
+
+function configFile(yaml: string, cleanup: (fn: () => void) => void): string {
+  const dir = mkdtempSync(join(tmpdir(), "osa-config-"));
+  cleanup(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "config.yaml");
+  writeFileSync(file, yaml);
+  return file;
+}
+
+it("parses connections and expands environment references", (t) => {
+  const names = ["OSA_TEST_APP_ID", "OSA_TEST_APP_SECRET", "OSA_TEST_CHAT"];
+  const previous = new Map(names.map((name) => [name, process.env[name]]));
+  process.env.OSA_TEST_APP_ID = "cli_a1b2c3d4e5f6a7b8";
+  process.env.OSA_TEST_APP_SECRET = "resolved-secret";
+  process.env.OSA_TEST_CHAT = "oc_resolved";
+  t.after(() => {
+    for (const [name, value] of previous) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+  const file = configFile(
+    [
+      "connections:",
+      "  feishu:",
+      "    enabled: false",
+      '    appId: "${OSA_TEST_APP_ID}"',
+      '    appSecret: "${OSA_TEST_APP_SECRET}"',
+      '    chats: ["${OSA_TEST_CHAT}"]',
+      "",
+    ].join("\n"),
+    (fn) => t.after(fn),
+  );
+  const config = loadConfig(file);
+  assert.equal(config.connections?.feishu.enabled, false);
+  assert.equal(config.connections?.feishu.appId, "cli_a1b2c3d4e5f6a7b8");
+  assert.equal(config.connections?.feishu.appSecret, "resolved-secret");
+  assert.deepEqual(config.connections?.feishu.chats, ["oc_resolved"]);
+  assert.equal(config.connections?.github.enabled, false);
+  assert.equal(config.connections?.webhook.enabled, false);
+  assert.ok(!JSON.stringify(config.connections).includes("${OSA_TEST_"));
+});
+
+it("reports a missing environment variable referenced by connections", (t) => {
+  const name = "OSA_TEST_MISSING_SECRET";
+  const previous = process.env[name];
+  delete process.env[name];
+  t.after(() => {
+    if (previous === undefined) delete process.env[name];
+    else process.env[name] = previous;
+  });
+  const file = configFile(
+    [
+      "connections:",
+      "  github:",
+      '    token: "${OSA_TEST_MISSING_SECRET}"',
+      "",
+    ].join("\n"),
+    (fn) => t.after(fn),
+  );
+  assert.throws(() => loadConfig(file), {
+    message: `Missing environment variable ${name} referenced at connections.github.token`,
+  });
+});
+
+it("keeps configs without a connections section unchanged", (t) => {
+  const file = configFile("works: [backend]\n", (fn) => t.after(fn));
+  assert.equal(loadConfig(file).connections, undefined);
+});
+
+it("parses model providers with env expansion and per-role overrides", (t) => {
+  const name = "OSA_TEST_MODEL_KEY";
+  const previous = process.env[name];
+  process.env[name] = "resolved-model-key";
+  t.after(() => {
+    if (previous === undefined) delete process.env[name];
+    else process.env[name] = previous;
+  });
+  const file = configFile(
+    [
+      "providers:",
+      "  - name: Probe",
+      "    protocol: openai-compatible",
+      "    baseUrl: http://127.0.0.1:9999/v1/",
+      `    apiKey: "\${${name}}"`,
+      "    models: [router-model, watchdog-model, worker-model]",
+      "    maxTokens: 1024",
+      "    contextWindow: 64000",
+      "    temperature: 0.3",
+      "    topP: 0.9",
+      "    samplingParams:",
+      "      top_k: 20",
+      "      repetition_penalty: 1.05",
+      "router:",
+      "  agent_type: pi",
+      "  provider: Probe",
+      "  model: router-model",
+      "  model_params:",
+      "    temperature: 0.6",
+      "    maxTokens: 2048",
+      "    samplingParams: { top_k: 5 }",
+      "watchdog:",
+      "  agent_type: pi",
+      "  model: watchdog-model",
+      "worker:",
+      "  provider: probe",
+      "  model: worker-model",
+      "  model_params:",
+      "    topP: 0.7",
+      "",
+    ].join("\n"),
+    (fn) => t.after(fn),
+  );
+  const config = loadConfig(file);
+  assert.equal(config.models.router, "router-profile");
+  assert.equal(config.providers.length, 1);
+  assert.equal(config.providers[0].name, "Probe");
+  assert.equal(config.providers[0].apiKey, "resolved-model-key");
+  assert.equal(config.providers[0].baseUrl, "http://127.0.0.1:9999/v1");
+  assert.equal(config.providers[0].maxTokens, 1024);
+  assert.equal(config.providers[0].contextWindow, 64000);
+  assert.equal(config.providers[0].temperature, 0.3);
+  assert.equal(config.providers[0].topP, 0.9);
+  assert.deepEqual(config.providers[0].samplingParams, {
+    top_k: 20,
+    repetition_penalty: 1.05,
+  });
+  assert.equal(config.router.agent_type, "pi");
+  assert.equal(config.router.model, "router-model");
+  assert.equal(config.watchdog.agent_type, "pi");
+  assert.equal(config.router.provider, "Probe");
+  assert.equal(config.watchdog.provider, undefined);
+  assert.equal(config.worker.provider, "probe");
+  assert.equal(config.watchdog.model, "watchdog-model");
+  assert.equal(config.worker.model, "worker-model");
+  assert.deepEqual(roleModelParams(config), {
+    router: { temperature: 0.6, maxTokens: 2048, samplingParams: { top_k: 5 } },
+    watchdog: {},
+    worker: { topP: 0.7 },
+  });
+  assert.ok(!JSON.stringify(config).includes("${OSA_TEST_"));
+
+  const seed = modelSeedFromConfig(config);
+  assert.deepEqual(seed.providers[0], {
+    id: "probe",
+    name: "Probe",
+    protocol: "openai-compatible",
+    baseUrl: "http://127.0.0.1:9999/v1",
+    apiKey: "resolved-model-key",
+    models: ["router-model", "watchdog-model", "worker-model"],
+    maxTokens: 1024,
+    contextWindow: 64000,
+    temperature: 0.3,
+    topP: 0.9,
+    samplingParams: { top_k: 20, repetition_penalty: 1.05 },
+  });
+  assert.deepEqual(seed.routing, {
+    router: { providerId: "probe", model: "router-model" },
+    worker: { providerId: "probe", model: "worker-model" },
+    watchdog: { providerId: "probe", model: "watchdog-model" },
+  });
+});
+
+it("reports a missing environment variable referenced by model providers", (t) => {
+  const name = "OSA_TEST_MODEL_MISSING";
+  const previous = process.env[name];
+  delete process.env[name];
+  t.after(() => {
+    if (previous === undefined) delete process.env[name];
+    else process.env[name] = previous;
+  });
+  const file = configFile(
+    [
+      "providers:",
+      "  - name: Probe",
+      "    baseUrl: http://127.0.0.1:9999/v1",
+      `    apiKey: "\${${name}}"`,
+      "",
+    ].join("\n"),
+    (fn) => t.after(fn),
+  );
+  assert.throws(() => loadConfig(file), {
+    message: `Missing environment variable ${name} referenced at providers[0].apiKey`,
+  });
+});
+
+it("resolves routes by provider+model when model names collide", (t) => {
+  const file = configFile(
+    [
+      "providers:",
+      "  - name: First Provider",
+      "    baseUrl: http://127.0.0.1:9999/v1",
+      "    models: [shared-model]",
+      "  - name: Second Provider",
+      "    baseUrl: http://127.0.0.1:9998/v1",
+      "    models: [shared-model]",
+      "router:",
+      "  provider: Second Provider",
+      "  model: shared-model",
+      "worker:",
+      "  provider: first-provider",
+      "  model: shared-model",
+      "",
+    ].join("\n"),
+    (fn) => t.after(fn),
+  );
+  const seed = modelSeedFromConfig(loadConfig(file));
+  assert.deepEqual(seed.routing.router, {
+    providerId: "second-provider",
+    model: "shared-model",
+  });
+  assert.deepEqual(seed.routing.worker, {
+    providerId: "first-provider",
+    model: "shared-model",
+  });
+});
+
+it("keeps legacy configs without model sections unchanged", (t) => {
+  const file = configFile("works: [backend]\n", (fn) => t.after(fn));
+  const config = loadConfig(file);
+  assert.equal(config.models.router, "router-profile");
+  assert.deepEqual(config.providers, []);
+  assert.equal(config.router.agent_type, undefined);
+  assert.equal(config.router.model, undefined);
+  assert.equal(config.watchdog.agent_type, undefined);
+  assert.equal(config.watchdog.model, undefined);
+  assert.equal(config.worker.model, undefined);
 });

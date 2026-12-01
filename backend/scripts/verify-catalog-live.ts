@@ -16,29 +16,29 @@ import { App } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { loadLlmConfig } from "../src/llm/client.js";
 import { SettingsStore } from "../src/settings/store.js";
+import { Store } from "../src/storage/index.js";
 import { importSeed } from "../src/catalog/index.js";
 
 async function main() {
   const config = loadConfig();
-  const settings = new SettingsStore(
-    config.instance.data_root,
-    loadLlmConfig(),
-  );
+  const bootstrap = await Store.open(config);
+  const settings = await SettingsStore.open(bootstrap, loadLlmConfig());
   assert.ok(settings.ready, "Configure Router and Worker LLM routes first");
   const router = settings.resolve("router");
   const worker = settings.resolve("worker", "worker-strong");
+  await bootstrap.close();
   const dir = mkdtempSync(join(tmpdir(), "osa-catalog-"));
   config.instance.data_root = dir;
   config.instance.max_active_tasks = 2;
   config.router.instructions =
     "Three independent catalog validation requests arrive together. Create one separate Task for each input using its explicitly named Worker. Preserve every concrete acceptance check. Do not answer instead of dispatching. Do not merge inputs.";
-  const app = new App(config, { legacyLlm: null });
-  importSeed(app.store, resolve("seed"));
+  const app = await App.create(config, { legacyLlm: null });
+  await importSeed(app.store, resolve("seed"));
   for (const [id, llm, model] of [
     ["router", router, router.routerModel],
     ["worker", worker, worker.workerModel],
   ] as const) {
-    app.settings.saveProvider({
+    await app.settings.saveProvider({
       id,
       name: id,
       protocol: llm.protocol ?? "openai-compatible",
@@ -48,7 +48,7 @@ async function main() {
       maxTokens: 4096,
     });
   }
-  app.settings.saveRouting({
+  await app.settings.saveRouting({
     router: { providerId: "router", model: router.routerModel },
     worker: { providerId: "worker", model: worker.workerModel },
     profiles: {},
