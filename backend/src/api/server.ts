@@ -15,6 +15,14 @@ import { LlmClient } from "../llm/client.js";
 import { ZodError } from "zod";
 import { ConsoleView } from "./console-view.js";
 import {
+  buildDayCalendar,
+  buildWeekCalendar,
+  listScheduleViews,
+  scheduleView,
+} from "./schedule-view.js";
+import { expandOccurrences, normalizeRule } from "../scheduler/schedule-rules.js";
+import type { ScheduleRuleInput } from "../types.js";
+import {
   WorkspacePathError,
   workspaceFile,
   workspaceSnapshot,
@@ -516,6 +524,159 @@ export class ApiServer {
         return;
       }
 
+      if (req.method === "GET" && path === "/api/schedules") {
+        return json(res, 200, {
+          schedules: await listScheduleViews(this.app.store),
+        });
+      }
+
+      if (req.method === "POST" && path === "/api/schedules") {
+        const body = await readJson(req);
+        const name = String(body.name ?? "").trim();
+        const prompt = String(body.prompt ?? "").trim();
+        if (!name || !prompt) throw new HttpError(400, "name and prompt required");
+        const rule = readRule(body.rule);
+        const schedule = await this.app.store.schedules.insert({
+          name,
+          prompt,
+          rule,
+          enabled: body.enabled !== false,
+        });
+        this.app.events.emit({
+          scope: "system",
+          kind: "scheduled",
+          summary: `Scheduled task created: ${name}`,
+          payload: { scheduleId: schedule.id },
+        });
+        return json(res, 201, { schedule: scheduleView(schedule) });
+      }
+
+      if (req.method === "POST" && path === "/api/schedules/preview") {
+        const body = await readJson(req);
+        const rule = readRule(body.rule);
+        const now = new Date();
+        const horizon = new Date(now.getTime() + 366 * 24 * 60 * 60 * 1000).toISOString();
+        return json(res, 200, {
+          times: expandOccurrences(rule, now.toISOString(), horizon, 5),
+        });
+      }
+
+      const scheduleItem = path.match(/^\/api\/schedules\/([^/]+)$/);
+      if (scheduleItem && req.method === "PUT") {
+        const id = decodeURIComponent(scheduleItem[1]!);
+        const current = await this.app.store.schedules.get(id);
+        if (!current) return json(res, 404, { error: "not found" });
+        const body = await readJson(req);
+        const patch: {
+          name?: string;
+          prompt?: string;
+          rule?: ScheduleRuleInput;
+          enabled?: boolean;
+        } = {};
+        if (body.name !== undefined) {
+          const name = String(body.name).trim();
+          if (!name) throw new HttpError(400, "name required");
+          patch.name = name;
+        }
+        if (body.prompt !== undefined) {
+          const prompt = String(body.prompt).trim();
+          if (!prompt) throw new HttpError(400, "prompt required");
+          patch.prompt = prompt;
+        }
+        if (body.rule !== undefined) patch.rule = readRule(body.rule);
+        if (body.enabled !== undefined) {
+          if (typeof body.enabled !== "boolean")
+            throw new HttpError(400, "enabled must be boolean");
+          patch.enabled = body.enabled;
+        }
+        const updated = await this.app.store.schedules.update(id, patch);
+        return json(res, 200, { schedule: scheduleView(updated ?? current) });
+      }
+
+      const scheduleEnable = path.match(/^\/api\/schedules\/([^/]+)\/enable$/);
+      if (scheduleEnable && req.method === "POST") {
+        const id = decodeURIComponent(scheduleEnable[1]!);
+        const body = await readJson(req);
+        if (typeof body.enabled !== "boolean")
+          throw new HttpError(400, "enabled must be boolean");
+        const updated = await this.app.store.schedules.update(id, {
+          enabled: body.enabled,
+        });
+        if (!updated) return json(res, 404, { error: "not found" });
+        return json(res, 200, { schedule: scheduleView(updated) });
+      }
+
+      const scheduleRun = path.match(/^\/api\/schedules\/([^/]+)\/run$/);
+      if (scheduleRun && req.method === "POST") {
+        const id = decodeURIComponent(scheduleRun[1]!);
+        const schedule = await this.app.store.schedules.get(id);
+        if (!schedule || schedule.archived)
+          return json(res, 404, { error: "not found" });
+        const scheduledAt = new Date().toISOString();
+        const occurrence = await this.app.store.scheduleOccurrences.reserve({
+          scheduleId: id,
+          scheduledAt,
+        });
+        if (!occurrence)
+          throw new HttpError(409, "schedule is already triggering");
+        try {
+          const result = await this.app.submitScheduled({
+            scheduleId: id,
+            scheduledAt,
+            text: schedule.prompt,
+          });
+          await this.app.store.scheduleOccurrences.attachTask(
+            occurrence.id,
+            result.trigger.id,
+          );
+          return json(res, 201, {
+            occurrenceId: occurrence.id,
+            scheduledAt,
+            triggerId: result.trigger.id,
+          });
+        } catch (error) {
+          await this.app.store.scheduleOccurrences.finish(
+            occurrence.id,
+            "failed",
+            String(error),
+          );
+          throw error;
+        }
+      }
+
+      if (scheduleItem && req.method === "DELETE") {
+        const id = decodeURIComponent(scheduleItem[1]!);
+        const archived = await this.app.store.schedules.archive(id);
+        if (!archived) return json(res, 404, { error: "not found" });
+        this.app.events.emit({
+          scope: "system",
+          kind: "scheduled",
+          summary: `Scheduled task archived: ${id}`,
+          payload: { scheduleId: id },
+        });
+        return json(res, 200, { ok: true });
+      }
+
+      if (req.method === "GET" && path === "/api/calendar") {
+        const view = url.searchParams.get("view") ?? "day";
+        const timeZone =
+          url.searchParams.get("timeZone") ??
+          Intl.DateTimeFormat().resolvedOptions().timeZone;
+        const date =
+          url.searchParams.get("date") ??
+          new Intl.DateTimeFormat("en-CA", {
+            timeZone,
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+          }).format(new Date());
+        if (view === "day")
+          return json(res, 200, await buildDayCalendar(this.app.store, date, timeZone));
+        if (view === "week")
+          return json(res, 200, await buildWeekCalendar(this.app.store, date, timeZone));
+        throw new HttpError(400, "view must be day or week");
+      }
+
       json(res, 404, { error: "not found" });
     } catch (err) {
       const status =
@@ -582,6 +743,17 @@ export class ApiServer {
       return false;
     }
     return true;
+  }
+}
+
+function readRule(value: unknown): ScheduleRuleInput {
+  try {
+    return normalizeRule(value);
+  } catch (error) {
+    throw new HttpError(
+      400,
+      error instanceof Error ? error.message : "invalid schedule rule",
+    );
   }
 }
 

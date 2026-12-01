@@ -103,6 +103,16 @@ export type AgentRunReceipt = $Result.DefaultSelection<Prisma.$AgentRunReceiptPa
  * 
  */
 export type Settings = $Result.DefaultSelection<Prisma.$SettingsPayload>
+/**
+ * Model ScheduledTask
+ * 
+ */
+export type ScheduledTask = $Result.DefaultSelection<Prisma.$ScheduledTaskPayload>
+/**
+ * Model ScheduleOccurrence
+ * 
+ */
+export type ScheduleOccurrence = $Result.DefaultSelection<Prisma.$ScheduleOccurrencePayload>
 
 /**
  * ##  Prisma Client ʲˢ
@@ -401,6 +411,26 @@ export class PrismaClient<
     * ```
     */
   get settings(): Prisma.SettingsDelegate<ExtArgs, ClientOptions>;
+
+  /**
+   * `prisma.scheduledTask`: Exposes CRUD operations for the **ScheduledTask** model.
+    * Example usage:
+    * ```ts
+    * // Fetch zero or more ScheduledTasks
+    * const scheduledTasks = await prisma.scheduledTask.findMany()
+    * ```
+    */
+  get scheduledTask(): Prisma.ScheduledTaskDelegate<ExtArgs, ClientOptions>;
+
+  /**
+   * `prisma.scheduleOccurrence`: Exposes CRUD operations for the **ScheduleOccurrence** model.
+    * Example usage:
+    * ```ts
+    * // Fetch zero or more ScheduleOccurrences
+    * const scheduleOccurrences = await prisma.scheduleOccurrence.findMany()
+    * ```
+    */
+  get scheduleOccurrence(): Prisma.ScheduleOccurrenceDelegate<ExtArgs, ClientOptions>;
 }
 
 export namespace Prisma {
@@ -859,7 +889,9 @@ export namespace Prisma {
     Thread: 'Thread',
     ThreadEvent: 'ThreadEvent',
     AgentRunReceipt: 'AgentRunReceipt',
-    Settings: 'Settings'
+    Settings: 'Settings',
+    ScheduledTask: 'ScheduledTask',
+    ScheduleOccurrence: 'ScheduleOccurrence'
   };
 
   export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -878,7 +910,7 @@ export namespace Prisma {
       omit: GlobalOmitOptions
     }
     meta: {
-      modelProps: "workerDefinition" | "skill" | "skillFile" | "trigger" | "task" | "subscription" | "session" | "run" | "inbox" | "toolAction" | "operation" | "delivery" | "journal" | "channelRoute" | "thread" | "threadEvent" | "agentRunReceipt" | "settings"
+      modelProps: "workerDefinition" | "skill" | "skillFile" | "trigger" | "task" | "subscription" | "session" | "run" | "inbox" | "toolAction" | "operation" | "delivery" | "journal" | "channelRoute" | "thread" | "threadEvent" | "agentRunReceipt" | "settings" | "scheduledTask" | "scheduleOccurrence"
       txIsolationLevel: Prisma.TransactionIsolationLevel
     }
     model: {
@@ -2214,6 +2246,154 @@ export namespace Prisma {
           }
         }
       }
+      ScheduledTask: {
+        payload: Prisma.$ScheduledTaskPayload<ExtArgs>
+        fields: Prisma.ScheduledTaskFieldRefs
+        operations: {
+          findUnique: {
+            args: Prisma.ScheduledTaskFindUniqueArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ScheduledTaskPayload> | null
+          }
+          findUniqueOrThrow: {
+            args: Prisma.ScheduledTaskFindUniqueOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ScheduledTaskPayload>
+          }
+          findFirst: {
+            args: Prisma.ScheduledTaskFindFirstArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ScheduledTaskPayload> | null
+          }
+          findFirstOrThrow: {
+            args: Prisma.ScheduledTaskFindFirstOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ScheduledTaskPayload>
+          }
+          findMany: {
+            args: Prisma.ScheduledTaskFindManyArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ScheduledTaskPayload>[]
+          }
+          create: {
+            args: Prisma.ScheduledTaskCreateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ScheduledTaskPayload>
+          }
+          createMany: {
+            args: Prisma.ScheduledTaskCreateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          createManyAndReturn: {
+            args: Prisma.ScheduledTaskCreateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ScheduledTaskPayload>[]
+          }
+          delete: {
+            args: Prisma.ScheduledTaskDeleteArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ScheduledTaskPayload>
+          }
+          update: {
+            args: Prisma.ScheduledTaskUpdateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ScheduledTaskPayload>
+          }
+          deleteMany: {
+            args: Prisma.ScheduledTaskDeleteManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateMany: {
+            args: Prisma.ScheduledTaskUpdateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateManyAndReturn: {
+            args: Prisma.ScheduledTaskUpdateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ScheduledTaskPayload>[]
+          }
+          upsert: {
+            args: Prisma.ScheduledTaskUpsertArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ScheduledTaskPayload>
+          }
+          aggregate: {
+            args: Prisma.ScheduledTaskAggregateArgs<ExtArgs>
+            result: $Utils.Optional<AggregateScheduledTask>
+          }
+          groupBy: {
+            args: Prisma.ScheduledTaskGroupByArgs<ExtArgs>
+            result: $Utils.Optional<ScheduledTaskGroupByOutputType>[]
+          }
+          count: {
+            args: Prisma.ScheduledTaskCountArgs<ExtArgs>
+            result: $Utils.Optional<ScheduledTaskCountAggregateOutputType> | number
+          }
+        }
+      }
+      ScheduleOccurrence: {
+        payload: Prisma.$ScheduleOccurrencePayload<ExtArgs>
+        fields: Prisma.ScheduleOccurrenceFieldRefs
+        operations: {
+          findUnique: {
+            args: Prisma.ScheduleOccurrenceFindUniqueArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ScheduleOccurrencePayload> | null
+          }
+          findUniqueOrThrow: {
+            args: Prisma.ScheduleOccurrenceFindUniqueOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ScheduleOccurrencePayload>
+          }
+          findFirst: {
+            args: Prisma.ScheduleOccurrenceFindFirstArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ScheduleOccurrencePayload> | null
+          }
+          findFirstOrThrow: {
+            args: Prisma.ScheduleOccurrenceFindFirstOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ScheduleOccurrencePayload>
+          }
+          findMany: {
+            args: Prisma.ScheduleOccurrenceFindManyArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ScheduleOccurrencePayload>[]
+          }
+          create: {
+            args: Prisma.ScheduleOccurrenceCreateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ScheduleOccurrencePayload>
+          }
+          createMany: {
+            args: Prisma.ScheduleOccurrenceCreateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          createManyAndReturn: {
+            args: Prisma.ScheduleOccurrenceCreateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ScheduleOccurrencePayload>[]
+          }
+          delete: {
+            args: Prisma.ScheduleOccurrenceDeleteArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ScheduleOccurrencePayload>
+          }
+          update: {
+            args: Prisma.ScheduleOccurrenceUpdateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ScheduleOccurrencePayload>
+          }
+          deleteMany: {
+            args: Prisma.ScheduleOccurrenceDeleteManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateMany: {
+            args: Prisma.ScheduleOccurrenceUpdateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateManyAndReturn: {
+            args: Prisma.ScheduleOccurrenceUpdateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ScheduleOccurrencePayload>[]
+          }
+          upsert: {
+            args: Prisma.ScheduleOccurrenceUpsertArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$ScheduleOccurrencePayload>
+          }
+          aggregate: {
+            args: Prisma.ScheduleOccurrenceAggregateArgs<ExtArgs>
+            result: $Utils.Optional<AggregateScheduleOccurrence>
+          }
+          groupBy: {
+            args: Prisma.ScheduleOccurrenceGroupByArgs<ExtArgs>
+            result: $Utils.Optional<ScheduleOccurrenceGroupByOutputType>[]
+          }
+          count: {
+            args: Prisma.ScheduleOccurrenceCountArgs<ExtArgs>
+            result: $Utils.Optional<ScheduleOccurrenceCountAggregateOutputType> | number
+          }
+        }
+      }
     }
   } & {
     other: {
@@ -2328,6 +2508,8 @@ export namespace Prisma {
     threadEvent?: ThreadEventOmit
     agentRunReceipt?: AgentRunReceiptOmit
     settings?: SettingsOmit
+    scheduledTask?: ScheduledTaskOmit
+    scheduleOccurrence?: ScheduleOccurrenceOmit
   }
 
   /* Types for Logging */
@@ -2524,6 +2706,37 @@ export namespace Prisma {
    */
   export type SessionCountOutputTypeCountRunsArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     where?: RunWhereInput
+  }
+
+
+  /**
+   * Count Type ScheduledTaskCountOutputType
+   */
+
+  export type ScheduledTaskCountOutputType = {
+    occurrences: number
+  }
+
+  export type ScheduledTaskCountOutputTypeSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    occurrences?: boolean | ScheduledTaskCountOutputTypeCountOccurrencesArgs
+  }
+
+  // Custom InputTypes
+  /**
+   * ScheduledTaskCountOutputType without action
+   */
+  export type ScheduledTaskCountOutputTypeDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduledTaskCountOutputType
+     */
+    select?: ScheduledTaskCountOutputTypeSelect<ExtArgs> | null
+  }
+
+  /**
+   * ScheduledTaskCountOutputType without action
+   */
+  export type ScheduledTaskCountOutputTypeCountOccurrencesArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: ScheduleOccurrenceWhereInput
   }
 
 
@@ -21563,6 +21776,2259 @@ export namespace Prisma {
 
 
   /**
+   * Model ScheduledTask
+   */
+
+  export type AggregateScheduledTask = {
+    _count: ScheduledTaskCountAggregateOutputType | null
+    _avg: ScheduledTaskAvgAggregateOutputType | null
+    _sum: ScheduledTaskSumAggregateOutputType | null
+    _min: ScheduledTaskMinAggregateOutputType | null
+    _max: ScheduledTaskMaxAggregateOutputType | null
+  }
+
+  export type ScheduledTaskAvgAggregateOutputType = {
+    enabled: number | null
+    archived: number | null
+  }
+
+  export type ScheduledTaskSumAggregateOutputType = {
+    enabled: number | null
+    archived: number | null
+  }
+
+  export type ScheduledTaskMinAggregateOutputType = {
+    id: string | null
+    name: string | null
+    prompt: string | null
+    enabled: number | null
+    archived: number | null
+    rule: string | null
+    createdAt: string | null
+    updatedAt: string | null
+  }
+
+  export type ScheduledTaskMaxAggregateOutputType = {
+    id: string | null
+    name: string | null
+    prompt: string | null
+    enabled: number | null
+    archived: number | null
+    rule: string | null
+    createdAt: string | null
+    updatedAt: string | null
+  }
+
+  export type ScheduledTaskCountAggregateOutputType = {
+    id: number
+    name: number
+    prompt: number
+    enabled: number
+    archived: number
+    rule: number
+    createdAt: number
+    updatedAt: number
+    _all: number
+  }
+
+
+  export type ScheduledTaskAvgAggregateInputType = {
+    enabled?: true
+    archived?: true
+  }
+
+  export type ScheduledTaskSumAggregateInputType = {
+    enabled?: true
+    archived?: true
+  }
+
+  export type ScheduledTaskMinAggregateInputType = {
+    id?: true
+    name?: true
+    prompt?: true
+    enabled?: true
+    archived?: true
+    rule?: true
+    createdAt?: true
+    updatedAt?: true
+  }
+
+  export type ScheduledTaskMaxAggregateInputType = {
+    id?: true
+    name?: true
+    prompt?: true
+    enabled?: true
+    archived?: true
+    rule?: true
+    createdAt?: true
+    updatedAt?: true
+  }
+
+  export type ScheduledTaskCountAggregateInputType = {
+    id?: true
+    name?: true
+    prompt?: true
+    enabled?: true
+    archived?: true
+    rule?: true
+    createdAt?: true
+    updatedAt?: true
+    _all?: true
+  }
+
+  export type ScheduledTaskAggregateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which ScheduledTask to aggregate.
+     */
+    where?: ScheduledTaskWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of ScheduledTasks to fetch.
+     */
+    orderBy?: ScheduledTaskOrderByWithRelationInput | ScheduledTaskOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the start position
+     */
+    cursor?: ScheduledTaskWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` ScheduledTasks from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` ScheduledTasks.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Count returned ScheduledTasks
+    **/
+    _count?: true | ScheduledTaskCountAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to average
+    **/
+    _avg?: ScheduledTaskAvgAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to sum
+    **/
+    _sum?: ScheduledTaskSumAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the minimum value
+    **/
+    _min?: ScheduledTaskMinAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the maximum value
+    **/
+    _max?: ScheduledTaskMaxAggregateInputType
+  }
+
+  export type GetScheduledTaskAggregateType<T extends ScheduledTaskAggregateArgs> = {
+        [P in keyof T & keyof AggregateScheduledTask]: P extends '_count' | 'count'
+      ? T[P] extends true
+        ? number
+        : GetScalarType<T[P], AggregateScheduledTask[P]>
+      : GetScalarType<T[P], AggregateScheduledTask[P]>
+  }
+
+
+
+
+  export type ScheduledTaskGroupByArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: ScheduledTaskWhereInput
+    orderBy?: ScheduledTaskOrderByWithAggregationInput | ScheduledTaskOrderByWithAggregationInput[]
+    by: ScheduledTaskScalarFieldEnum[] | ScheduledTaskScalarFieldEnum
+    having?: ScheduledTaskScalarWhereWithAggregatesInput
+    take?: number
+    skip?: number
+    _count?: ScheduledTaskCountAggregateInputType | true
+    _avg?: ScheduledTaskAvgAggregateInputType
+    _sum?: ScheduledTaskSumAggregateInputType
+    _min?: ScheduledTaskMinAggregateInputType
+    _max?: ScheduledTaskMaxAggregateInputType
+  }
+
+  export type ScheduledTaskGroupByOutputType = {
+    id: string
+    name: string
+    prompt: string
+    enabled: number
+    archived: number
+    rule: string
+    createdAt: string
+    updatedAt: string
+    _count: ScheduledTaskCountAggregateOutputType | null
+    _avg: ScheduledTaskAvgAggregateOutputType | null
+    _sum: ScheduledTaskSumAggregateOutputType | null
+    _min: ScheduledTaskMinAggregateOutputType | null
+    _max: ScheduledTaskMaxAggregateOutputType | null
+  }
+
+  type GetScheduledTaskGroupByPayload<T extends ScheduledTaskGroupByArgs> = Prisma.PrismaPromise<
+    Array<
+      PickEnumerable<ScheduledTaskGroupByOutputType, T['by']> &
+        {
+          [P in ((keyof T) & (keyof ScheduledTaskGroupByOutputType))]: P extends '_count'
+            ? T[P] extends boolean
+              ? number
+              : GetScalarType<T[P], ScheduledTaskGroupByOutputType[P]>
+            : GetScalarType<T[P], ScheduledTaskGroupByOutputType[P]>
+        }
+      >
+    >
+
+
+  export type ScheduledTaskSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    name?: boolean
+    prompt?: boolean
+    enabled?: boolean
+    archived?: boolean
+    rule?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+    occurrences?: boolean | ScheduledTask$occurrencesArgs<ExtArgs>
+    _count?: boolean | ScheduledTaskCountOutputTypeDefaultArgs<ExtArgs>
+  }, ExtArgs["result"]["scheduledTask"]>
+
+  export type ScheduledTaskSelectCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    name?: boolean
+    prompt?: boolean
+    enabled?: boolean
+    archived?: boolean
+    rule?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+  }, ExtArgs["result"]["scheduledTask"]>
+
+  export type ScheduledTaskSelectUpdateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    name?: boolean
+    prompt?: boolean
+    enabled?: boolean
+    archived?: boolean
+    rule?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+  }, ExtArgs["result"]["scheduledTask"]>
+
+  export type ScheduledTaskSelectScalar = {
+    id?: boolean
+    name?: boolean
+    prompt?: boolean
+    enabled?: boolean
+    archived?: boolean
+    rule?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+  }
+
+  export type ScheduledTaskOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "name" | "prompt" | "enabled" | "archived" | "rule" | "createdAt" | "updatedAt", ExtArgs["result"]["scheduledTask"]>
+  export type ScheduledTaskInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    occurrences?: boolean | ScheduledTask$occurrencesArgs<ExtArgs>
+    _count?: boolean | ScheduledTaskCountOutputTypeDefaultArgs<ExtArgs>
+  }
+  export type ScheduledTaskIncludeCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {}
+  export type ScheduledTaskIncludeUpdateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {}
+
+  export type $ScheduledTaskPayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    name: "ScheduledTask"
+    objects: {
+      occurrences: Prisma.$ScheduleOccurrencePayload<ExtArgs>[]
+    }
+    scalars: $Extensions.GetPayloadResult<{
+      id: string
+      name: string
+      prompt: string
+      enabled: number
+      archived: number
+      rule: string
+      createdAt: string
+      updatedAt: string
+    }, ExtArgs["result"]["scheduledTask"]>
+    composites: {}
+  }
+
+  type ScheduledTaskGetPayload<S extends boolean | null | undefined | ScheduledTaskDefaultArgs> = $Result.GetResult<Prisma.$ScheduledTaskPayload, S>
+
+  type ScheduledTaskCountArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> =
+    Omit<ScheduledTaskFindManyArgs, 'select' | 'include' | 'distinct' | 'omit'> & {
+      select?: ScheduledTaskCountAggregateInputType | true
+    }
+
+  export interface ScheduledTaskDelegate<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> {
+    [K: symbol]: { types: Prisma.TypeMap<ExtArgs>['model']['ScheduledTask'], meta: { name: 'ScheduledTask' } }
+    /**
+     * Find zero or one ScheduledTask that matches the filter.
+     * @param {ScheduledTaskFindUniqueArgs} args - Arguments to find a ScheduledTask
+     * @example
+     * // Get one ScheduledTask
+     * const scheduledTask = await prisma.scheduledTask.findUnique({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUnique<T extends ScheduledTaskFindUniqueArgs>(args: SelectSubset<T, ScheduledTaskFindUniqueArgs<ExtArgs>>): Prisma__ScheduledTaskClient<$Result.GetResult<Prisma.$ScheduledTaskPayload<ExtArgs>, T, "findUnique", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find one ScheduledTask that matches the filter or throw an error with `error.code='P2025'`
+     * if no matches were found.
+     * @param {ScheduledTaskFindUniqueOrThrowArgs} args - Arguments to find a ScheduledTask
+     * @example
+     * // Get one ScheduledTask
+     * const scheduledTask = await prisma.scheduledTask.findUniqueOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUniqueOrThrow<T extends ScheduledTaskFindUniqueOrThrowArgs>(args: SelectSubset<T, ScheduledTaskFindUniqueOrThrowArgs<ExtArgs>>): Prisma__ScheduledTaskClient<$Result.GetResult<Prisma.$ScheduledTaskPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first ScheduledTask that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {ScheduledTaskFindFirstArgs} args - Arguments to find a ScheduledTask
+     * @example
+     * // Get one ScheduledTask
+     * const scheduledTask = await prisma.scheduledTask.findFirst({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirst<T extends ScheduledTaskFindFirstArgs>(args?: SelectSubset<T, ScheduledTaskFindFirstArgs<ExtArgs>>): Prisma__ScheduledTaskClient<$Result.GetResult<Prisma.$ScheduledTaskPayload<ExtArgs>, T, "findFirst", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first ScheduledTask that matches the filter or
+     * throw `PrismaKnownClientError` with `P2025` code if no matches were found.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {ScheduledTaskFindFirstOrThrowArgs} args - Arguments to find a ScheduledTask
+     * @example
+     * // Get one ScheduledTask
+     * const scheduledTask = await prisma.scheduledTask.findFirstOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirstOrThrow<T extends ScheduledTaskFindFirstOrThrowArgs>(args?: SelectSubset<T, ScheduledTaskFindFirstOrThrowArgs<ExtArgs>>): Prisma__ScheduledTaskClient<$Result.GetResult<Prisma.$ScheduledTaskPayload<ExtArgs>, T, "findFirstOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find zero or more ScheduledTasks that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {ScheduledTaskFindManyArgs} args - Arguments to filter and select certain fields only.
+     * @example
+     * // Get all ScheduledTasks
+     * const scheduledTasks = await prisma.scheduledTask.findMany()
+     * 
+     * // Get first 10 ScheduledTasks
+     * const scheduledTasks = await prisma.scheduledTask.findMany({ take: 10 })
+     * 
+     * // Only select the `id`
+     * const scheduledTaskWithIdOnly = await prisma.scheduledTask.findMany({ select: { id: true } })
+     * 
+     */
+    findMany<T extends ScheduledTaskFindManyArgs>(args?: SelectSubset<T, ScheduledTaskFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$ScheduledTaskPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
+
+    /**
+     * Create a ScheduledTask.
+     * @param {ScheduledTaskCreateArgs} args - Arguments to create a ScheduledTask.
+     * @example
+     * // Create one ScheduledTask
+     * const ScheduledTask = await prisma.scheduledTask.create({
+     *   data: {
+     *     // ... data to create a ScheduledTask
+     *   }
+     * })
+     * 
+     */
+    create<T extends ScheduledTaskCreateArgs>(args: SelectSubset<T, ScheduledTaskCreateArgs<ExtArgs>>): Prisma__ScheduledTaskClient<$Result.GetResult<Prisma.$ScheduledTaskPayload<ExtArgs>, T, "create", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Create many ScheduledTasks.
+     * @param {ScheduledTaskCreateManyArgs} args - Arguments to create many ScheduledTasks.
+     * @example
+     * // Create many ScheduledTasks
+     * const scheduledTask = await prisma.scheduledTask.createMany({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     *     
+     */
+    createMany<T extends ScheduledTaskCreateManyArgs>(args?: SelectSubset<T, ScheduledTaskCreateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Create many ScheduledTasks and returns the data saved in the database.
+     * @param {ScheduledTaskCreateManyAndReturnArgs} args - Arguments to create many ScheduledTasks.
+     * @example
+     * // Create many ScheduledTasks
+     * const scheduledTask = await prisma.scheduledTask.createManyAndReturn({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Create many ScheduledTasks and only return the `id`
+     * const scheduledTaskWithIdOnly = await prisma.scheduledTask.createManyAndReturn({
+     *   select: { id: true },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    createManyAndReturn<T extends ScheduledTaskCreateManyAndReturnArgs>(args?: SelectSubset<T, ScheduledTaskCreateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$ScheduledTaskPayload<ExtArgs>, T, "createManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Delete a ScheduledTask.
+     * @param {ScheduledTaskDeleteArgs} args - Arguments to delete one ScheduledTask.
+     * @example
+     * // Delete one ScheduledTask
+     * const ScheduledTask = await prisma.scheduledTask.delete({
+     *   where: {
+     *     // ... filter to delete one ScheduledTask
+     *   }
+     * })
+     * 
+     */
+    delete<T extends ScheduledTaskDeleteArgs>(args: SelectSubset<T, ScheduledTaskDeleteArgs<ExtArgs>>): Prisma__ScheduledTaskClient<$Result.GetResult<Prisma.$ScheduledTaskPayload<ExtArgs>, T, "delete", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Update one ScheduledTask.
+     * @param {ScheduledTaskUpdateArgs} args - Arguments to update one ScheduledTask.
+     * @example
+     * // Update one ScheduledTask
+     * const scheduledTask = await prisma.scheduledTask.update({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    update<T extends ScheduledTaskUpdateArgs>(args: SelectSubset<T, ScheduledTaskUpdateArgs<ExtArgs>>): Prisma__ScheduledTaskClient<$Result.GetResult<Prisma.$ScheduledTaskPayload<ExtArgs>, T, "update", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Delete zero or more ScheduledTasks.
+     * @param {ScheduledTaskDeleteManyArgs} args - Arguments to filter ScheduledTasks to delete.
+     * @example
+     * // Delete a few ScheduledTasks
+     * const { count } = await prisma.scheduledTask.deleteMany({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     * 
+     */
+    deleteMany<T extends ScheduledTaskDeleteManyArgs>(args?: SelectSubset<T, ScheduledTaskDeleteManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more ScheduledTasks.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {ScheduledTaskUpdateManyArgs} args - Arguments to update one or more rows.
+     * @example
+     * // Update many ScheduledTasks
+     * const scheduledTask = await prisma.scheduledTask.updateMany({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    updateMany<T extends ScheduledTaskUpdateManyArgs>(args: SelectSubset<T, ScheduledTaskUpdateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more ScheduledTasks and returns the data updated in the database.
+     * @param {ScheduledTaskUpdateManyAndReturnArgs} args - Arguments to update many ScheduledTasks.
+     * @example
+     * // Update many ScheduledTasks
+     * const scheduledTask = await prisma.scheduledTask.updateManyAndReturn({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Update zero or more ScheduledTasks and only return the `id`
+     * const scheduledTaskWithIdOnly = await prisma.scheduledTask.updateManyAndReturn({
+     *   select: { id: true },
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    updateManyAndReturn<T extends ScheduledTaskUpdateManyAndReturnArgs>(args: SelectSubset<T, ScheduledTaskUpdateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$ScheduledTaskPayload<ExtArgs>, T, "updateManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Create or update one ScheduledTask.
+     * @param {ScheduledTaskUpsertArgs} args - Arguments to update or create a ScheduledTask.
+     * @example
+     * // Update or create a ScheduledTask
+     * const scheduledTask = await prisma.scheduledTask.upsert({
+     *   create: {
+     *     // ... data to create a ScheduledTask
+     *   },
+     *   update: {
+     *     // ... in case it already exists, update
+     *   },
+     *   where: {
+     *     // ... the filter for the ScheduledTask we want to update
+     *   }
+     * })
+     */
+    upsert<T extends ScheduledTaskUpsertArgs>(args: SelectSubset<T, ScheduledTaskUpsertArgs<ExtArgs>>): Prisma__ScheduledTaskClient<$Result.GetResult<Prisma.$ScheduledTaskPayload<ExtArgs>, T, "upsert", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+
+    /**
+     * Count the number of ScheduledTasks.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {ScheduledTaskCountArgs} args - Arguments to filter ScheduledTasks to count.
+     * @example
+     * // Count the number of ScheduledTasks
+     * const count = await prisma.scheduledTask.count({
+     *   where: {
+     *     // ... the filter for the ScheduledTasks we want to count
+     *   }
+     * })
+    **/
+    count<T extends ScheduledTaskCountArgs>(
+      args?: Subset<T, ScheduledTaskCountArgs>,
+    ): Prisma.PrismaPromise<
+      T extends $Utils.Record<'select', any>
+        ? T['select'] extends true
+          ? number
+          : GetScalarType<T['select'], ScheduledTaskCountAggregateOutputType>
+        : number
+    >
+
+    /**
+     * Allows you to perform aggregations operations on a ScheduledTask.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {ScheduledTaskAggregateArgs} args - Select which aggregations you would like to apply and on what fields.
+     * @example
+     * // Ordered by age ascending
+     * // Where email contains prisma.io
+     * // Limited to the 10 users
+     * const aggregations = await prisma.user.aggregate({
+     *   _avg: {
+     *     age: true,
+     *   },
+     *   where: {
+     *     email: {
+     *       contains: "prisma.io",
+     *     },
+     *   },
+     *   orderBy: {
+     *     age: "asc",
+     *   },
+     *   take: 10,
+     * })
+    **/
+    aggregate<T extends ScheduledTaskAggregateArgs>(args: Subset<T, ScheduledTaskAggregateArgs>): Prisma.PrismaPromise<GetScheduledTaskAggregateType<T>>
+
+    /**
+     * Group by ScheduledTask.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {ScheduledTaskGroupByArgs} args - Group by arguments.
+     * @example
+     * // Group by city, order by createdAt, get count
+     * const result = await prisma.user.groupBy({
+     *   by: ['city', 'createdAt'],
+     *   orderBy: {
+     *     createdAt: true
+     *   },
+     *   _count: {
+     *     _all: true
+     *   },
+     * })
+     * 
+    **/
+    groupBy<
+      T extends ScheduledTaskGroupByArgs,
+      HasSelectOrTake extends Or<
+        Extends<'skip', Keys<T>>,
+        Extends<'take', Keys<T>>
+      >,
+      OrderByArg extends True extends HasSelectOrTake
+        ? { orderBy: ScheduledTaskGroupByArgs['orderBy'] }
+        : { orderBy?: ScheduledTaskGroupByArgs['orderBy'] },
+      OrderFields extends ExcludeUnderscoreKeys<Keys<MaybeTupleToUnion<T['orderBy']>>>,
+      ByFields extends MaybeTupleToUnion<T['by']>,
+      ByValid extends Has<ByFields, OrderFields>,
+      HavingFields extends GetHavingFields<T['having']>,
+      HavingValid extends Has<ByFields, HavingFields>,
+      ByEmpty extends T['by'] extends never[] ? True : False,
+      InputErrors extends ByEmpty extends True
+      ? `Error: "by" must not be empty.`
+      : HavingValid extends False
+      ? {
+          [P in HavingFields]: P extends ByFields
+            ? never
+            : P extends string
+            ? `Error: Field "${P}" used in "having" needs to be provided in "by".`
+            : [
+                Error,
+                'Field ',
+                P,
+                ` in "having" needs to be provided in "by"`,
+              ]
+        }[HavingFields]
+      : 'take' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "take", you also need to provide "orderBy"'
+      : 'skip' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "skip", you also need to provide "orderBy"'
+      : ByValid extends True
+      ? {}
+      : {
+          [P in OrderFields]: P extends ByFields
+            ? never
+            : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+        }[OrderFields]
+    >(args: SubsetIntersection<T, ScheduledTaskGroupByArgs, OrderByArg> & InputErrors): {} extends InputErrors ? GetScheduledTaskGroupByPayload<T> : Prisma.PrismaPromise<InputErrors>
+  /**
+   * Fields of the ScheduledTask model
+   */
+  readonly fields: ScheduledTaskFieldRefs;
+  }
+
+  /**
+   * The delegate class that acts as a "Promise-like" for ScheduledTask.
+   * Why is this prefixed with `Prisma__`?
+   * Because we want to prevent naming conflicts as mentioned in
+   * https://github.com/prisma/prisma-client-js/issues/707
+   */
+  export interface Prisma__ScheduledTaskClient<T, Null = never, ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
+    readonly [Symbol.toStringTag]: "PrismaPromise"
+    occurrences<T extends ScheduledTask$occurrencesArgs<ExtArgs> = {}>(args?: Subset<T, ScheduledTask$occurrencesArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$ScheduleOccurrencePayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+    /**
+     * Attaches callbacks for the resolution and/or rejection of the Promise.
+     * @param onfulfilled The callback to execute when the Promise is resolved.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of which ever callback is executed.
+     */
+    then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | undefined | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | undefined | null): $Utils.JsPromise<TResult1 | TResult2>
+    /**
+     * Attaches a callback for only the rejection of the Promise.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of the callback.
+     */
+    catch<TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | undefined | null): $Utils.JsPromise<T | TResult>
+    /**
+     * Attaches a callback that is invoked when the Promise is settled (fulfilled or rejected). The
+     * resolved value cannot be modified from the callback.
+     * @param onfinally The callback to execute when the Promise is settled (fulfilled or rejected).
+     * @returns A Promise for the completion of the callback.
+     */
+    finally(onfinally?: (() => void) | undefined | null): $Utils.JsPromise<T>
+  }
+
+
+
+
+  /**
+   * Fields of the ScheduledTask model
+   */
+  interface ScheduledTaskFieldRefs {
+    readonly id: FieldRef<"ScheduledTask", 'String'>
+    readonly name: FieldRef<"ScheduledTask", 'String'>
+    readonly prompt: FieldRef<"ScheduledTask", 'String'>
+    readonly enabled: FieldRef<"ScheduledTask", 'Int'>
+    readonly archived: FieldRef<"ScheduledTask", 'Int'>
+    readonly rule: FieldRef<"ScheduledTask", 'String'>
+    readonly createdAt: FieldRef<"ScheduledTask", 'String'>
+    readonly updatedAt: FieldRef<"ScheduledTask", 'String'>
+  }
+    
+
+  // Custom InputTypes
+  /**
+   * ScheduledTask findUnique
+   */
+  export type ScheduledTaskFindUniqueArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduledTask
+     */
+    select?: ScheduledTaskSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ScheduledTask
+     */
+    omit?: ScheduledTaskOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: ScheduledTaskInclude<ExtArgs> | null
+    /**
+     * Filter, which ScheduledTask to fetch.
+     */
+    where: ScheduledTaskWhereUniqueInput
+  }
+
+  /**
+   * ScheduledTask findUniqueOrThrow
+   */
+  export type ScheduledTaskFindUniqueOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduledTask
+     */
+    select?: ScheduledTaskSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ScheduledTask
+     */
+    omit?: ScheduledTaskOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: ScheduledTaskInclude<ExtArgs> | null
+    /**
+     * Filter, which ScheduledTask to fetch.
+     */
+    where: ScheduledTaskWhereUniqueInput
+  }
+
+  /**
+   * ScheduledTask findFirst
+   */
+  export type ScheduledTaskFindFirstArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduledTask
+     */
+    select?: ScheduledTaskSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ScheduledTask
+     */
+    omit?: ScheduledTaskOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: ScheduledTaskInclude<ExtArgs> | null
+    /**
+     * Filter, which ScheduledTask to fetch.
+     */
+    where?: ScheduledTaskWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of ScheduledTasks to fetch.
+     */
+    orderBy?: ScheduledTaskOrderByWithRelationInput | ScheduledTaskOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for ScheduledTasks.
+     */
+    cursor?: ScheduledTaskWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` ScheduledTasks from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` ScheduledTasks.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of ScheduledTasks.
+     */
+    distinct?: ScheduledTaskScalarFieldEnum | ScheduledTaskScalarFieldEnum[]
+  }
+
+  /**
+   * ScheduledTask findFirstOrThrow
+   */
+  export type ScheduledTaskFindFirstOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduledTask
+     */
+    select?: ScheduledTaskSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ScheduledTask
+     */
+    omit?: ScheduledTaskOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: ScheduledTaskInclude<ExtArgs> | null
+    /**
+     * Filter, which ScheduledTask to fetch.
+     */
+    where?: ScheduledTaskWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of ScheduledTasks to fetch.
+     */
+    orderBy?: ScheduledTaskOrderByWithRelationInput | ScheduledTaskOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for ScheduledTasks.
+     */
+    cursor?: ScheduledTaskWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` ScheduledTasks from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` ScheduledTasks.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of ScheduledTasks.
+     */
+    distinct?: ScheduledTaskScalarFieldEnum | ScheduledTaskScalarFieldEnum[]
+  }
+
+  /**
+   * ScheduledTask findMany
+   */
+  export type ScheduledTaskFindManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduledTask
+     */
+    select?: ScheduledTaskSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ScheduledTask
+     */
+    omit?: ScheduledTaskOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: ScheduledTaskInclude<ExtArgs> | null
+    /**
+     * Filter, which ScheduledTasks to fetch.
+     */
+    where?: ScheduledTaskWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of ScheduledTasks to fetch.
+     */
+    orderBy?: ScheduledTaskOrderByWithRelationInput | ScheduledTaskOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for listing ScheduledTasks.
+     */
+    cursor?: ScheduledTaskWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` ScheduledTasks from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` ScheduledTasks.
+     */
+    skip?: number
+    distinct?: ScheduledTaskScalarFieldEnum | ScheduledTaskScalarFieldEnum[]
+  }
+
+  /**
+   * ScheduledTask create
+   */
+  export type ScheduledTaskCreateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduledTask
+     */
+    select?: ScheduledTaskSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ScheduledTask
+     */
+    omit?: ScheduledTaskOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: ScheduledTaskInclude<ExtArgs> | null
+    /**
+     * The data needed to create a ScheduledTask.
+     */
+    data: XOR<ScheduledTaskCreateInput, ScheduledTaskUncheckedCreateInput>
+  }
+
+  /**
+   * ScheduledTask createMany
+   */
+  export type ScheduledTaskCreateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to create many ScheduledTasks.
+     */
+    data: ScheduledTaskCreateManyInput | ScheduledTaskCreateManyInput[]
+  }
+
+  /**
+   * ScheduledTask createManyAndReturn
+   */
+  export type ScheduledTaskCreateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduledTask
+     */
+    select?: ScheduledTaskSelectCreateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the ScheduledTask
+     */
+    omit?: ScheduledTaskOmit<ExtArgs> | null
+    /**
+     * The data used to create many ScheduledTasks.
+     */
+    data: ScheduledTaskCreateManyInput | ScheduledTaskCreateManyInput[]
+  }
+
+  /**
+   * ScheduledTask update
+   */
+  export type ScheduledTaskUpdateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduledTask
+     */
+    select?: ScheduledTaskSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ScheduledTask
+     */
+    omit?: ScheduledTaskOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: ScheduledTaskInclude<ExtArgs> | null
+    /**
+     * The data needed to update a ScheduledTask.
+     */
+    data: XOR<ScheduledTaskUpdateInput, ScheduledTaskUncheckedUpdateInput>
+    /**
+     * Choose, which ScheduledTask to update.
+     */
+    where: ScheduledTaskWhereUniqueInput
+  }
+
+  /**
+   * ScheduledTask updateMany
+   */
+  export type ScheduledTaskUpdateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to update ScheduledTasks.
+     */
+    data: XOR<ScheduledTaskUpdateManyMutationInput, ScheduledTaskUncheckedUpdateManyInput>
+    /**
+     * Filter which ScheduledTasks to update
+     */
+    where?: ScheduledTaskWhereInput
+    /**
+     * Limit how many ScheduledTasks to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * ScheduledTask updateManyAndReturn
+   */
+  export type ScheduledTaskUpdateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduledTask
+     */
+    select?: ScheduledTaskSelectUpdateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the ScheduledTask
+     */
+    omit?: ScheduledTaskOmit<ExtArgs> | null
+    /**
+     * The data used to update ScheduledTasks.
+     */
+    data: XOR<ScheduledTaskUpdateManyMutationInput, ScheduledTaskUncheckedUpdateManyInput>
+    /**
+     * Filter which ScheduledTasks to update
+     */
+    where?: ScheduledTaskWhereInput
+    /**
+     * Limit how many ScheduledTasks to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * ScheduledTask upsert
+   */
+  export type ScheduledTaskUpsertArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduledTask
+     */
+    select?: ScheduledTaskSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ScheduledTask
+     */
+    omit?: ScheduledTaskOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: ScheduledTaskInclude<ExtArgs> | null
+    /**
+     * The filter to search for the ScheduledTask to update in case it exists.
+     */
+    where: ScheduledTaskWhereUniqueInput
+    /**
+     * In case the ScheduledTask found by the `where` argument doesn't exist, create a new ScheduledTask with this data.
+     */
+    create: XOR<ScheduledTaskCreateInput, ScheduledTaskUncheckedCreateInput>
+    /**
+     * In case the ScheduledTask was found with the provided `where` argument, update it with this data.
+     */
+    update: XOR<ScheduledTaskUpdateInput, ScheduledTaskUncheckedUpdateInput>
+  }
+
+  /**
+   * ScheduledTask delete
+   */
+  export type ScheduledTaskDeleteArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduledTask
+     */
+    select?: ScheduledTaskSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ScheduledTask
+     */
+    omit?: ScheduledTaskOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: ScheduledTaskInclude<ExtArgs> | null
+    /**
+     * Filter which ScheduledTask to delete.
+     */
+    where: ScheduledTaskWhereUniqueInput
+  }
+
+  /**
+   * ScheduledTask deleteMany
+   */
+  export type ScheduledTaskDeleteManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which ScheduledTasks to delete
+     */
+    where?: ScheduledTaskWhereInput
+    /**
+     * Limit how many ScheduledTasks to delete.
+     */
+    limit?: number
+  }
+
+  /**
+   * ScheduledTask.occurrences
+   */
+  export type ScheduledTask$occurrencesArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduleOccurrence
+     */
+    select?: ScheduleOccurrenceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ScheduleOccurrence
+     */
+    omit?: ScheduleOccurrenceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: ScheduleOccurrenceInclude<ExtArgs> | null
+    where?: ScheduleOccurrenceWhereInput
+    orderBy?: ScheduleOccurrenceOrderByWithRelationInput | ScheduleOccurrenceOrderByWithRelationInput[]
+    cursor?: ScheduleOccurrenceWhereUniqueInput
+    take?: number
+    skip?: number
+    distinct?: ScheduleOccurrenceScalarFieldEnum | ScheduleOccurrenceScalarFieldEnum[]
+  }
+
+  /**
+   * ScheduledTask without action
+   */
+  export type ScheduledTaskDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduledTask
+     */
+    select?: ScheduledTaskSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ScheduledTask
+     */
+    omit?: ScheduledTaskOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: ScheduledTaskInclude<ExtArgs> | null
+  }
+
+
+  /**
+   * Model ScheduleOccurrence
+   */
+
+  export type AggregateScheduleOccurrence = {
+    _count: ScheduleOccurrenceCountAggregateOutputType | null
+    _min: ScheduleOccurrenceMinAggregateOutputType | null
+    _max: ScheduleOccurrenceMaxAggregateOutputType | null
+  }
+
+  export type ScheduleOccurrenceMinAggregateOutputType = {
+    id: string | null
+    scheduleId: string | null
+    scheduledAt: string | null
+    status: string | null
+    taskId: string | null
+    triggerId: string | null
+    error: string | null
+    createdAt: string | null
+    updatedAt: string | null
+  }
+
+  export type ScheduleOccurrenceMaxAggregateOutputType = {
+    id: string | null
+    scheduleId: string | null
+    scheduledAt: string | null
+    status: string | null
+    taskId: string | null
+    triggerId: string | null
+    error: string | null
+    createdAt: string | null
+    updatedAt: string | null
+  }
+
+  export type ScheduleOccurrenceCountAggregateOutputType = {
+    id: number
+    scheduleId: number
+    scheduledAt: number
+    status: number
+    taskId: number
+    triggerId: number
+    error: number
+    createdAt: number
+    updatedAt: number
+    _all: number
+  }
+
+
+  export type ScheduleOccurrenceMinAggregateInputType = {
+    id?: true
+    scheduleId?: true
+    scheduledAt?: true
+    status?: true
+    taskId?: true
+    triggerId?: true
+    error?: true
+    createdAt?: true
+    updatedAt?: true
+  }
+
+  export type ScheduleOccurrenceMaxAggregateInputType = {
+    id?: true
+    scheduleId?: true
+    scheduledAt?: true
+    status?: true
+    taskId?: true
+    triggerId?: true
+    error?: true
+    createdAt?: true
+    updatedAt?: true
+  }
+
+  export type ScheduleOccurrenceCountAggregateInputType = {
+    id?: true
+    scheduleId?: true
+    scheduledAt?: true
+    status?: true
+    taskId?: true
+    triggerId?: true
+    error?: true
+    createdAt?: true
+    updatedAt?: true
+    _all?: true
+  }
+
+  export type ScheduleOccurrenceAggregateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which ScheduleOccurrence to aggregate.
+     */
+    where?: ScheduleOccurrenceWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of ScheduleOccurrences to fetch.
+     */
+    orderBy?: ScheduleOccurrenceOrderByWithRelationInput | ScheduleOccurrenceOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the start position
+     */
+    cursor?: ScheduleOccurrenceWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` ScheduleOccurrences from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` ScheduleOccurrences.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Count returned ScheduleOccurrences
+    **/
+    _count?: true | ScheduleOccurrenceCountAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the minimum value
+    **/
+    _min?: ScheduleOccurrenceMinAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the maximum value
+    **/
+    _max?: ScheduleOccurrenceMaxAggregateInputType
+  }
+
+  export type GetScheduleOccurrenceAggregateType<T extends ScheduleOccurrenceAggregateArgs> = {
+        [P in keyof T & keyof AggregateScheduleOccurrence]: P extends '_count' | 'count'
+      ? T[P] extends true
+        ? number
+        : GetScalarType<T[P], AggregateScheduleOccurrence[P]>
+      : GetScalarType<T[P], AggregateScheduleOccurrence[P]>
+  }
+
+
+
+
+  export type ScheduleOccurrenceGroupByArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: ScheduleOccurrenceWhereInput
+    orderBy?: ScheduleOccurrenceOrderByWithAggregationInput | ScheduleOccurrenceOrderByWithAggregationInput[]
+    by: ScheduleOccurrenceScalarFieldEnum[] | ScheduleOccurrenceScalarFieldEnum
+    having?: ScheduleOccurrenceScalarWhereWithAggregatesInput
+    take?: number
+    skip?: number
+    _count?: ScheduleOccurrenceCountAggregateInputType | true
+    _min?: ScheduleOccurrenceMinAggregateInputType
+    _max?: ScheduleOccurrenceMaxAggregateInputType
+  }
+
+  export type ScheduleOccurrenceGroupByOutputType = {
+    id: string
+    scheduleId: string
+    scheduledAt: string
+    status: string
+    taskId: string | null
+    triggerId: string | null
+    error: string | null
+    createdAt: string
+    updatedAt: string
+    _count: ScheduleOccurrenceCountAggregateOutputType | null
+    _min: ScheduleOccurrenceMinAggregateOutputType | null
+    _max: ScheduleOccurrenceMaxAggregateOutputType | null
+  }
+
+  type GetScheduleOccurrenceGroupByPayload<T extends ScheduleOccurrenceGroupByArgs> = Prisma.PrismaPromise<
+    Array<
+      PickEnumerable<ScheduleOccurrenceGroupByOutputType, T['by']> &
+        {
+          [P in ((keyof T) & (keyof ScheduleOccurrenceGroupByOutputType))]: P extends '_count'
+            ? T[P] extends boolean
+              ? number
+              : GetScalarType<T[P], ScheduleOccurrenceGroupByOutputType[P]>
+            : GetScalarType<T[P], ScheduleOccurrenceGroupByOutputType[P]>
+        }
+      >
+    >
+
+
+  export type ScheduleOccurrenceSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    scheduleId?: boolean
+    scheduledAt?: boolean
+    status?: boolean
+    taskId?: boolean
+    triggerId?: boolean
+    error?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+    schedule?: boolean | ScheduledTaskDefaultArgs<ExtArgs>
+  }, ExtArgs["result"]["scheduleOccurrence"]>
+
+  export type ScheduleOccurrenceSelectCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    scheduleId?: boolean
+    scheduledAt?: boolean
+    status?: boolean
+    taskId?: boolean
+    triggerId?: boolean
+    error?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+    schedule?: boolean | ScheduledTaskDefaultArgs<ExtArgs>
+  }, ExtArgs["result"]["scheduleOccurrence"]>
+
+  export type ScheduleOccurrenceSelectUpdateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    scheduleId?: boolean
+    scheduledAt?: boolean
+    status?: boolean
+    taskId?: boolean
+    triggerId?: boolean
+    error?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+    schedule?: boolean | ScheduledTaskDefaultArgs<ExtArgs>
+  }, ExtArgs["result"]["scheduleOccurrence"]>
+
+  export type ScheduleOccurrenceSelectScalar = {
+    id?: boolean
+    scheduleId?: boolean
+    scheduledAt?: boolean
+    status?: boolean
+    taskId?: boolean
+    triggerId?: boolean
+    error?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+  }
+
+  export type ScheduleOccurrenceOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "scheduleId" | "scheduledAt" | "status" | "taskId" | "triggerId" | "error" | "createdAt" | "updatedAt", ExtArgs["result"]["scheduleOccurrence"]>
+  export type ScheduleOccurrenceInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    schedule?: boolean | ScheduledTaskDefaultArgs<ExtArgs>
+  }
+  export type ScheduleOccurrenceIncludeCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    schedule?: boolean | ScheduledTaskDefaultArgs<ExtArgs>
+  }
+  export type ScheduleOccurrenceIncludeUpdateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    schedule?: boolean | ScheduledTaskDefaultArgs<ExtArgs>
+  }
+
+  export type $ScheduleOccurrencePayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    name: "ScheduleOccurrence"
+    objects: {
+      schedule: Prisma.$ScheduledTaskPayload<ExtArgs>
+    }
+    scalars: $Extensions.GetPayloadResult<{
+      id: string
+      scheduleId: string
+      scheduledAt: string
+      status: string
+      taskId: string | null
+      triggerId: string | null
+      error: string | null
+      createdAt: string
+      updatedAt: string
+    }, ExtArgs["result"]["scheduleOccurrence"]>
+    composites: {}
+  }
+
+  type ScheduleOccurrenceGetPayload<S extends boolean | null | undefined | ScheduleOccurrenceDefaultArgs> = $Result.GetResult<Prisma.$ScheduleOccurrencePayload, S>
+
+  type ScheduleOccurrenceCountArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> =
+    Omit<ScheduleOccurrenceFindManyArgs, 'select' | 'include' | 'distinct' | 'omit'> & {
+      select?: ScheduleOccurrenceCountAggregateInputType | true
+    }
+
+  export interface ScheduleOccurrenceDelegate<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> {
+    [K: symbol]: { types: Prisma.TypeMap<ExtArgs>['model']['ScheduleOccurrence'], meta: { name: 'ScheduleOccurrence' } }
+    /**
+     * Find zero or one ScheduleOccurrence that matches the filter.
+     * @param {ScheduleOccurrenceFindUniqueArgs} args - Arguments to find a ScheduleOccurrence
+     * @example
+     * // Get one ScheduleOccurrence
+     * const scheduleOccurrence = await prisma.scheduleOccurrence.findUnique({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUnique<T extends ScheduleOccurrenceFindUniqueArgs>(args: SelectSubset<T, ScheduleOccurrenceFindUniqueArgs<ExtArgs>>): Prisma__ScheduleOccurrenceClient<$Result.GetResult<Prisma.$ScheduleOccurrencePayload<ExtArgs>, T, "findUnique", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find one ScheduleOccurrence that matches the filter or throw an error with `error.code='P2025'`
+     * if no matches were found.
+     * @param {ScheduleOccurrenceFindUniqueOrThrowArgs} args - Arguments to find a ScheduleOccurrence
+     * @example
+     * // Get one ScheduleOccurrence
+     * const scheduleOccurrence = await prisma.scheduleOccurrence.findUniqueOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUniqueOrThrow<T extends ScheduleOccurrenceFindUniqueOrThrowArgs>(args: SelectSubset<T, ScheduleOccurrenceFindUniqueOrThrowArgs<ExtArgs>>): Prisma__ScheduleOccurrenceClient<$Result.GetResult<Prisma.$ScheduleOccurrencePayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first ScheduleOccurrence that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {ScheduleOccurrenceFindFirstArgs} args - Arguments to find a ScheduleOccurrence
+     * @example
+     * // Get one ScheduleOccurrence
+     * const scheduleOccurrence = await prisma.scheduleOccurrence.findFirst({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirst<T extends ScheduleOccurrenceFindFirstArgs>(args?: SelectSubset<T, ScheduleOccurrenceFindFirstArgs<ExtArgs>>): Prisma__ScheduleOccurrenceClient<$Result.GetResult<Prisma.$ScheduleOccurrencePayload<ExtArgs>, T, "findFirst", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first ScheduleOccurrence that matches the filter or
+     * throw `PrismaKnownClientError` with `P2025` code if no matches were found.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {ScheduleOccurrenceFindFirstOrThrowArgs} args - Arguments to find a ScheduleOccurrence
+     * @example
+     * // Get one ScheduleOccurrence
+     * const scheduleOccurrence = await prisma.scheduleOccurrence.findFirstOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirstOrThrow<T extends ScheduleOccurrenceFindFirstOrThrowArgs>(args?: SelectSubset<T, ScheduleOccurrenceFindFirstOrThrowArgs<ExtArgs>>): Prisma__ScheduleOccurrenceClient<$Result.GetResult<Prisma.$ScheduleOccurrencePayload<ExtArgs>, T, "findFirstOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find zero or more ScheduleOccurrences that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {ScheduleOccurrenceFindManyArgs} args - Arguments to filter and select certain fields only.
+     * @example
+     * // Get all ScheduleOccurrences
+     * const scheduleOccurrences = await prisma.scheduleOccurrence.findMany()
+     * 
+     * // Get first 10 ScheduleOccurrences
+     * const scheduleOccurrences = await prisma.scheduleOccurrence.findMany({ take: 10 })
+     * 
+     * // Only select the `id`
+     * const scheduleOccurrenceWithIdOnly = await prisma.scheduleOccurrence.findMany({ select: { id: true } })
+     * 
+     */
+    findMany<T extends ScheduleOccurrenceFindManyArgs>(args?: SelectSubset<T, ScheduleOccurrenceFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$ScheduleOccurrencePayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
+
+    /**
+     * Create a ScheduleOccurrence.
+     * @param {ScheduleOccurrenceCreateArgs} args - Arguments to create a ScheduleOccurrence.
+     * @example
+     * // Create one ScheduleOccurrence
+     * const ScheduleOccurrence = await prisma.scheduleOccurrence.create({
+     *   data: {
+     *     // ... data to create a ScheduleOccurrence
+     *   }
+     * })
+     * 
+     */
+    create<T extends ScheduleOccurrenceCreateArgs>(args: SelectSubset<T, ScheduleOccurrenceCreateArgs<ExtArgs>>): Prisma__ScheduleOccurrenceClient<$Result.GetResult<Prisma.$ScheduleOccurrencePayload<ExtArgs>, T, "create", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Create many ScheduleOccurrences.
+     * @param {ScheduleOccurrenceCreateManyArgs} args - Arguments to create many ScheduleOccurrences.
+     * @example
+     * // Create many ScheduleOccurrences
+     * const scheduleOccurrence = await prisma.scheduleOccurrence.createMany({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     *     
+     */
+    createMany<T extends ScheduleOccurrenceCreateManyArgs>(args?: SelectSubset<T, ScheduleOccurrenceCreateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Create many ScheduleOccurrences and returns the data saved in the database.
+     * @param {ScheduleOccurrenceCreateManyAndReturnArgs} args - Arguments to create many ScheduleOccurrences.
+     * @example
+     * // Create many ScheduleOccurrences
+     * const scheduleOccurrence = await prisma.scheduleOccurrence.createManyAndReturn({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Create many ScheduleOccurrences and only return the `id`
+     * const scheduleOccurrenceWithIdOnly = await prisma.scheduleOccurrence.createManyAndReturn({
+     *   select: { id: true },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    createManyAndReturn<T extends ScheduleOccurrenceCreateManyAndReturnArgs>(args?: SelectSubset<T, ScheduleOccurrenceCreateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$ScheduleOccurrencePayload<ExtArgs>, T, "createManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Delete a ScheduleOccurrence.
+     * @param {ScheduleOccurrenceDeleteArgs} args - Arguments to delete one ScheduleOccurrence.
+     * @example
+     * // Delete one ScheduleOccurrence
+     * const ScheduleOccurrence = await prisma.scheduleOccurrence.delete({
+     *   where: {
+     *     // ... filter to delete one ScheduleOccurrence
+     *   }
+     * })
+     * 
+     */
+    delete<T extends ScheduleOccurrenceDeleteArgs>(args: SelectSubset<T, ScheduleOccurrenceDeleteArgs<ExtArgs>>): Prisma__ScheduleOccurrenceClient<$Result.GetResult<Prisma.$ScheduleOccurrencePayload<ExtArgs>, T, "delete", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Update one ScheduleOccurrence.
+     * @param {ScheduleOccurrenceUpdateArgs} args - Arguments to update one ScheduleOccurrence.
+     * @example
+     * // Update one ScheduleOccurrence
+     * const scheduleOccurrence = await prisma.scheduleOccurrence.update({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    update<T extends ScheduleOccurrenceUpdateArgs>(args: SelectSubset<T, ScheduleOccurrenceUpdateArgs<ExtArgs>>): Prisma__ScheduleOccurrenceClient<$Result.GetResult<Prisma.$ScheduleOccurrencePayload<ExtArgs>, T, "update", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Delete zero or more ScheduleOccurrences.
+     * @param {ScheduleOccurrenceDeleteManyArgs} args - Arguments to filter ScheduleOccurrences to delete.
+     * @example
+     * // Delete a few ScheduleOccurrences
+     * const { count } = await prisma.scheduleOccurrence.deleteMany({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     * 
+     */
+    deleteMany<T extends ScheduleOccurrenceDeleteManyArgs>(args?: SelectSubset<T, ScheduleOccurrenceDeleteManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more ScheduleOccurrences.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {ScheduleOccurrenceUpdateManyArgs} args - Arguments to update one or more rows.
+     * @example
+     * // Update many ScheduleOccurrences
+     * const scheduleOccurrence = await prisma.scheduleOccurrence.updateMany({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    updateMany<T extends ScheduleOccurrenceUpdateManyArgs>(args: SelectSubset<T, ScheduleOccurrenceUpdateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more ScheduleOccurrences and returns the data updated in the database.
+     * @param {ScheduleOccurrenceUpdateManyAndReturnArgs} args - Arguments to update many ScheduleOccurrences.
+     * @example
+     * // Update many ScheduleOccurrences
+     * const scheduleOccurrence = await prisma.scheduleOccurrence.updateManyAndReturn({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Update zero or more ScheduleOccurrences and only return the `id`
+     * const scheduleOccurrenceWithIdOnly = await prisma.scheduleOccurrence.updateManyAndReturn({
+     *   select: { id: true },
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    updateManyAndReturn<T extends ScheduleOccurrenceUpdateManyAndReturnArgs>(args: SelectSubset<T, ScheduleOccurrenceUpdateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$ScheduleOccurrencePayload<ExtArgs>, T, "updateManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Create or update one ScheduleOccurrence.
+     * @param {ScheduleOccurrenceUpsertArgs} args - Arguments to update or create a ScheduleOccurrence.
+     * @example
+     * // Update or create a ScheduleOccurrence
+     * const scheduleOccurrence = await prisma.scheduleOccurrence.upsert({
+     *   create: {
+     *     // ... data to create a ScheduleOccurrence
+     *   },
+     *   update: {
+     *     // ... in case it already exists, update
+     *   },
+     *   where: {
+     *     // ... the filter for the ScheduleOccurrence we want to update
+     *   }
+     * })
+     */
+    upsert<T extends ScheduleOccurrenceUpsertArgs>(args: SelectSubset<T, ScheduleOccurrenceUpsertArgs<ExtArgs>>): Prisma__ScheduleOccurrenceClient<$Result.GetResult<Prisma.$ScheduleOccurrencePayload<ExtArgs>, T, "upsert", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+
+    /**
+     * Count the number of ScheduleOccurrences.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {ScheduleOccurrenceCountArgs} args - Arguments to filter ScheduleOccurrences to count.
+     * @example
+     * // Count the number of ScheduleOccurrences
+     * const count = await prisma.scheduleOccurrence.count({
+     *   where: {
+     *     // ... the filter for the ScheduleOccurrences we want to count
+     *   }
+     * })
+    **/
+    count<T extends ScheduleOccurrenceCountArgs>(
+      args?: Subset<T, ScheduleOccurrenceCountArgs>,
+    ): Prisma.PrismaPromise<
+      T extends $Utils.Record<'select', any>
+        ? T['select'] extends true
+          ? number
+          : GetScalarType<T['select'], ScheduleOccurrenceCountAggregateOutputType>
+        : number
+    >
+
+    /**
+     * Allows you to perform aggregations operations on a ScheduleOccurrence.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {ScheduleOccurrenceAggregateArgs} args - Select which aggregations you would like to apply and on what fields.
+     * @example
+     * // Ordered by age ascending
+     * // Where email contains prisma.io
+     * // Limited to the 10 users
+     * const aggregations = await prisma.user.aggregate({
+     *   _avg: {
+     *     age: true,
+     *   },
+     *   where: {
+     *     email: {
+     *       contains: "prisma.io",
+     *     },
+     *   },
+     *   orderBy: {
+     *     age: "asc",
+     *   },
+     *   take: 10,
+     * })
+    **/
+    aggregate<T extends ScheduleOccurrenceAggregateArgs>(args: Subset<T, ScheduleOccurrenceAggregateArgs>): Prisma.PrismaPromise<GetScheduleOccurrenceAggregateType<T>>
+
+    /**
+     * Group by ScheduleOccurrence.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {ScheduleOccurrenceGroupByArgs} args - Group by arguments.
+     * @example
+     * // Group by city, order by createdAt, get count
+     * const result = await prisma.user.groupBy({
+     *   by: ['city', 'createdAt'],
+     *   orderBy: {
+     *     createdAt: true
+     *   },
+     *   _count: {
+     *     _all: true
+     *   },
+     * })
+     * 
+    **/
+    groupBy<
+      T extends ScheduleOccurrenceGroupByArgs,
+      HasSelectOrTake extends Or<
+        Extends<'skip', Keys<T>>,
+        Extends<'take', Keys<T>>
+      >,
+      OrderByArg extends True extends HasSelectOrTake
+        ? { orderBy: ScheduleOccurrenceGroupByArgs['orderBy'] }
+        : { orderBy?: ScheduleOccurrenceGroupByArgs['orderBy'] },
+      OrderFields extends ExcludeUnderscoreKeys<Keys<MaybeTupleToUnion<T['orderBy']>>>,
+      ByFields extends MaybeTupleToUnion<T['by']>,
+      ByValid extends Has<ByFields, OrderFields>,
+      HavingFields extends GetHavingFields<T['having']>,
+      HavingValid extends Has<ByFields, HavingFields>,
+      ByEmpty extends T['by'] extends never[] ? True : False,
+      InputErrors extends ByEmpty extends True
+      ? `Error: "by" must not be empty.`
+      : HavingValid extends False
+      ? {
+          [P in HavingFields]: P extends ByFields
+            ? never
+            : P extends string
+            ? `Error: Field "${P}" used in "having" needs to be provided in "by".`
+            : [
+                Error,
+                'Field ',
+                P,
+                ` in "having" needs to be provided in "by"`,
+              ]
+        }[HavingFields]
+      : 'take' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "take", you also need to provide "orderBy"'
+      : 'skip' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "skip", you also need to provide "orderBy"'
+      : ByValid extends True
+      ? {}
+      : {
+          [P in OrderFields]: P extends ByFields
+            ? never
+            : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+        }[OrderFields]
+    >(args: SubsetIntersection<T, ScheduleOccurrenceGroupByArgs, OrderByArg> & InputErrors): {} extends InputErrors ? GetScheduleOccurrenceGroupByPayload<T> : Prisma.PrismaPromise<InputErrors>
+  /**
+   * Fields of the ScheduleOccurrence model
+   */
+  readonly fields: ScheduleOccurrenceFieldRefs;
+  }
+
+  /**
+   * The delegate class that acts as a "Promise-like" for ScheduleOccurrence.
+   * Why is this prefixed with `Prisma__`?
+   * Because we want to prevent naming conflicts as mentioned in
+   * https://github.com/prisma/prisma-client-js/issues/707
+   */
+  export interface Prisma__ScheduleOccurrenceClient<T, Null = never, ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
+    readonly [Symbol.toStringTag]: "PrismaPromise"
+    schedule<T extends ScheduledTaskDefaultArgs<ExtArgs> = {}>(args?: Subset<T, ScheduledTaskDefaultArgs<ExtArgs>>): Prisma__ScheduledTaskClient<$Result.GetResult<Prisma.$ScheduledTaskPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
+    /**
+     * Attaches callbacks for the resolution and/or rejection of the Promise.
+     * @param onfulfilled The callback to execute when the Promise is resolved.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of which ever callback is executed.
+     */
+    then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | undefined | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | undefined | null): $Utils.JsPromise<TResult1 | TResult2>
+    /**
+     * Attaches a callback for only the rejection of the Promise.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of the callback.
+     */
+    catch<TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | undefined | null): $Utils.JsPromise<T | TResult>
+    /**
+     * Attaches a callback that is invoked when the Promise is settled (fulfilled or rejected). The
+     * resolved value cannot be modified from the callback.
+     * @param onfinally The callback to execute when the Promise is settled (fulfilled or rejected).
+     * @returns A Promise for the completion of the callback.
+     */
+    finally(onfinally?: (() => void) | undefined | null): $Utils.JsPromise<T>
+  }
+
+
+
+
+  /**
+   * Fields of the ScheduleOccurrence model
+   */
+  interface ScheduleOccurrenceFieldRefs {
+    readonly id: FieldRef<"ScheduleOccurrence", 'String'>
+    readonly scheduleId: FieldRef<"ScheduleOccurrence", 'String'>
+    readonly scheduledAt: FieldRef<"ScheduleOccurrence", 'String'>
+    readonly status: FieldRef<"ScheduleOccurrence", 'String'>
+    readonly taskId: FieldRef<"ScheduleOccurrence", 'String'>
+    readonly triggerId: FieldRef<"ScheduleOccurrence", 'String'>
+    readonly error: FieldRef<"ScheduleOccurrence", 'String'>
+    readonly createdAt: FieldRef<"ScheduleOccurrence", 'String'>
+    readonly updatedAt: FieldRef<"ScheduleOccurrence", 'String'>
+  }
+    
+
+  // Custom InputTypes
+  /**
+   * ScheduleOccurrence findUnique
+   */
+  export type ScheduleOccurrenceFindUniqueArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduleOccurrence
+     */
+    select?: ScheduleOccurrenceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ScheduleOccurrence
+     */
+    omit?: ScheduleOccurrenceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: ScheduleOccurrenceInclude<ExtArgs> | null
+    /**
+     * Filter, which ScheduleOccurrence to fetch.
+     */
+    where: ScheduleOccurrenceWhereUniqueInput
+  }
+
+  /**
+   * ScheduleOccurrence findUniqueOrThrow
+   */
+  export type ScheduleOccurrenceFindUniqueOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduleOccurrence
+     */
+    select?: ScheduleOccurrenceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ScheduleOccurrence
+     */
+    omit?: ScheduleOccurrenceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: ScheduleOccurrenceInclude<ExtArgs> | null
+    /**
+     * Filter, which ScheduleOccurrence to fetch.
+     */
+    where: ScheduleOccurrenceWhereUniqueInput
+  }
+
+  /**
+   * ScheduleOccurrence findFirst
+   */
+  export type ScheduleOccurrenceFindFirstArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduleOccurrence
+     */
+    select?: ScheduleOccurrenceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ScheduleOccurrence
+     */
+    omit?: ScheduleOccurrenceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: ScheduleOccurrenceInclude<ExtArgs> | null
+    /**
+     * Filter, which ScheduleOccurrence to fetch.
+     */
+    where?: ScheduleOccurrenceWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of ScheduleOccurrences to fetch.
+     */
+    orderBy?: ScheduleOccurrenceOrderByWithRelationInput | ScheduleOccurrenceOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for ScheduleOccurrences.
+     */
+    cursor?: ScheduleOccurrenceWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` ScheduleOccurrences from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` ScheduleOccurrences.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of ScheduleOccurrences.
+     */
+    distinct?: ScheduleOccurrenceScalarFieldEnum | ScheduleOccurrenceScalarFieldEnum[]
+  }
+
+  /**
+   * ScheduleOccurrence findFirstOrThrow
+   */
+  export type ScheduleOccurrenceFindFirstOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduleOccurrence
+     */
+    select?: ScheduleOccurrenceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ScheduleOccurrence
+     */
+    omit?: ScheduleOccurrenceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: ScheduleOccurrenceInclude<ExtArgs> | null
+    /**
+     * Filter, which ScheduleOccurrence to fetch.
+     */
+    where?: ScheduleOccurrenceWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of ScheduleOccurrences to fetch.
+     */
+    orderBy?: ScheduleOccurrenceOrderByWithRelationInput | ScheduleOccurrenceOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for ScheduleOccurrences.
+     */
+    cursor?: ScheduleOccurrenceWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` ScheduleOccurrences from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` ScheduleOccurrences.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of ScheduleOccurrences.
+     */
+    distinct?: ScheduleOccurrenceScalarFieldEnum | ScheduleOccurrenceScalarFieldEnum[]
+  }
+
+  /**
+   * ScheduleOccurrence findMany
+   */
+  export type ScheduleOccurrenceFindManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduleOccurrence
+     */
+    select?: ScheduleOccurrenceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ScheduleOccurrence
+     */
+    omit?: ScheduleOccurrenceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: ScheduleOccurrenceInclude<ExtArgs> | null
+    /**
+     * Filter, which ScheduleOccurrences to fetch.
+     */
+    where?: ScheduleOccurrenceWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of ScheduleOccurrences to fetch.
+     */
+    orderBy?: ScheduleOccurrenceOrderByWithRelationInput | ScheduleOccurrenceOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for listing ScheduleOccurrences.
+     */
+    cursor?: ScheduleOccurrenceWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` ScheduleOccurrences from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` ScheduleOccurrences.
+     */
+    skip?: number
+    distinct?: ScheduleOccurrenceScalarFieldEnum | ScheduleOccurrenceScalarFieldEnum[]
+  }
+
+  /**
+   * ScheduleOccurrence create
+   */
+  export type ScheduleOccurrenceCreateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduleOccurrence
+     */
+    select?: ScheduleOccurrenceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ScheduleOccurrence
+     */
+    omit?: ScheduleOccurrenceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: ScheduleOccurrenceInclude<ExtArgs> | null
+    /**
+     * The data needed to create a ScheduleOccurrence.
+     */
+    data: XOR<ScheduleOccurrenceCreateInput, ScheduleOccurrenceUncheckedCreateInput>
+  }
+
+  /**
+   * ScheduleOccurrence createMany
+   */
+  export type ScheduleOccurrenceCreateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to create many ScheduleOccurrences.
+     */
+    data: ScheduleOccurrenceCreateManyInput | ScheduleOccurrenceCreateManyInput[]
+  }
+
+  /**
+   * ScheduleOccurrence createManyAndReturn
+   */
+  export type ScheduleOccurrenceCreateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduleOccurrence
+     */
+    select?: ScheduleOccurrenceSelectCreateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the ScheduleOccurrence
+     */
+    omit?: ScheduleOccurrenceOmit<ExtArgs> | null
+    /**
+     * The data used to create many ScheduleOccurrences.
+     */
+    data: ScheduleOccurrenceCreateManyInput | ScheduleOccurrenceCreateManyInput[]
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: ScheduleOccurrenceIncludeCreateManyAndReturn<ExtArgs> | null
+  }
+
+  /**
+   * ScheduleOccurrence update
+   */
+  export type ScheduleOccurrenceUpdateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduleOccurrence
+     */
+    select?: ScheduleOccurrenceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ScheduleOccurrence
+     */
+    omit?: ScheduleOccurrenceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: ScheduleOccurrenceInclude<ExtArgs> | null
+    /**
+     * The data needed to update a ScheduleOccurrence.
+     */
+    data: XOR<ScheduleOccurrenceUpdateInput, ScheduleOccurrenceUncheckedUpdateInput>
+    /**
+     * Choose, which ScheduleOccurrence to update.
+     */
+    where: ScheduleOccurrenceWhereUniqueInput
+  }
+
+  /**
+   * ScheduleOccurrence updateMany
+   */
+  export type ScheduleOccurrenceUpdateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to update ScheduleOccurrences.
+     */
+    data: XOR<ScheduleOccurrenceUpdateManyMutationInput, ScheduleOccurrenceUncheckedUpdateManyInput>
+    /**
+     * Filter which ScheduleOccurrences to update
+     */
+    where?: ScheduleOccurrenceWhereInput
+    /**
+     * Limit how many ScheduleOccurrences to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * ScheduleOccurrence updateManyAndReturn
+   */
+  export type ScheduleOccurrenceUpdateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduleOccurrence
+     */
+    select?: ScheduleOccurrenceSelectUpdateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the ScheduleOccurrence
+     */
+    omit?: ScheduleOccurrenceOmit<ExtArgs> | null
+    /**
+     * The data used to update ScheduleOccurrences.
+     */
+    data: XOR<ScheduleOccurrenceUpdateManyMutationInput, ScheduleOccurrenceUncheckedUpdateManyInput>
+    /**
+     * Filter which ScheduleOccurrences to update
+     */
+    where?: ScheduleOccurrenceWhereInput
+    /**
+     * Limit how many ScheduleOccurrences to update.
+     */
+    limit?: number
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: ScheduleOccurrenceIncludeUpdateManyAndReturn<ExtArgs> | null
+  }
+
+  /**
+   * ScheduleOccurrence upsert
+   */
+  export type ScheduleOccurrenceUpsertArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduleOccurrence
+     */
+    select?: ScheduleOccurrenceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ScheduleOccurrence
+     */
+    omit?: ScheduleOccurrenceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: ScheduleOccurrenceInclude<ExtArgs> | null
+    /**
+     * The filter to search for the ScheduleOccurrence to update in case it exists.
+     */
+    where: ScheduleOccurrenceWhereUniqueInput
+    /**
+     * In case the ScheduleOccurrence found by the `where` argument doesn't exist, create a new ScheduleOccurrence with this data.
+     */
+    create: XOR<ScheduleOccurrenceCreateInput, ScheduleOccurrenceUncheckedCreateInput>
+    /**
+     * In case the ScheduleOccurrence was found with the provided `where` argument, update it with this data.
+     */
+    update: XOR<ScheduleOccurrenceUpdateInput, ScheduleOccurrenceUncheckedUpdateInput>
+  }
+
+  /**
+   * ScheduleOccurrence delete
+   */
+  export type ScheduleOccurrenceDeleteArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduleOccurrence
+     */
+    select?: ScheduleOccurrenceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ScheduleOccurrence
+     */
+    omit?: ScheduleOccurrenceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: ScheduleOccurrenceInclude<ExtArgs> | null
+    /**
+     * Filter which ScheduleOccurrence to delete.
+     */
+    where: ScheduleOccurrenceWhereUniqueInput
+  }
+
+  /**
+   * ScheduleOccurrence deleteMany
+   */
+  export type ScheduleOccurrenceDeleteManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which ScheduleOccurrences to delete
+     */
+    where?: ScheduleOccurrenceWhereInput
+    /**
+     * Limit how many ScheduleOccurrences to delete.
+     */
+    limit?: number
+  }
+
+  /**
+   * ScheduleOccurrence without action
+   */
+  export type ScheduleOccurrenceDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the ScheduleOccurrence
+     */
+    select?: ScheduleOccurrenceSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the ScheduleOccurrence
+     */
+    omit?: ScheduleOccurrenceOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: ScheduleOccurrenceInclude<ExtArgs> | null
+  }
+
+
+  /**
    * Enums
    */
 
@@ -21794,6 +24260,35 @@ export namespace Prisma {
   };
 
   export type SettingsScalarFieldEnum = (typeof SettingsScalarFieldEnum)[keyof typeof SettingsScalarFieldEnum]
+
+
+  export const ScheduledTaskScalarFieldEnum: {
+    id: 'id',
+    name: 'name',
+    prompt: 'prompt',
+    enabled: 'enabled',
+    archived: 'archived',
+    rule: 'rule',
+    createdAt: 'createdAt',
+    updatedAt: 'updatedAt'
+  };
+
+  export type ScheduledTaskScalarFieldEnum = (typeof ScheduledTaskScalarFieldEnum)[keyof typeof ScheduledTaskScalarFieldEnum]
+
+
+  export const ScheduleOccurrenceScalarFieldEnum: {
+    id: 'id',
+    scheduleId: 'scheduleId',
+    scheduledAt: 'scheduledAt',
+    status: 'status',
+    taskId: 'taskId',
+    triggerId: 'triggerId',
+    error: 'error',
+    createdAt: 'createdAt',
+    updatedAt: 'updatedAt'
+  };
+
+  export type ScheduleOccurrenceScalarFieldEnum = (typeof ScheduleOccurrenceScalarFieldEnum)[keyof typeof ScheduleOccurrenceScalarFieldEnum]
 
 
   export const SortOrder: {
@@ -22954,6 +25449,154 @@ export namespace Prisma {
     id?: StringWithAggregatesFilter<"Settings"> | string
     data?: StringWithAggregatesFilter<"Settings"> | string
     updatedAt?: StringWithAggregatesFilter<"Settings"> | string
+  }
+
+  export type ScheduledTaskWhereInput = {
+    AND?: ScheduledTaskWhereInput | ScheduledTaskWhereInput[]
+    OR?: ScheduledTaskWhereInput[]
+    NOT?: ScheduledTaskWhereInput | ScheduledTaskWhereInput[]
+    id?: StringFilter<"ScheduledTask"> | string
+    name?: StringFilter<"ScheduledTask"> | string
+    prompt?: StringFilter<"ScheduledTask"> | string
+    enabled?: IntFilter<"ScheduledTask"> | number
+    archived?: IntFilter<"ScheduledTask"> | number
+    rule?: StringFilter<"ScheduledTask"> | string
+    createdAt?: StringFilter<"ScheduledTask"> | string
+    updatedAt?: StringFilter<"ScheduledTask"> | string
+    occurrences?: ScheduleOccurrenceListRelationFilter
+  }
+
+  export type ScheduledTaskOrderByWithRelationInput = {
+    id?: SortOrder
+    name?: SortOrder
+    prompt?: SortOrder
+    enabled?: SortOrder
+    archived?: SortOrder
+    rule?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+    occurrences?: ScheduleOccurrenceOrderByRelationAggregateInput
+  }
+
+  export type ScheduledTaskWhereUniqueInput = Prisma.AtLeast<{
+    id?: string
+    AND?: ScheduledTaskWhereInput | ScheduledTaskWhereInput[]
+    OR?: ScheduledTaskWhereInput[]
+    NOT?: ScheduledTaskWhereInput | ScheduledTaskWhereInput[]
+    name?: StringFilter<"ScheduledTask"> | string
+    prompt?: StringFilter<"ScheduledTask"> | string
+    enabled?: IntFilter<"ScheduledTask"> | number
+    archived?: IntFilter<"ScheduledTask"> | number
+    rule?: StringFilter<"ScheduledTask"> | string
+    createdAt?: StringFilter<"ScheduledTask"> | string
+    updatedAt?: StringFilter<"ScheduledTask"> | string
+    occurrences?: ScheduleOccurrenceListRelationFilter
+  }, "id">
+
+  export type ScheduledTaskOrderByWithAggregationInput = {
+    id?: SortOrder
+    name?: SortOrder
+    prompt?: SortOrder
+    enabled?: SortOrder
+    archived?: SortOrder
+    rule?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+    _count?: ScheduledTaskCountOrderByAggregateInput
+    _avg?: ScheduledTaskAvgOrderByAggregateInput
+    _max?: ScheduledTaskMaxOrderByAggregateInput
+    _min?: ScheduledTaskMinOrderByAggregateInput
+    _sum?: ScheduledTaskSumOrderByAggregateInput
+  }
+
+  export type ScheduledTaskScalarWhereWithAggregatesInput = {
+    AND?: ScheduledTaskScalarWhereWithAggregatesInput | ScheduledTaskScalarWhereWithAggregatesInput[]
+    OR?: ScheduledTaskScalarWhereWithAggregatesInput[]
+    NOT?: ScheduledTaskScalarWhereWithAggregatesInput | ScheduledTaskScalarWhereWithAggregatesInput[]
+    id?: StringWithAggregatesFilter<"ScheduledTask"> | string
+    name?: StringWithAggregatesFilter<"ScheduledTask"> | string
+    prompt?: StringWithAggregatesFilter<"ScheduledTask"> | string
+    enabled?: IntWithAggregatesFilter<"ScheduledTask"> | number
+    archived?: IntWithAggregatesFilter<"ScheduledTask"> | number
+    rule?: StringWithAggregatesFilter<"ScheduledTask"> | string
+    createdAt?: StringWithAggregatesFilter<"ScheduledTask"> | string
+    updatedAt?: StringWithAggregatesFilter<"ScheduledTask"> | string
+  }
+
+  export type ScheduleOccurrenceWhereInput = {
+    AND?: ScheduleOccurrenceWhereInput | ScheduleOccurrenceWhereInput[]
+    OR?: ScheduleOccurrenceWhereInput[]
+    NOT?: ScheduleOccurrenceWhereInput | ScheduleOccurrenceWhereInput[]
+    id?: StringFilter<"ScheduleOccurrence"> | string
+    scheduleId?: StringFilter<"ScheduleOccurrence"> | string
+    scheduledAt?: StringFilter<"ScheduleOccurrence"> | string
+    status?: StringFilter<"ScheduleOccurrence"> | string
+    taskId?: StringNullableFilter<"ScheduleOccurrence"> | string | null
+    triggerId?: StringNullableFilter<"ScheduleOccurrence"> | string | null
+    error?: StringNullableFilter<"ScheduleOccurrence"> | string | null
+    createdAt?: StringFilter<"ScheduleOccurrence"> | string
+    updatedAt?: StringFilter<"ScheduleOccurrence"> | string
+    schedule?: XOR<ScheduledTaskScalarRelationFilter, ScheduledTaskWhereInput>
+  }
+
+  export type ScheduleOccurrenceOrderByWithRelationInput = {
+    id?: SortOrder
+    scheduleId?: SortOrder
+    scheduledAt?: SortOrder
+    status?: SortOrder
+    taskId?: SortOrderInput | SortOrder
+    triggerId?: SortOrderInput | SortOrder
+    error?: SortOrderInput | SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+    schedule?: ScheduledTaskOrderByWithRelationInput
+  }
+
+  export type ScheduleOccurrenceWhereUniqueInput = Prisma.AtLeast<{
+    id?: string
+    scheduleId_scheduledAt?: ScheduleOccurrenceScheduleIdScheduledAtCompoundUniqueInput
+    AND?: ScheduleOccurrenceWhereInput | ScheduleOccurrenceWhereInput[]
+    OR?: ScheduleOccurrenceWhereInput[]
+    NOT?: ScheduleOccurrenceWhereInput | ScheduleOccurrenceWhereInput[]
+    scheduleId?: StringFilter<"ScheduleOccurrence"> | string
+    scheduledAt?: StringFilter<"ScheduleOccurrence"> | string
+    status?: StringFilter<"ScheduleOccurrence"> | string
+    taskId?: StringNullableFilter<"ScheduleOccurrence"> | string | null
+    triggerId?: StringNullableFilter<"ScheduleOccurrence"> | string | null
+    error?: StringNullableFilter<"ScheduleOccurrence"> | string | null
+    createdAt?: StringFilter<"ScheduleOccurrence"> | string
+    updatedAt?: StringFilter<"ScheduleOccurrence"> | string
+    schedule?: XOR<ScheduledTaskScalarRelationFilter, ScheduledTaskWhereInput>
+  }, "id" | "scheduleId_scheduledAt">
+
+  export type ScheduleOccurrenceOrderByWithAggregationInput = {
+    id?: SortOrder
+    scheduleId?: SortOrder
+    scheduledAt?: SortOrder
+    status?: SortOrder
+    taskId?: SortOrderInput | SortOrder
+    triggerId?: SortOrderInput | SortOrder
+    error?: SortOrderInput | SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+    _count?: ScheduleOccurrenceCountOrderByAggregateInput
+    _max?: ScheduleOccurrenceMaxOrderByAggregateInput
+    _min?: ScheduleOccurrenceMinOrderByAggregateInput
+  }
+
+  export type ScheduleOccurrenceScalarWhereWithAggregatesInput = {
+    AND?: ScheduleOccurrenceScalarWhereWithAggregatesInput | ScheduleOccurrenceScalarWhereWithAggregatesInput[]
+    OR?: ScheduleOccurrenceScalarWhereWithAggregatesInput[]
+    NOT?: ScheduleOccurrenceScalarWhereWithAggregatesInput | ScheduleOccurrenceScalarWhereWithAggregatesInput[]
+    id?: StringWithAggregatesFilter<"ScheduleOccurrence"> | string
+    scheduleId?: StringWithAggregatesFilter<"ScheduleOccurrence"> | string
+    scheduledAt?: StringWithAggregatesFilter<"ScheduleOccurrence"> | string
+    status?: StringWithAggregatesFilter<"ScheduleOccurrence"> | string
+    taskId?: StringNullableWithAggregatesFilter<"ScheduleOccurrence"> | string | null
+    triggerId?: StringNullableWithAggregatesFilter<"ScheduleOccurrence"> | string | null
+    error?: StringNullableWithAggregatesFilter<"ScheduleOccurrence"> | string | null
+    createdAt?: StringWithAggregatesFilter<"ScheduleOccurrence"> | string
+    updatedAt?: StringWithAggregatesFilter<"ScheduleOccurrence"> | string
   }
 
   export type WorkerDefinitionCreateInput = {
@@ -24151,6 +26794,170 @@ export namespace Prisma {
     updatedAt?: StringFieldUpdateOperationsInput | string
   }
 
+  export type ScheduledTaskCreateInput = {
+    id: string
+    name: string
+    prompt: string
+    enabled?: number
+    archived?: number
+    rule: string
+    createdAt: string
+    updatedAt: string
+    occurrences?: ScheduleOccurrenceCreateNestedManyWithoutScheduleInput
+  }
+
+  export type ScheduledTaskUncheckedCreateInput = {
+    id: string
+    name: string
+    prompt: string
+    enabled?: number
+    archived?: number
+    rule: string
+    createdAt: string
+    updatedAt: string
+    occurrences?: ScheduleOccurrenceUncheckedCreateNestedManyWithoutScheduleInput
+  }
+
+  export type ScheduledTaskUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    name?: StringFieldUpdateOperationsInput | string
+    prompt?: StringFieldUpdateOperationsInput | string
+    enabled?: IntFieldUpdateOperationsInput | number
+    archived?: IntFieldUpdateOperationsInput | number
+    rule?: StringFieldUpdateOperationsInput | string
+    createdAt?: StringFieldUpdateOperationsInput | string
+    updatedAt?: StringFieldUpdateOperationsInput | string
+    occurrences?: ScheduleOccurrenceUpdateManyWithoutScheduleNestedInput
+  }
+
+  export type ScheduledTaskUncheckedUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    name?: StringFieldUpdateOperationsInput | string
+    prompt?: StringFieldUpdateOperationsInput | string
+    enabled?: IntFieldUpdateOperationsInput | number
+    archived?: IntFieldUpdateOperationsInput | number
+    rule?: StringFieldUpdateOperationsInput | string
+    createdAt?: StringFieldUpdateOperationsInput | string
+    updatedAt?: StringFieldUpdateOperationsInput | string
+    occurrences?: ScheduleOccurrenceUncheckedUpdateManyWithoutScheduleNestedInput
+  }
+
+  export type ScheduledTaskCreateManyInput = {
+    id: string
+    name: string
+    prompt: string
+    enabled?: number
+    archived?: number
+    rule: string
+    createdAt: string
+    updatedAt: string
+  }
+
+  export type ScheduledTaskUpdateManyMutationInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    name?: StringFieldUpdateOperationsInput | string
+    prompt?: StringFieldUpdateOperationsInput | string
+    enabled?: IntFieldUpdateOperationsInput | number
+    archived?: IntFieldUpdateOperationsInput | number
+    rule?: StringFieldUpdateOperationsInput | string
+    createdAt?: StringFieldUpdateOperationsInput | string
+    updatedAt?: StringFieldUpdateOperationsInput | string
+  }
+
+  export type ScheduledTaskUncheckedUpdateManyInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    name?: StringFieldUpdateOperationsInput | string
+    prompt?: StringFieldUpdateOperationsInput | string
+    enabled?: IntFieldUpdateOperationsInput | number
+    archived?: IntFieldUpdateOperationsInput | number
+    rule?: StringFieldUpdateOperationsInput | string
+    createdAt?: StringFieldUpdateOperationsInput | string
+    updatedAt?: StringFieldUpdateOperationsInput | string
+  }
+
+  export type ScheduleOccurrenceCreateInput = {
+    id: string
+    scheduledAt: string
+    status?: string
+    taskId?: string | null
+    triggerId?: string | null
+    error?: string | null
+    createdAt: string
+    updatedAt: string
+    schedule: ScheduledTaskCreateNestedOneWithoutOccurrencesInput
+  }
+
+  export type ScheduleOccurrenceUncheckedCreateInput = {
+    id: string
+    scheduleId: string
+    scheduledAt: string
+    status?: string
+    taskId?: string | null
+    triggerId?: string | null
+    error?: string | null
+    createdAt: string
+    updatedAt: string
+  }
+
+  export type ScheduleOccurrenceUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    scheduledAt?: StringFieldUpdateOperationsInput | string
+    status?: StringFieldUpdateOperationsInput | string
+    taskId?: NullableStringFieldUpdateOperationsInput | string | null
+    triggerId?: NullableStringFieldUpdateOperationsInput | string | null
+    error?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: StringFieldUpdateOperationsInput | string
+    updatedAt?: StringFieldUpdateOperationsInput | string
+    schedule?: ScheduledTaskUpdateOneRequiredWithoutOccurrencesNestedInput
+  }
+
+  export type ScheduleOccurrenceUncheckedUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    scheduleId?: StringFieldUpdateOperationsInput | string
+    scheduledAt?: StringFieldUpdateOperationsInput | string
+    status?: StringFieldUpdateOperationsInput | string
+    taskId?: NullableStringFieldUpdateOperationsInput | string | null
+    triggerId?: NullableStringFieldUpdateOperationsInput | string | null
+    error?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: StringFieldUpdateOperationsInput | string
+    updatedAt?: StringFieldUpdateOperationsInput | string
+  }
+
+  export type ScheduleOccurrenceCreateManyInput = {
+    id: string
+    scheduleId: string
+    scheduledAt: string
+    status?: string
+    taskId?: string | null
+    triggerId?: string | null
+    error?: string | null
+    createdAt: string
+    updatedAt: string
+  }
+
+  export type ScheduleOccurrenceUpdateManyMutationInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    scheduledAt?: StringFieldUpdateOperationsInput | string
+    status?: StringFieldUpdateOperationsInput | string
+    taskId?: NullableStringFieldUpdateOperationsInput | string | null
+    triggerId?: NullableStringFieldUpdateOperationsInput | string | null
+    error?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: StringFieldUpdateOperationsInput | string
+    updatedAt?: StringFieldUpdateOperationsInput | string
+  }
+
+  export type ScheduleOccurrenceUncheckedUpdateManyInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    scheduleId?: StringFieldUpdateOperationsInput | string
+    scheduledAt?: StringFieldUpdateOperationsInput | string
+    status?: StringFieldUpdateOperationsInput | string
+    taskId?: NullableStringFieldUpdateOperationsInput | string | null
+    triggerId?: NullableStringFieldUpdateOperationsInput | string | null
+    error?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: StringFieldUpdateOperationsInput | string
+    updatedAt?: StringFieldUpdateOperationsInput | string
+  }
+
   export type StringFilter<$PrismaModel = never> = {
     equals?: string | StringFieldRefInput<$PrismaModel>
     in?: string[]
@@ -24959,6 +27766,105 @@ export namespace Prisma {
     updatedAt?: SortOrder
   }
 
+  export type ScheduleOccurrenceListRelationFilter = {
+    every?: ScheduleOccurrenceWhereInput
+    some?: ScheduleOccurrenceWhereInput
+    none?: ScheduleOccurrenceWhereInput
+  }
+
+  export type ScheduleOccurrenceOrderByRelationAggregateInput = {
+    _count?: SortOrder
+  }
+
+  export type ScheduledTaskCountOrderByAggregateInput = {
+    id?: SortOrder
+    name?: SortOrder
+    prompt?: SortOrder
+    enabled?: SortOrder
+    archived?: SortOrder
+    rule?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+  }
+
+  export type ScheduledTaskAvgOrderByAggregateInput = {
+    enabled?: SortOrder
+    archived?: SortOrder
+  }
+
+  export type ScheduledTaskMaxOrderByAggregateInput = {
+    id?: SortOrder
+    name?: SortOrder
+    prompt?: SortOrder
+    enabled?: SortOrder
+    archived?: SortOrder
+    rule?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+  }
+
+  export type ScheduledTaskMinOrderByAggregateInput = {
+    id?: SortOrder
+    name?: SortOrder
+    prompt?: SortOrder
+    enabled?: SortOrder
+    archived?: SortOrder
+    rule?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+  }
+
+  export type ScheduledTaskSumOrderByAggregateInput = {
+    enabled?: SortOrder
+    archived?: SortOrder
+  }
+
+  export type ScheduledTaskScalarRelationFilter = {
+    is?: ScheduledTaskWhereInput
+    isNot?: ScheduledTaskWhereInput
+  }
+
+  export type ScheduleOccurrenceScheduleIdScheduledAtCompoundUniqueInput = {
+    scheduleId: string
+    scheduledAt: string
+  }
+
+  export type ScheduleOccurrenceCountOrderByAggregateInput = {
+    id?: SortOrder
+    scheduleId?: SortOrder
+    scheduledAt?: SortOrder
+    status?: SortOrder
+    taskId?: SortOrder
+    triggerId?: SortOrder
+    error?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+  }
+
+  export type ScheduleOccurrenceMaxOrderByAggregateInput = {
+    id?: SortOrder
+    scheduleId?: SortOrder
+    scheduledAt?: SortOrder
+    status?: SortOrder
+    taskId?: SortOrder
+    triggerId?: SortOrder
+    error?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+  }
+
+  export type ScheduleOccurrenceMinOrderByAggregateInput = {
+    id?: SortOrder
+    scheduleId?: SortOrder
+    scheduledAt?: SortOrder
+    status?: SortOrder
+    taskId?: SortOrder
+    triggerId?: SortOrder
+    error?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+  }
+
   export type StringFieldUpdateOperationsInput = {
     set?: string
   }
@@ -25209,6 +28115,62 @@ export namespace Prisma {
     upsert?: TriggerUpsertWithoutInboxInput
     connect?: TriggerWhereUniqueInput
     update?: XOR<XOR<TriggerUpdateToOneWithWhereWithoutInboxInput, TriggerUpdateWithoutInboxInput>, TriggerUncheckedUpdateWithoutInboxInput>
+  }
+
+  export type ScheduleOccurrenceCreateNestedManyWithoutScheduleInput = {
+    create?: XOR<ScheduleOccurrenceCreateWithoutScheduleInput, ScheduleOccurrenceUncheckedCreateWithoutScheduleInput> | ScheduleOccurrenceCreateWithoutScheduleInput[] | ScheduleOccurrenceUncheckedCreateWithoutScheduleInput[]
+    connectOrCreate?: ScheduleOccurrenceCreateOrConnectWithoutScheduleInput | ScheduleOccurrenceCreateOrConnectWithoutScheduleInput[]
+    createMany?: ScheduleOccurrenceCreateManyScheduleInputEnvelope
+    connect?: ScheduleOccurrenceWhereUniqueInput | ScheduleOccurrenceWhereUniqueInput[]
+  }
+
+  export type ScheduleOccurrenceUncheckedCreateNestedManyWithoutScheduleInput = {
+    create?: XOR<ScheduleOccurrenceCreateWithoutScheduleInput, ScheduleOccurrenceUncheckedCreateWithoutScheduleInput> | ScheduleOccurrenceCreateWithoutScheduleInput[] | ScheduleOccurrenceUncheckedCreateWithoutScheduleInput[]
+    connectOrCreate?: ScheduleOccurrenceCreateOrConnectWithoutScheduleInput | ScheduleOccurrenceCreateOrConnectWithoutScheduleInput[]
+    createMany?: ScheduleOccurrenceCreateManyScheduleInputEnvelope
+    connect?: ScheduleOccurrenceWhereUniqueInput | ScheduleOccurrenceWhereUniqueInput[]
+  }
+
+  export type ScheduleOccurrenceUpdateManyWithoutScheduleNestedInput = {
+    create?: XOR<ScheduleOccurrenceCreateWithoutScheduleInput, ScheduleOccurrenceUncheckedCreateWithoutScheduleInput> | ScheduleOccurrenceCreateWithoutScheduleInput[] | ScheduleOccurrenceUncheckedCreateWithoutScheduleInput[]
+    connectOrCreate?: ScheduleOccurrenceCreateOrConnectWithoutScheduleInput | ScheduleOccurrenceCreateOrConnectWithoutScheduleInput[]
+    upsert?: ScheduleOccurrenceUpsertWithWhereUniqueWithoutScheduleInput | ScheduleOccurrenceUpsertWithWhereUniqueWithoutScheduleInput[]
+    createMany?: ScheduleOccurrenceCreateManyScheduleInputEnvelope
+    set?: ScheduleOccurrenceWhereUniqueInput | ScheduleOccurrenceWhereUniqueInput[]
+    disconnect?: ScheduleOccurrenceWhereUniqueInput | ScheduleOccurrenceWhereUniqueInput[]
+    delete?: ScheduleOccurrenceWhereUniqueInput | ScheduleOccurrenceWhereUniqueInput[]
+    connect?: ScheduleOccurrenceWhereUniqueInput | ScheduleOccurrenceWhereUniqueInput[]
+    update?: ScheduleOccurrenceUpdateWithWhereUniqueWithoutScheduleInput | ScheduleOccurrenceUpdateWithWhereUniqueWithoutScheduleInput[]
+    updateMany?: ScheduleOccurrenceUpdateManyWithWhereWithoutScheduleInput | ScheduleOccurrenceUpdateManyWithWhereWithoutScheduleInput[]
+    deleteMany?: ScheduleOccurrenceScalarWhereInput | ScheduleOccurrenceScalarWhereInput[]
+  }
+
+  export type ScheduleOccurrenceUncheckedUpdateManyWithoutScheduleNestedInput = {
+    create?: XOR<ScheduleOccurrenceCreateWithoutScheduleInput, ScheduleOccurrenceUncheckedCreateWithoutScheduleInput> | ScheduleOccurrenceCreateWithoutScheduleInput[] | ScheduleOccurrenceUncheckedCreateWithoutScheduleInput[]
+    connectOrCreate?: ScheduleOccurrenceCreateOrConnectWithoutScheduleInput | ScheduleOccurrenceCreateOrConnectWithoutScheduleInput[]
+    upsert?: ScheduleOccurrenceUpsertWithWhereUniqueWithoutScheduleInput | ScheduleOccurrenceUpsertWithWhereUniqueWithoutScheduleInput[]
+    createMany?: ScheduleOccurrenceCreateManyScheduleInputEnvelope
+    set?: ScheduleOccurrenceWhereUniqueInput | ScheduleOccurrenceWhereUniqueInput[]
+    disconnect?: ScheduleOccurrenceWhereUniqueInput | ScheduleOccurrenceWhereUniqueInput[]
+    delete?: ScheduleOccurrenceWhereUniqueInput | ScheduleOccurrenceWhereUniqueInput[]
+    connect?: ScheduleOccurrenceWhereUniqueInput | ScheduleOccurrenceWhereUniqueInput[]
+    update?: ScheduleOccurrenceUpdateWithWhereUniqueWithoutScheduleInput | ScheduleOccurrenceUpdateWithWhereUniqueWithoutScheduleInput[]
+    updateMany?: ScheduleOccurrenceUpdateManyWithWhereWithoutScheduleInput | ScheduleOccurrenceUpdateManyWithWhereWithoutScheduleInput[]
+    deleteMany?: ScheduleOccurrenceScalarWhereInput | ScheduleOccurrenceScalarWhereInput[]
+  }
+
+  export type ScheduledTaskCreateNestedOneWithoutOccurrencesInput = {
+    create?: XOR<ScheduledTaskCreateWithoutOccurrencesInput, ScheduledTaskUncheckedCreateWithoutOccurrencesInput>
+    connectOrCreate?: ScheduledTaskCreateOrConnectWithoutOccurrencesInput
+    connect?: ScheduledTaskWhereUniqueInput
+  }
+
+  export type ScheduledTaskUpdateOneRequiredWithoutOccurrencesNestedInput = {
+    create?: XOR<ScheduledTaskCreateWithoutOccurrencesInput, ScheduledTaskUncheckedCreateWithoutOccurrencesInput>
+    connectOrCreate?: ScheduledTaskCreateOrConnectWithoutOccurrencesInput
+    upsert?: ScheduledTaskUpsertWithoutOccurrencesInput
+    connect?: ScheduledTaskWhereUniqueInput
+    update?: XOR<XOR<ScheduledTaskUpdateToOneWithWhereWithoutOccurrencesInput, ScheduledTaskUpdateWithoutOccurrencesInput>, ScheduledTaskUncheckedUpdateWithoutOccurrencesInput>
   }
 
   export type NestedStringFilter<$PrismaModel = never> = {
@@ -25795,6 +28757,128 @@ export namespace Prisma {
     createdAt?: StringFieldUpdateOperationsInput | string
   }
 
+  export type ScheduleOccurrenceCreateWithoutScheduleInput = {
+    id: string
+    scheduledAt: string
+    status?: string
+    taskId?: string | null
+    triggerId?: string | null
+    error?: string | null
+    createdAt: string
+    updatedAt: string
+  }
+
+  export type ScheduleOccurrenceUncheckedCreateWithoutScheduleInput = {
+    id: string
+    scheduledAt: string
+    status?: string
+    taskId?: string | null
+    triggerId?: string | null
+    error?: string | null
+    createdAt: string
+    updatedAt: string
+  }
+
+  export type ScheduleOccurrenceCreateOrConnectWithoutScheduleInput = {
+    where: ScheduleOccurrenceWhereUniqueInput
+    create: XOR<ScheduleOccurrenceCreateWithoutScheduleInput, ScheduleOccurrenceUncheckedCreateWithoutScheduleInput>
+  }
+
+  export type ScheduleOccurrenceCreateManyScheduleInputEnvelope = {
+    data: ScheduleOccurrenceCreateManyScheduleInput | ScheduleOccurrenceCreateManyScheduleInput[]
+  }
+
+  export type ScheduleOccurrenceUpsertWithWhereUniqueWithoutScheduleInput = {
+    where: ScheduleOccurrenceWhereUniqueInput
+    update: XOR<ScheduleOccurrenceUpdateWithoutScheduleInput, ScheduleOccurrenceUncheckedUpdateWithoutScheduleInput>
+    create: XOR<ScheduleOccurrenceCreateWithoutScheduleInput, ScheduleOccurrenceUncheckedCreateWithoutScheduleInput>
+  }
+
+  export type ScheduleOccurrenceUpdateWithWhereUniqueWithoutScheduleInput = {
+    where: ScheduleOccurrenceWhereUniqueInput
+    data: XOR<ScheduleOccurrenceUpdateWithoutScheduleInput, ScheduleOccurrenceUncheckedUpdateWithoutScheduleInput>
+  }
+
+  export type ScheduleOccurrenceUpdateManyWithWhereWithoutScheduleInput = {
+    where: ScheduleOccurrenceScalarWhereInput
+    data: XOR<ScheduleOccurrenceUpdateManyMutationInput, ScheduleOccurrenceUncheckedUpdateManyWithoutScheduleInput>
+  }
+
+  export type ScheduleOccurrenceScalarWhereInput = {
+    AND?: ScheduleOccurrenceScalarWhereInput | ScheduleOccurrenceScalarWhereInput[]
+    OR?: ScheduleOccurrenceScalarWhereInput[]
+    NOT?: ScheduleOccurrenceScalarWhereInput | ScheduleOccurrenceScalarWhereInput[]
+    id?: StringFilter<"ScheduleOccurrence"> | string
+    scheduleId?: StringFilter<"ScheduleOccurrence"> | string
+    scheduledAt?: StringFilter<"ScheduleOccurrence"> | string
+    status?: StringFilter<"ScheduleOccurrence"> | string
+    taskId?: StringNullableFilter<"ScheduleOccurrence"> | string | null
+    triggerId?: StringNullableFilter<"ScheduleOccurrence"> | string | null
+    error?: StringNullableFilter<"ScheduleOccurrence"> | string | null
+    createdAt?: StringFilter<"ScheduleOccurrence"> | string
+    updatedAt?: StringFilter<"ScheduleOccurrence"> | string
+  }
+
+  export type ScheduledTaskCreateWithoutOccurrencesInput = {
+    id: string
+    name: string
+    prompt: string
+    enabled?: number
+    archived?: number
+    rule: string
+    createdAt: string
+    updatedAt: string
+  }
+
+  export type ScheduledTaskUncheckedCreateWithoutOccurrencesInput = {
+    id: string
+    name: string
+    prompt: string
+    enabled?: number
+    archived?: number
+    rule: string
+    createdAt: string
+    updatedAt: string
+  }
+
+  export type ScheduledTaskCreateOrConnectWithoutOccurrencesInput = {
+    where: ScheduledTaskWhereUniqueInput
+    create: XOR<ScheduledTaskCreateWithoutOccurrencesInput, ScheduledTaskUncheckedCreateWithoutOccurrencesInput>
+  }
+
+  export type ScheduledTaskUpsertWithoutOccurrencesInput = {
+    update: XOR<ScheduledTaskUpdateWithoutOccurrencesInput, ScheduledTaskUncheckedUpdateWithoutOccurrencesInput>
+    create: XOR<ScheduledTaskCreateWithoutOccurrencesInput, ScheduledTaskUncheckedCreateWithoutOccurrencesInput>
+    where?: ScheduledTaskWhereInput
+  }
+
+  export type ScheduledTaskUpdateToOneWithWhereWithoutOccurrencesInput = {
+    where?: ScheduledTaskWhereInput
+    data: XOR<ScheduledTaskUpdateWithoutOccurrencesInput, ScheduledTaskUncheckedUpdateWithoutOccurrencesInput>
+  }
+
+  export type ScheduledTaskUpdateWithoutOccurrencesInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    name?: StringFieldUpdateOperationsInput | string
+    prompt?: StringFieldUpdateOperationsInput | string
+    enabled?: IntFieldUpdateOperationsInput | number
+    archived?: IntFieldUpdateOperationsInput | number
+    rule?: StringFieldUpdateOperationsInput | string
+    createdAt?: StringFieldUpdateOperationsInput | string
+    updatedAt?: StringFieldUpdateOperationsInput | string
+  }
+
+  export type ScheduledTaskUncheckedUpdateWithoutOccurrencesInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    name?: StringFieldUpdateOperationsInput | string
+    prompt?: StringFieldUpdateOperationsInput | string
+    enabled?: IntFieldUpdateOperationsInput | number
+    archived?: IntFieldUpdateOperationsInput | number
+    rule?: StringFieldUpdateOperationsInput | string
+    createdAt?: StringFieldUpdateOperationsInput | string
+    updatedAt?: StringFieldUpdateOperationsInput | string
+  }
+
   export type SkillFileCreateManySkillInput = {
     path: string
     content: Bytes
@@ -25915,6 +28999,50 @@ export namespace Prisma {
     status?: StringFieldUpdateOperationsInput | string
     inputTokens?: NullableIntFieldUpdateOperationsInput | number | null
     outputTokens?: NullableIntFieldUpdateOperationsInput | number | null
+    createdAt?: StringFieldUpdateOperationsInput | string
+    updatedAt?: StringFieldUpdateOperationsInput | string
+  }
+
+  export type ScheduleOccurrenceCreateManyScheduleInput = {
+    id: string
+    scheduledAt: string
+    status?: string
+    taskId?: string | null
+    triggerId?: string | null
+    error?: string | null
+    createdAt: string
+    updatedAt: string
+  }
+
+  export type ScheduleOccurrenceUpdateWithoutScheduleInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    scheduledAt?: StringFieldUpdateOperationsInput | string
+    status?: StringFieldUpdateOperationsInput | string
+    taskId?: NullableStringFieldUpdateOperationsInput | string | null
+    triggerId?: NullableStringFieldUpdateOperationsInput | string | null
+    error?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: StringFieldUpdateOperationsInput | string
+    updatedAt?: StringFieldUpdateOperationsInput | string
+  }
+
+  export type ScheduleOccurrenceUncheckedUpdateWithoutScheduleInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    scheduledAt?: StringFieldUpdateOperationsInput | string
+    status?: StringFieldUpdateOperationsInput | string
+    taskId?: NullableStringFieldUpdateOperationsInput | string | null
+    triggerId?: NullableStringFieldUpdateOperationsInput | string | null
+    error?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: StringFieldUpdateOperationsInput | string
+    updatedAt?: StringFieldUpdateOperationsInput | string
+  }
+
+  export type ScheduleOccurrenceUncheckedUpdateManyWithoutScheduleInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    scheduledAt?: StringFieldUpdateOperationsInput | string
+    status?: StringFieldUpdateOperationsInput | string
+    taskId?: NullableStringFieldUpdateOperationsInput | string | null
+    triggerId?: NullableStringFieldUpdateOperationsInput | string | null
+    error?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: StringFieldUpdateOperationsInput | string
     updatedAt?: StringFieldUpdateOperationsInput | string
   }

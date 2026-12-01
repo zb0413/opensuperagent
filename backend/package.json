@@ -26,6 +26,7 @@
     "@earendil-works/pi-ai": "^1.5.2",
     "@larksuiteoapi/node-sdk": "^1.76.0",
     "@tomsun28/pizza": "0.5.2",
+    "cron-parser": "^5.10.7",
     "@prisma/client": "^6.5.0",
     "prisma": "^6.5.0",
     "yaml": "^2.7.1",

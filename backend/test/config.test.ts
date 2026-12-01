@@ -112,6 +112,32 @@ it("keeps configs without a connections section unchanged", (t) => {
   assert.equal(loadConfig(file).connections, undefined);
 });
 
+it("expands ${VAR:-fallback} with the fallback when the variable is unset or empty", (t) => {
+  const name = "OSA_TEST_FALLBACK_TOKEN";
+  const previous = process.env[name];
+  delete process.env[name];
+  t.after(() => {
+    if (previous === undefined) delete process.env[name];
+    else process.env[name] = previous;
+  });
+  const file = configFile(
+    [
+      "connections:",
+      "  github:",
+      `    token: "\${${name}:- default-token}"`,
+      "",
+    ].join("\n"),
+    (fn) => t.after(fn),
+  );
+  assert.equal(loadConfig(file).connections?.github.token, "default-token");
+
+  process.env[name] = "resolved-token";
+  assert.equal(loadConfig(file).connections?.github.token, "resolved-token");
+
+  process.env[name] = "";
+  assert.equal(loadConfig(file).connections?.github.token, "default-token");
+});
+
 it("parses model providers with env expansion and per-role overrides", (t) => {
   const name = "OSA_TEST_MODEL_KEY";
   const previous = process.env[name];

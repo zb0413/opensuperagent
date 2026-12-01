@@ -12,6 +12,7 @@ import {
   type ModelSelection,
   type Provider,
 } from "./settings/store.js";
+import { expandEnvReferences } from "./env.js";
 export type { ModelParams } from "./settings/store.js";
 
 export const DEFAULT_DATA_ROOT = "~/.opensuperagent";
@@ -183,32 +184,6 @@ export function modelSeedFromConfig(config: AppConfig): {
       watchdog: selection(config.watchdog.provider, config.watchdog.model),
     },
   };
-}
-
-const envReference = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
-
-/** Expand `${ENV_VAR}` in string values. Referenced values are not rescanned. */
-function expandEnvReferences(value: unknown, path: string): unknown {
-  if (typeof value === "string") {
-    return value.replace(envReference, (_match, name: string) => {
-      const resolved = process.env[name];
-      if (resolved === undefined)
-        throw new Error(
-          `Missing environment variable ${name} referenced at ${path}`,
-        );
-      return resolved;
-    });
-  }
-  if (Array.isArray(value))
-    return value.map((item, i) => expandEnvReferences(item, `${path}[${i}]`));
-  if (value && typeof value === "object")
-    return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [
-        key,
-        expandEnvReferences(item, `${path}.${key}`),
-      ]),
-    );
-  return value;
 }
 
 /**

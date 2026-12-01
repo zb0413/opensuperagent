@@ -202,6 +202,59 @@ export interface SystemInfo {
   skills: number;
   agent: string;
 }
+export interface ScheduleRuleInput {
+  mode: "form" | "cron";
+  timeZone: string;
+  cron?: string;
+  form?: {
+    kind: "daily" | "weekly" | "interval";
+    atTime?: string;
+    weekdays?: number[];
+    everyMinutes?: number;
+  };
+}
+
+export interface ScheduleView {
+  id: string;
+  name: string;
+  prompt: string;
+  enabled: boolean;
+  rule: ScheduleRuleInput;
+  nextRunAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ScheduleOccurrenceStatus =
+  | "pending"
+  | "running"
+  | "success"
+  | "failed"
+  | "skipped";
+
+export interface CalendarDayOccurrence {
+  scheduleId: string;
+  scheduleName: string;
+  scheduledAt: string;
+  status: ScheduleOccurrenceStatus;
+  taskId: string | null;
+  error: string | null;
+}
+
+export interface CalendarDayResponse {
+  view: "day";
+  date: string;
+  timeZone: string;
+  occurrences: CalendarDayOccurrence[];
+}
+
+export interface CalendarWeekResponse {
+  view: "week";
+  startDate: string;
+  timeZone: string;
+  days: { date: string; success: number; failed: number; planned: number }[];
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -394,6 +447,57 @@ export const api = {
     }),
   stop: (id: string) =>
     req(`/api/tasks/${id}/stop`, { method: "POST", body: "{}" }),
+  schedules: () => req<{ schedules: ScheduleView[] }>("/api/schedules"),
+  createSchedule: (input: {
+    name: string;
+    prompt: string;
+    rule: ScheduleRuleInput;
+    enabled?: boolean;
+  }) =>
+    req<{ schedule: ScheduleView }>("/api/schedules", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  previewScheduleRule: (rule: ScheduleRuleInput) =>
+    req<{ times: string[] }>("/api/schedules/preview", {
+      method: "POST",
+      body: JSON.stringify({ rule }),
+    }),
+  updateSchedule: (
+    id: string,
+    patch: Partial<{
+      name: string;
+      prompt: string;
+      rule: ScheduleRuleInput;
+      enabled: boolean;
+    }>,
+  ) =>
+    req<{ schedule: ScheduleView }>(`/api/schedules/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: JSON.stringify(patch),
+    }),
+  setScheduleEnabled: (id: string, enabled: boolean) =>
+    req<{ schedule: ScheduleView }>(
+      `/api/schedules/${encodeURIComponent(id)}/enable`,
+      { method: "POST", body: JSON.stringify({ enabled }) },
+    ),
+  runSchedule: (id: string) =>
+    req<{ occurrenceId: string; scheduledAt: string; triggerId: string }>(
+      `/api/schedules/${encodeURIComponent(id)}/run`,
+      { method: "POST", body: "{}" },
+    ),
+  deleteSchedule: (id: string) =>
+    req<{ ok: boolean }>(`/api/schedules/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  calendarDay: (date: string, timeZone: string) =>
+    req<CalendarDayResponse>(
+      `/api/calendar?view=day&date=${encodeURIComponent(date)}&timeZone=${encodeURIComponent(timeZone)}`,
+    ),
+  calendarWeek: (date: string, timeZone: string) =>
+    req<CalendarWeekResponse>(
+      `/api/calendar?view=week&date=${encodeURIComponent(date)}&timeZone=${encodeURIComponent(timeZone)}`,
+    ),
   system: () => req<SystemInfo>("/api/system"),
 };
 // Polling also covers state changes without journal events and authenticated deployments.

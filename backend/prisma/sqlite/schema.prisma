@@ -232,3 +232,35 @@ model Settings {
 
   @@map("settings")
 }
+
+model ScheduledTask {
+  id        String                @id
+  name      String
+  prompt    String
+  enabled   Int                   @default(1)
+  archived  Int                   @default(0)
+  rule      String
+  createdAt String                @map("created_at")
+  updatedAt String                @map("updated_at")
+  occurrences ScheduleOccurrence[]
+
+  @@index([enabled, archived], map: "scheduled_tasks_enabled_archived")
+  @@map("scheduled_tasks")
+}
+
+model ScheduleOccurrence {
+  id          String        @id
+  scheduleId  String        @map("schedule_id")
+  scheduledAt String        @map("scheduled_at")
+  status      String        @default("pending")
+  taskId      String?       @map("task_id")
+  triggerId   String?       @map("trigger_id")
+  error       String?
+  createdAt   String        @map("created_at")
+  updatedAt   String        @map("updated_at")
+  schedule    ScheduledTask @relation(fields: [scheduleId], references: [id])
+
+  @@unique([scheduleId, scheduledAt])
+  @@index([scheduledAt, status], map: "schedule_occurrences_scheduled_status")
+  @@map("schedule_occurrences")
+}

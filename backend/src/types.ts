@@ -210,3 +210,56 @@ export interface IngressInput {
   /** Control command, e.g. stop. */
   control?: { kind: "stop"; taskId: string } | null;
 }
+
+export type ScheduleRuleMode = "form" | "cron";
+export type ScheduleFormKind = "daily" | "weekly" | "interval";
+
+export interface ScheduleFormRule {
+  kind: ScheduleFormKind;
+  /** Local wall-clock time (HH:mm) in rule.timeZone. */
+  atTime?: string;
+  /** 0 = Sunday, 6 = Saturday. */
+  weekdays?: number[];
+  everyMinutes?: number;
+}
+
+export interface ScheduleRuleInput {
+  mode: ScheduleRuleMode;
+  timeZone: string;
+  cron?: string;
+  form?: ScheduleFormRule;
+}
+
+export type ScheduleOccurrenceStatus =
+  | "pending"
+  | "running"
+  | "success"
+  | "failed"
+  | "skipped";
+
+export interface ScheduledTask {
+  id: string;
+  name: string;
+  prompt: string;
+  enabled: boolean;
+  archived: boolean;
+  rule: ScheduleRuleInput;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ScheduleOccurrence {
+  id: string;
+  scheduleId: string;
+  scheduledAt: string;
+  status: ScheduleOccurrenceStatus;
+  taskId: string | null;
+  triggerId: string | null;
+  error: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ScheduleOccurrenceView extends ScheduleOccurrence {
+  scheduleName: string;
+}

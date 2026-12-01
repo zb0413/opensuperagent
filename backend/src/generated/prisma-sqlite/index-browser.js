@@ -287,6 +287,29 @@ exports.Prisma.SettingsScalarFieldEnum = {
   updatedAt: 'updatedAt'
 };
 
+exports.Prisma.ScheduledTaskScalarFieldEnum = {
+  id: 'id',
+  name: 'name',
+  prompt: 'prompt',
+  enabled: 'enabled',
+  archived: 'archived',
+  rule: 'rule',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+};
+
+exports.Prisma.ScheduleOccurrenceScalarFieldEnum = {
+  id: 'id',
+  scheduleId: 'scheduleId',
+  scheduledAt: 'scheduledAt',
+  status: 'status',
+  taskId: 'taskId',
+  triggerId: 'triggerId',
+  error: 'error',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+};
+
 exports.Prisma.SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -316,7 +339,9 @@ exports.Prisma.ModelName = {
   Thread: 'Thread',
   ThreadEvent: 'ThreadEvent',
   AgentRunReceipt: 'AgentRunReceipt',
-  Settings: 'Settings'
+  Settings: 'Settings',
+  ScheduledTask: 'ScheduledTask',
+  ScheduleOccurrence: 'ScheduleOccurrence'
 };
 
 /**

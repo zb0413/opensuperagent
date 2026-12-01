@@ -21,10 +21,12 @@ import {
   ArrowUpRightIcon,
   ArrowsSplitIcon,
   BooksIcon,
+  CalendarBlankIcon,
   CaretRightIcon,
   ChatCircleIcon,
   CheckCircleIcon,
   CircleNotchIcon,
+  ClockIcon,
   CommandIcon,
   CpuIcon,
   GearSixIcon,
@@ -69,6 +71,16 @@ const RouterPage = lazy(() =>
 const AiChatPage = lazy(() =>
   import("./pages/AiChatPage").then((module) => ({ default: module.AiChatPage })),
 );
+const SchedulesPage = lazy(() =>
+  import("./pages/SchedulesPage").then((module) => ({
+    default: module.SchedulesPage,
+  })),
+);
+const CalendarPage = lazy(() =>
+  import("./pages/CalendarPage").then((module) => ({
+    default: module.CalendarPage,
+  })),
+);
 const FlowCanvas = lazy(() =>
   import("./components/FlowCanvas").then((module) => ({
     default: module.FlowCanvas,
@@ -85,6 +97,8 @@ type Page =
   | "overview"
   | "aichat"
   | "tasks"
+  | "schedules"
+  | "calendar"
   | "router"
   | "workers"
   | "skills"
@@ -112,6 +126,18 @@ const pages: {
     id: "tasks",
     label: "nav.tasks",
     icon: StackIcon,
+    group: "nav.groupWorkspace",
+  },
+  {
+    id: "schedules",
+    label: "nav.schedules",
+    icon: ClockIcon,
+    group: "nav.groupWorkspace",
+  },
+  {
+    id: "calendar",
+    label: "nav.calendar",
+    icon: CalendarBlankIcon,
     group: "nav.groupWorkspace",
   },
   {
@@ -561,6 +587,22 @@ export default function App() {
                   onTask={openTask}
                   onCreate={() => setNewRequest(true)}
                 />
+              )}
+              {page === "schedules" && (
+                <Suspense fallback={<div className="page-loading"><CircleNotchIcon className="spin" size={26} /></div>}>
+                  <SchedulesPage
+                    notify={notify}
+                    onCalendar={() => navigate("calendar")}
+                  />
+                </Suspense>
+              )}
+              {page === "calendar" && (
+                <Suspense fallback={<div className="page-loading"><CircleNotchIcon className="spin" size={26} /></div>}>
+                  <CalendarPage
+                    onTask={openTask}
+                    onSchedules={() => navigate("schedules")}
+                  />
+                </Suspense>
               )}
               {page === "router" && (
                 <Suspense fallback={<div className="page-loading"><CircleNotchIcon className="spin" size={26} /></div>}>

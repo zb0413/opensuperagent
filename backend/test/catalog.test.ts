@@ -1,11 +1,12 @@
 import { it } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync, writeFileSync } from "node:fs";
+import { readFileSync, existsSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { loadSkillsFromDir } from "@tomsun28/pizza";
 import { temporaryApp } from "./helpers/harness.js";
-import { importDefinitionFile } from "../src/catalog/import.js";
+import { importDefinitionFile, parseDefinitionFile } from "../src/catalog/import.js";
 
 function pythonCommand(): string {
   for (const command of ["python3", "python"]) {
@@ -115,4 +116,44 @@ it("rejects deprecated imported tools with a migration message and leaves the in
       assert.deepEqual(await h.app.store.catalog.getDefinition(base.id), base);
     }
   } finally { await h.close(); }
+});
+
+it("expands environment references with defaults in worker definition files", (t) => {
+  const names = ["OSA_TEST_DEF_MODEL", "OSA_TEST_DEF_PROVIDER"];
+  const previous = new Map(names.map((name) => [name, process.env[name]]));
+  delete process.env.OSA_TEST_DEF_MODEL;
+  delete process.env.OSA_TEST_DEF_PROVIDER;
+  t.after(() => {
+    for (const [name, value] of previous) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+
+  const dir = mkdtempSync(join(tmpdir(), "osa-def-env-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, "probe.yaml");
+  writeFileSync(
+    path,
+    [
+      "id: probe",
+      "description: probe",
+      "systemPrompt: probe",
+      'model: "${OSA_TEST_DEF_MODEL:- fallback-model}"',
+      'provider: "${OSA_TEST_DEF_PROVIDER:- fallback-provider}"',
+      "tools: [_read]",
+      "skills: []",
+      "",
+    ].join("\n"),
+  );
+
+  const spec = parseDefinitionFile(path);
+  assert.equal(spec.model, "fallback-model");
+  assert.equal(spec.provider, "fallback-provider");
+
+  process.env.OSA_TEST_DEF_MODEL = "custom-model";
+  process.env.OSA_TEST_DEF_PROVIDER = "custom-provider";
+  const resolved = parseDefinitionFile(path);
+  assert.equal(resolved.model, "custom-model");
+  assert.equal(resolved.provider, "custom-provider");
 });

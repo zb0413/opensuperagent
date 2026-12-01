@@ -12,6 +12,7 @@ import { parse as parseYaml } from "yaml";
 import type { Store } from "../storage/index.js";
 import type { WorkerDefinitionSpec } from "../types.js";
 import { validateWorkerTools } from "../worker/definition.js";
+import { expandEnvReferences } from "../env.js";
 
 export function parseSkillFrontmatter(content: string): {
   name: string;
@@ -51,9 +52,9 @@ function isYamlDefinition(name: string): boolean {
 
 export function parseDefinitionFile(filePath: string): WorkerDefinitionSpec {
   const raw = readFileSync(filePath, "utf8");
-  const spec = (isYamlDefinition(filePath) ? parseYaml(raw) : JSON.parse(raw)) as WorkerDefinitionSpec;
-  if (!spec || typeof spec !== "object") throw new Error(`Invalid worker definition: ${filePath}`);
-  return spec;
+  const parsed = (isYamlDefinition(filePath) ? parseYaml(raw) : JSON.parse(raw)) as WorkerDefinitionSpec;
+  if (!parsed || typeof parsed !== "object") throw new Error(`Invalid worker definition: ${filePath}`);
+  return expandEnvReferences(parsed, filePath) as WorkerDefinitionSpec;
 }
 
 export async function importDefinitionFile(

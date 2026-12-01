@@ -10,6 +10,8 @@ import { Store } from "./storage/index.js";
 import { Ingress } from "./ingress/index.js";
 import { DeliveryService } from "./delivery/index.js";
 import { ConsoleChannelIngress } from "./channels/index.js";
+import { ScheduledChannelIngress } from "./channels/scheduled.js";
+import { Scheduler, type ScheduledSubmitInput } from "./scheduler/index.js";
 import { WorkspaceManager, CommandRunner } from "./execution/index.js";
 import {
   SessionManager,
@@ -60,6 +62,8 @@ export class App {
   readonly ingress: Ingress;
   readonly delivery: DeliveryService;
   readonly console: ConsoleChannelIngress;
+  readonly scheduled: ScheduledChannelIngress;
+  readonly scheduler: Scheduler;
   readonly workspaces: WorkspaceManager;
   readonly runner: CommandRunner;
   readonly sessions: SessionManager;
@@ -144,6 +148,8 @@ export class App {
     this.delivery.register(this.adapters.feishu);
     this.delivery.register(this.adapters.webhook);
     this.console = new ConsoleChannelIngress(this.ingress);
+    this.scheduled = new ScheduledChannelIngress(this.ingress);
+    this.scheduler = new Scheduler(this.store, (input) => this.submitScheduled(input));
     this.workspaces = new WorkspaceManager(this.paths);
     this.runner = new CommandRunner(this.store, this.paths, config);
 
@@ -317,6 +323,7 @@ export class App {
     await this.delivery.flushPending();
 
     this.supervisor.start();
+    this.scheduler.start();
     this.feishuConnection.reconcile();
     this.pumpTimer = setInterval(() => {
       void this.pump();
@@ -339,6 +346,7 @@ export class App {
     }
     this.stopping = true;
     this.feishuConnection.stop();
+    this.scheduler.stop();
     this.supervisor.stop();
     await this.sessions.closeAll();
     await Promise.allSettled([...this.pendingPumps]);
@@ -383,6 +391,22 @@ export class App {
     ) {
       await this.handleStop(result.decision.taskId);
     }
+    return result;
+  }
+
+  async submitScheduled(input: ScheduledSubmitInput): Promise<IngressResult> {
+    const result = await this.scheduled.submit(input);
+    this.events.emit({
+      scope: "system",
+      kind: "scheduled",
+      summary: `Scheduled task ${input.scheduleId} fired at ${input.scheduledAt}`,
+      payload: {
+        scheduleId: input.scheduleId,
+        scheduledAt: input.scheduledAt,
+        triggerId: result.trigger.id,
+        duplicate: result.duplicate,
+      },
+    });
     return result;
   }
 
