@@ -65,6 +65,18 @@ router:
 execution:
   exec_timeout_sec: 120
   default_deadline_sec: 1800
+  # AgentOS runs an in-process VM for Worker file tools and shell commands.
+  # AgentOS is mandatory: when VM creation fails, sessions fail closed.
+  sandbox:
+    provider: agentos
+    failClosed: true
+    vmRoot: /home/agentos
+    workspaceMount: /workspace
+    skillsMount: /skills
+    commandTimeoutMs: 120000
+    envAllowlist: [PATH, LANG, LC_ALL, TERM]
+    # Host-dir mounts persist VM writes directly; reserved for other backends.
+    syncBackOnWrite: true
 
 supervisor:
   # Default agent runtime for router, watchdog and workers: pizza or pi.

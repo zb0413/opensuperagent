@@ -7,6 +7,8 @@ import { loadConfig } from "../../src/config.js";
 import { importSeed } from "../../src/catalog/index.js";
 import { httpServer, jsonBody, removeTempDir } from "./harness.js";
 
+process.env.OPENSUPERAGENT_AGENTOS_TEST_MODE = "1";
+
 export type Reply = {
   text?: string;
   finishReason?: string;

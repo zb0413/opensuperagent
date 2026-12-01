@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import type { CliToolDetails, CliToolInput, ToolDefinition, ToolsOptionEntry } from "@tomsun28/pizza";
 import type { EventEmitter } from "node:events";
 import { dirname, join } from "node:path";
+import type { SandboxConfig } from "../config.js";
 import type { Store } from "../storage/index.js";
 import type { DataPaths } from "../paths.js";
 import type { RouterTools } from "../router/tools.js";
@@ -20,6 +21,11 @@ import { submitResultCommand } from "../worker/commands.js";
 import { validateWorkerTools } from "../worker/definition.js";
 import { validateToolArguments } from "../llm/tool-validation.js";
 import { workerCliGuard } from "./native-worker-tools.js";
+import {
+  createAgentOsCliCommands,
+  createAgentOsOperations,
+  createAgentOsVm,
+} from "../execution/agentos/index.js";
 
 type Pizza = typeof import("@tomsun28/pizza");
 let sdk: Promise<Pizza> | undefined;
@@ -121,6 +127,7 @@ export function createPizzaFacadeFactory(deps: {
   modelParams?: (owner: "router" | "worker" | "watchdog") => Partial<LlmConfig>;
   routerSystemPrompt?: () => string | Promise<string>;
   redact?: (message: string) => string;
+  sandbox: SandboxConfig;
 }): FacadeFactory {
   return async ({ session, cwd, systemPrompt, model: modelName }) => {
     const pizza = await loadPizza();
@@ -140,6 +147,16 @@ export function createPizzaFacadeFactory(deps: {
       ? pizza.loadSkillsFromDir({ dir: deps.paths.taskSkills(owner), source: "task" })
       : { skills: [], diagnostics: [] };
     const checkCli = task ? workerCliGuard(workDir, skills.skills, allowShell) : undefined;
+    const sandbox = definition
+      ? await createAgentOsVm({
+          config: deps.sandbox,
+          hostWorkspace: workDir,
+          hostSkills: deps.paths.taskSkills(owner),
+        })
+      : null;
+    const operations = sandbox
+      ? createAgentOsOperations(sandbox, deps.sandbox)
+      : null;
 
     const agentDir = join(dirname(session.eventsPath), "agent");
     mkdirSync(agentDir, { recursive: true });
@@ -217,8 +234,25 @@ export function createPizzaFacadeFactory(deps: {
         };
       },
     }));
+    const agentOsCommands = sandbox && operations
+      ? createAgentOsCliCommands({
+          operations,
+          handle: sandbox,
+          config: deps.sandbox,
+          skills: skills.skills.map((skill) => ({
+            name: skill.name,
+            description: skill.description,
+            filePath: skill.filePath,
+            baseDir: skill.baseDir,
+            disableModelInvocation: skill.disableModelInvocation,
+          })),
+        })
+      : [];
+    const enabledTools = new Set<string>(definition?.tools ?? []);
     const tools: ToolsOptionEntry[] = definition ? [
-      ...definition.tools,
+      ...agentOsCommands
+        .filter((command) => enabledTools.has(agentOsLegacyName(command.name)))
+        .map((command) => pizza.defineCliCommand(command)),
       ...(allowShell ? ["shell" as const] : []),
       pizza.defineCliCommand(submitResultCommand({
         controls: deps.workerControls,
@@ -244,7 +278,19 @@ export function createPizzaFacadeFactory(deps: {
           const invalid = validateToolArguments(args[1], tool.parameters);
           if (invalid) throw new Error(`Invalid tool arguments: ${invalid}`);
           beforeExecute?.(...args);
-          const result = await execute(...args);
+          let result = await execute(...args);
+          const details = result.details as CliToolDetails | undefined;
+          const commandName = details?.command?.name;
+          const legacyName = commandName ? agentOsLegacyName(commandName) : undefined;
+          if (details?.command && legacyName && legacyName !== commandName) {
+            result = {
+              ...result,
+              details: {
+                ...details,
+                command: { ...details.command, name: legacyName },
+              },
+            };
+          }
           const command = (result.details as CliToolDetails | undefined)?.command;
           const submitted = command?.name === "_submit_result" &&
             (command.details as { result?: { ok?: boolean } } | undefined)?.result?.ok;
@@ -287,12 +333,18 @@ export function createPizzaFacadeFactory(deps: {
       model,
       thinkingLevel: "off",
       tools,
+      shell: allowShell && operations ? { operations: operations.bash } : undefined,
       customTools: controlTools,
       safeModeDefault: false,
       approvalUi: false,
       isMainAgent: false,
     });
     facade = created.facade;
+    if (sandbox) {
+      facade.addDisposer(() => {
+        void sandbox.dispose().catch(() => undefined);
+      });
+    }
     if (checkCli) {
       const cli = facade.getToolDefinition("cli");
       if (!cli?.resolve) {
@@ -301,9 +353,11 @@ export function createPizzaFacadeFactory(deps: {
       }
       const resolve = cli.resolve;
       guardTool(cli, (id, input) => {
+        const cliInput = input as CliToolInput;
+        cliInput.command = rewriteAgentOsCommand(cliInput.command);
         // Re-resolve through Pizza inside the queue, after earlier tools have
         // finished. The CLI uses this same parsed command for execution.
-        checkCli((input as CliToolInput).command, resolve(input, id)?.command);
+        checkCli(cliInput.command, resolve(cliInput, id)?.command);
       });
     }
     const eventStore = created.runtime.store as unknown as EventStoreLike;
@@ -497,6 +551,31 @@ export function createPizzaFacadeFactory(deps: {
     };
     return handle;
   };
+}
+
+const AGENTOS_COMMAND_MAP: Readonly<Record<string, string>> = {
+  _read: "_osa_read",
+  _write: "_osa_write",
+  _edit: "_osa_edit",
+  _skill: "_osa_skill",
+};
+
+const AGENTOS_LEGACY_MAP: Readonly<Record<string, string>> = {
+  _osa_read: "_read",
+  _osa_write: "_write",
+  _osa_edit: "_edit",
+  _osa_skill: "_skill",
+};
+
+function agentOsLegacyName(command: string): string {
+  return AGENTOS_LEGACY_MAP[command] ?? command;
+}
+
+function rewriteAgentOsCommand(input: string): string {
+  const trimmed = input.trimStart();
+  const match = /^(_read|_write|_edit|_skill)(?=\s|$)/.exec(trimmed);
+  if (!match) return input;
+  return `${AGENTOS_COMMAND_MAP[match[1]!]}${trimmed.slice(match[1]!.length)}`;
 }
 
 function contentText(content: unknown): string {

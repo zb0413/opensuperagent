@@ -1,5 +1,6 @@
-import { existsSync, lstatSync, mkdirSync, realpathSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { SandboxConfig } from "../config.js";
 import type { Store } from "../storage/index.js";
 import type { DataPaths } from "../paths.js";
 import type { RouterTools } from "../router/tools.js";
@@ -17,6 +18,11 @@ import {
 import { RESULT_SCHEMA, validateResult } from "../worker/commands.js";
 import { validateWorkerTools } from "../worker/definition.js";
 import { validateToolArguments } from "../llm/tool-validation.js";
+import {
+  createAgentOsOperations,
+  createAgentOsPiTools,
+  createAgentOsVm,
+} from "../execution/agentos/index.js";
 
 type PiCoding = typeof import("@earendil-works/pi-coding-agent");
 type PiAi = typeof import("@earendil-works/pi-ai");
@@ -77,40 +83,6 @@ function summarize(value: unknown): string {
   }
 }
 
-function isWithin(root: string, path: string): boolean {
-  const rel = relative(root, path);
-  return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
-}
-
-function realPath(path: string): string {
-  if (lstatSync(path, { throwIfNoEntry: false })) return realpathSync.native(path);
-  const parent = dirname(path);
-  if (parent === path) return realpathSync.native(path);
-  return join(realPath(parent), basename(path));
-}
-
-function assertPiPathScope(
-  cwd: string,
-  rawPath: string,
-  roots: string[],
-): void {
-  const normalized = rawPath
-    .replace(/^@/, "")
-    .replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, " ");
-  const candidate = [
-    normalized,
-    normalized.normalize("NFD"),
-    normalized.replace(/ (AM|PM)\./gi, "\u202F$1."),
-    normalized.replace(/'/g, "\u2019"),
-  ].find((value) => existsSync(isAbsolute(value) ? value : resolve(cwd, value)));
-  const absolute = isAbsolute(candidate ?? normalized)
-    ? (candidate ?? normalized)
-    : resolve(cwd, candidate ?? normalized);
-  const target = realPath(absolute);
-  if (!roots.some((root) => isWithin(root, target)))
-    throw new Error(`Path escapes workspace: ${rawPath}`);
-}
-
 function stopReasonMessage(stop: string, message?: string): string {
   if (stop === "length")
     return "Response exceeded the length limit; narrow the task scope.";
@@ -145,6 +117,7 @@ export function createPiFacadeFactory(deps: {
   modelParams?: (owner: "router" | "worker" | "watchdog") => Partial<LlmConfig>;
   routerSystemPrompt?: () => string | Promise<string>;
   redact?: (message: string) => string;
+  sandbox: SandboxConfig;
 }): FacadeFactory {
   return async ({ session, cwd, systemPrompt, model: modelName }) => {
     const { coding, ai } = await loadPi();
@@ -228,6 +201,20 @@ export function createPiFacadeFactory(deps: {
       skillsOverride: () => skills,
     });
     await loader.reload();
+
+    const sandbox = definition
+      ? await createAgentOsVm({
+          config: deps.sandbox,
+          hostWorkspace: workDir,
+          hostSkills: deps.paths.taskSkills(owner),
+        })
+      : null;
+    const operations = sandbox
+      ? createAgentOsOperations(sandbox, deps.sandbox)
+      : null;
+    const agentOsTools = sandbox && operations
+      ? createAgentOsPiTools({ cwd: workDir, operations, allowShell })
+      : [];
 
     let activeRunId = "";
     let yielded = false;
@@ -350,6 +337,7 @@ export function createPiFacadeFactory(deps: {
       };
     }
     controlTools.forEach(guardTool);
+    agentOsTools.forEach(guardTool);
     if (submitTool) guardTool(submitTool);
 
     const { session: agentSession } = await coding.createAgentSession({
@@ -359,7 +347,11 @@ export function createPiFacadeFactory(deps: {
       model: initialModel,
       thinkingLevel: "off",
       tools: toolNames,
-      customTools: submitTool ? [...controlTools, submitTool] : controlTools,
+      customTools: [
+        ...controlTools,
+        ...agentOsTools,
+        ...(submitTool ? [submitTool] : []),
+      ],
       resourceLoader: loader,
       sessionManager,
       settingsManager,
@@ -367,29 +359,9 @@ export function createPiFacadeFactory(deps: {
     agentSession.agent.toolExecution = "sequential";
 
     if (definition) {
-      const workspace = realpathSync.native(workDir);
-      const snapshots = skills.skills.map((skill) =>
-        realpathSync.native(skill.baseDir),
-      );
       const previousGuard = agentSession.agent.beforeToolCall;
       agentSession.agent.beforeToolCall = async (context, signal) => {
         const toolName = context.toolCall.name;
-        if (toolName === "read" || toolName === "write" || toolName === "edit") {
-          const args = context.args as { path?: string };
-          if (typeof args?.path !== "string")
-            return { block: true, reason: "Invalid file path" };
-          try {
-            assertPiPathScope(
-              workDir,
-              args.path,
-              toolName === "read"
-                ? [workspace, ...snapshots]
-                : [workspace],
-            );
-          } catch (err) {
-            return { block: true, reason: String(err) };
-          }
-        }
         if ((toolName === "bash" || toolName === "powershell") && !allowShell)
           return { block: true, reason: "Shell commands are not permitted" };
         return previousGuard?.(context, signal);
@@ -552,6 +524,7 @@ export function createPiFacadeFactory(deps: {
       async close() {
         void agentSession.abort();
         agentSession.dispose();
+        await sandbox?.dispose();
       },
     };
     return handle;

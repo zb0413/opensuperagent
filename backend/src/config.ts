@@ -97,6 +97,21 @@ const ConfigSchema = z.object({
     .object({
       exec_timeout_sec: z.number().int().positive().default(120),
       default_deadline_sec: z.number().int().positive().default(1800),
+      sandbox: z
+        .object({
+          provider: z.literal("agentos").default("agentos"),
+          failClosed: z.boolean().default(true),
+          vmRoot: z.string().min(1).default("/home/agentos"),
+          workspaceMount: z.string().min(1).default("/workspace"),
+          skillsMount: z.string().min(1).default("/skills"),
+          commandTimeoutMs: z.number().int().positive().default(120000),
+          envAllowlist: z
+            .array(z.string().min(1))
+            .default(["PATH", "LANG", "LC_ALL", "TERM"]),
+          // Reserved for non-mount backends; host-dir mounts persist writes directly.
+          syncBackOnWrite: z.boolean().default(true),
+        })
+        .prefault({}),
     })
     .prefault({}),
   supervisor: z
@@ -134,6 +149,7 @@ const ConfigSchema = z.object({
 
 export type AppConfig = z.infer<typeof ConfigSchema>;
 export type DatabaseConfig = AppConfig["database"];
+export type SandboxConfig = AppConfig["execution"]["sandbox"];
 
 /** Derive a stable runtime provider id from the configured display name. */
 export const configProviderId = providerIdFromName;

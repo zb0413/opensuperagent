@@ -117,7 +117,11 @@ it("reconciles a completed Pizza receipt without replaying a model request", asy
   }
 });
 
-it("recovers an actual SIGKILL between a file side effect and Pizza's tool receipt", async () => {
+it("recovers an actual SIGKILL between a file side effect and Pizza's tool receipt", async (t) => {
+  if (process.platform === "win32") {
+    t.skip("SIGKILL propagation requires a POSIX test shell");
+    return;
+  }
   const { spawn } = await import("node:child_process");
   const { writeFileSync, readFileSync } = await import("node:fs");
   const { join } = await import("node:path");

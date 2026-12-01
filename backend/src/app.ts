@@ -185,6 +185,7 @@ export class App {
       {
         ...deps,
         paths: this.paths,
+        sandbox: config.execution.sandbox,
       resolveModel: (owner, profile) => this.settings.resolve(owner, profile),
       modelParams: (owner) => paramsByRole[owner],
       routerSystemPrompt: async () =>

@@ -6,6 +6,8 @@ import { loadConfig } from "../../src/config.js";
 import { importSeed } from "../../src/catalog/index.js";
 import { httpServer } from "./harness.js";
 
+process.env.OPENSUPERAGENT_AGENTOS_TEST_MODE = "1";
+
 const TOOL_RESULT = "_submit_result";
 
 /** Minimal OpenAI-compatible mock for Pi SDK tool calls. */

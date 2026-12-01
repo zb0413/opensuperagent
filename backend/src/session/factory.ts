@@ -1,3 +1,4 @@
+import type { SandboxConfig } from "../config.js";
 import type { LlmConfig } from "../llm/types.js";
 import type { AgentType } from "../types.js";
 import type { FacadeFactory } from "./manager.js";
@@ -17,6 +18,7 @@ export interface AgentFactoryDeps {
   modelParams?: (owner: "router" | "worker" | "watchdog") => Partial<LlmConfig>;
   routerSystemPrompt?: Parameters<typeof createPizzaFacadeFactory>[0]["routerSystemPrompt"];
   redact?: Parameters<typeof createPizzaFacadeFactory>[0]["redact"];
+  sandbox: SandboxConfig;
 }
 
 /** Select the agent runtime for a session. Both factories share one DI surface. */

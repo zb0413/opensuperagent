@@ -1,5 +1,8 @@
 import type { App } from "../app.js";
 import { currentClient } from "../storage/client.js";
+import { listScheduleViews } from "./schedule-view.js";
+import { WATCHDOG_OWNER } from "../watchdog/index.js";
+import { activeVmCount } from "../execution/agentos/index.js";
 
 interface RunView {
   id: string;
@@ -91,15 +94,37 @@ export class ConsoleView {
       }));
 
     const routerRuns = await this.runs("router");
-    const [inboxPending, skills, definitions, runCount, events, routerEvents] =
-      await Promise.all([
-        store.inbox.listPending("router"),
-        store.catalog.listSkills(),
-        this.app.enabledDefinitions(),
-        db.run.count(),
-        this.app.events.list(undefined, 100),
-        this.app.events.list("router", 100),
-      ]);
+    const [
+      inboxPending,
+      skills,
+      definitions,
+      runCount,
+      events,
+      routerEvents,
+      watchdogPending,
+      watchdogEvents,
+      scheduleViews,
+      runningOccurrences,
+    ] = await Promise.all([
+      store.inbox.listPending("router"),
+      store.catalog.listSkills(),
+      this.app.enabledDefinitions(),
+      db.run.count(),
+      this.app.events.list(undefined, 100),
+      this.app.events.list("router", 100),
+      store.inbox.listPending(WATCHDOG_OWNER),
+      this.app.events.list(WATCHDOG_OWNER, 100),
+      listScheduleViews(store),
+      store.scheduleOccurrences.listRunning(),
+    ]);
+    const enabledSchedules = scheduleViews.filter((s) => s.enabled);
+    const nextRunAt =
+      enabledSchedules
+        .map((s) => s.nextRunAt)
+        .filter((value): value is string => Boolean(value))
+        .sort()[0] ?? null;
+    const sandboxConfig = config.execution.sandbox;
+    const activeVms = activeVmCount();
 
     return {
       tasks: taskViews,
@@ -117,6 +142,29 @@ export class ConsoleView {
           (r) => r.status === "pending" || r.status === "submitted",
         ),
         journal: routerEvents,
+      },
+      watchdog: {
+        active: watchdogPending.length > 0,
+        pending: watchdogPending.length,
+        lastRunAt:
+          watchdogEvents.find((event) => event.kind === "watchdog_run")?.createdAt ??
+          null,
+        agentType: this.app.watchdogAgentType,
+        stallAfterSec: config.supervisor.stall_after_sec,
+      },
+      sandbox: {
+        active: activeVms > 0,
+        provider: sandboxConfig.provider,
+        activeVms,
+        failClosed: sandboxConfig.failClosed,
+        vmRoot: sandboxConfig.vmRoot,
+      },
+      scheduler: {
+        active: enabledSchedules.length > 0,
+        enabled: enabledSchedules.length,
+        total: scheduleViews.length,
+        running: runningOccurrences.length,
+        nextRunAt,
       },
       events,
       stats: {

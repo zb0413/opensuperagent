@@ -102,6 +102,27 @@ export interface Overview {
     active: boolean;
     journal: JournalEvent[];
   };
+  watchdog: {
+    active: boolean;
+    pending: number;
+    lastRunAt: string | null;
+    agentType: string;
+    stallAfterSec: number;
+  };
+  sandbox: {
+    active: boolean;
+    provider: string;
+    activeVms: number;
+    failClosed: boolean;
+    vmRoot: string;
+  };
+  scheduler: {
+    active: boolean;
+    enabled: number;
+    total: number;
+    running: number;
+    nextRunAt: string | null;
+  };
   events: JournalEvent[];
   agent: string;
   generatedAt: string;

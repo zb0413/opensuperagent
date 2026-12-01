@@ -73,6 +73,15 @@ router:
 execution:
   exec_timeout_sec: 120
   default_deadline_sec: 1800
+  sandbox:
+    provider: agentos
+    failClosed: true
+    vmRoot: /home/agentos
+    workspaceMount: /workspace
+    skillsMount: /skills
+    commandTimeoutMs: 120000
+    envAllowlist: [PATH, LANG, LC_ALL, TERM]
+    syncBackOnWrite: true
 
 console:
   # host:port; use [::1]:7420 for IPv6 loopback

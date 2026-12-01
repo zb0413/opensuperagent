@@ -28,6 +28,7 @@ import {
   CircleNotchIcon,
   ClockIcon,
   CommandIcon,
+  CubeIcon,
   CpuIcon,
   GearSixIcon,
   ListIcon,
@@ -489,6 +490,67 @@ export default function App() {
                       icon={ArrowClockwiseIcon}
                     />
                   </div>
+                  <section className="panel components-panel">
+                    <SectionTitle
+                      title={tr("overview.componentsTitle")}
+                      meta={tr("overview.componentsMeta")}
+                      action={
+                        <span className="subtle-tag">
+                          <CpuIcon size={14} />
+                          {tr("overview.componentsTag")}
+                        </span>
+                      }
+                    />
+                    <div className="component-grid">
+                      <ComponentCard
+                        icon={ShieldCheckIcon}
+                        title="Watchdog"
+                        subtitle={data.watchdog.agentType}
+                        active={data.watchdog.active}
+                        value={data.watchdog.pending}
+                        valueLabel={tr("overview.watchdogPending")}
+                        rows={[
+                          [
+                            tr("overview.watchdogStall"),
+                            `${Math.round(data.watchdog.stallAfterSec / 60)}m`,
+                          ],
+                          [tr("overview.watchdogLast"), time(data.watchdog.lastRunAt)],
+                        ]}
+                      />
+                      <ComponentCard
+                        icon={CubeIcon}
+                        title="Sandbox"
+                        subtitle={`AgentOS · ${data.sandbox.provider}`}
+                        active={data.sandbox.active}
+                        value={data.sandbox.activeVms}
+                        valueLabel={tr("overview.sandboxVms")}
+                        rows={[
+                          [tr("overview.sandboxVmRoot"), data.sandbox.vmRoot],
+                          [
+                            tr("overview.sandboxFailClosed"),
+                            tr(
+                              data.sandbox.failClosed
+                                ? "common.enabled"
+                                : "common.disabled",
+                            ),
+                          ],
+                        ]}
+                      />
+                      <ComponentCard
+                        icon={ClockIcon}
+                        title="Scheduler"
+                        subtitle={tr("overview.schedulerSubtitle")}
+                        active={data.scheduler.active}
+                        value={data.scheduler.enabled}
+                        valueLabel={tr("overview.schedulerEnabled")}
+                        rows={[
+                          [tr("overview.schedulerTotal"), data.scheduler.total],
+                          [tr("overview.schedulerRunning"), data.scheduler.running],
+                          [tr("overview.schedulerNext"), time(data.scheduler.nextRunAt)],
+                        ]}
+                      />
+                    </div>
+                  </section>
                   <section className="flow-panel">
                     <SectionTitle
                       title={tr("overview.flowTitle")}
@@ -965,6 +1027,56 @@ export default function App() {
           </button>
         </div>
       )}
+    </div>
+  );
+}
+function ComponentCard({
+  icon: Icon,
+  title,
+  subtitle,
+  active,
+  value,
+  valueLabel,
+  rows,
+}: {
+  icon: typeof ActivityIcon;
+  title: string;
+  subtitle: string;
+  active: boolean;
+  value: number;
+  valueLabel: string;
+  rows: [string, string | number][];
+}) {
+  useLocale();
+  return (
+    <div className={`component-card ${active ? "is-active" : ""}`}>
+      <div className="component-head">
+        <span className="component-icon">
+          <Icon size={20} />
+        </span>
+        <span className="component-name">
+          <strong>{title}</strong>
+          <small>{subtitle}</small>
+        </span>
+        <span className="component-state">
+          <i />
+          {tr(
+            active ? "overview.componentRunning" : "overview.componentStandby",
+          )}
+        </span>
+      </div>
+      <div className="component-value">
+        <strong>{value.toString().padStart(2, "0")}</strong>
+        <span>{valueLabel}</span>
+      </div>
+      <dl className="component-meta">
+        {rows.map(([label, detail]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{detail}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
