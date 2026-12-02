@@ -3463,6 +3463,65 @@ dd {
   border-style: dashed;
   background: #fbfcfa;
 }
+.waiting-detail .aichat-message.activity.waiting-activities {
+  align-self: flex-start;
+  width: 100%;
+  max-width: 100%;
+  padding: 0;
+}
+.waiting-activities > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  cursor: pointer;
+  list-style: none;
+  color: #7a817d;
+}
+.waiting-activities > summary::marker {
+  content: "";
+}
+.waiting-activities > summary::-webkit-details-marker {
+  display: none;
+}
+.waiting-activities > summary:hover {
+  background: #f6ede1;
+}
+.waiting-activities > summary strong {
+  color: #272c29;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+.waiting-activities > summary svg {
+  flex: none;
+  transition: transform 180ms ease;
+}
+.waiting-activities[open] > summary svg {
+  transform: rotate(90deg);
+}
+.waiting-activity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 14px 12px;
+  border-top: 1px dashed #e6eae3;
+}
+.waiting-activity {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.waiting-activity time {
+  flex: none;
+  color: #7a817d;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.waiting-activity p {
+  margin: 0;
+}
 .aichat-message-head {
   display: flex;
   align-items: center;
@@ -3699,6 +3758,14 @@ dd {
   min-height: 520px;
   margin-top: 4px;
 }
+.waiting-tab {
+  padding: 14px;
+}
+.waiting-tab .waiting-layout {
+  height: min(680px, calc(100dvh - 290px));
+  min-height: 520px;
+  margin-top: 0;
+}
 .waiting-session-question {
   display: -webkit-box;
   overflow: hidden;
@@ -3743,6 +3810,10 @@ dd {
   .waiting-layout {
     grid-template-columns: 1fr;
     height: auto;
+  }
+  .waiting-tab .waiting-layout {
+    height: auto;
+    min-height: 0;
   }
   .waiting-layout > .aichat-panel {
     min-height: 320px;

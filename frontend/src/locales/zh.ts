@@ -671,6 +671,7 @@ export const zh: Record<string, string> = {
   "waiting.askTitle": "Agent 正在等待你的回答",
   "waiting.askFallback": "该任务正在等待你的具体回答。",
   "waiting.loading": "正在加载任务详情…",
+  "waiting.activityCount": "处理记录（{{v0}} 条）",
   "waiting.reply": "回复",
   "waiting.replyPlaceholder": "输入给 Agent 的回答…",
   "waiting.sent": "回复已发送，任务即将继续执行",

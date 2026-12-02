@@ -671,6 +671,7 @@ export const en: Record<string, string> = {
   "waiting.askTitle": "The agent is waiting for your answer",
   "waiting.askFallback": "This task is waiting for a specific answer from you.",
   "waiting.loading": "Loading task details…",
+  "waiting.activityCount": "Activity ({{v0}})",
   "waiting.reply": "Reply",
   "waiting.replyPlaceholder": "Type your answer to the agent…",
   "waiting.sent": "Reply sent — the task will resume shortly",

@@ -659,6 +659,8 @@ export default function App() {
               {page === "tasks" && (
                 <TasksPage
                   data={data}
+                  refresh={refresh}
+                  notify={notify}
                   onTask={openTask}
                   onCreate={() => setNewRequest(true)}
                 />

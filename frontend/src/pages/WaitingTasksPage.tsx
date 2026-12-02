@@ -10,6 +10,7 @@ import {
 import { api, type Overview, type TaskFlow } from "../api";
 import {
   ArrowUpRightIcon,
+  CaretRightIcon,
   ChatCircleIcon,
   CircleNotchIcon,
   MagnifyingGlassIcon,
@@ -33,31 +34,35 @@ interface TimelineItem {
 }
 
 function buildTimeline(flow: TaskFlow): TimelineItem[] {
-  const items: TimelineItem[] = [];
+  const conversations: TimelineItem[] = [];
   for (const run of flow.runs)
     for (const input of run.inputs)
       if (input.preview)
-        items.push({
+        conversations.push({
           id: `input-${input.id}`,
           kind: "user",
           at: input.createdAt ?? run.createdAt,
           text: input.preview,
         });
   for (const delivery of flow.deliveries)
-    items.push({
+    conversations.push({
       id: `reply-${delivery.id}`,
       kind: "assistant",
       at: delivery.createdAt,
       text: delivery.content,
     });
+  const activities: TimelineItem[] = [];
   for (const event of flow.journal.slice(-12))
-    items.push({
+    activities.push({
       id: `event-${event.id}`,
       kind: "activity",
       at: event.createdAt,
       text: event.summary,
     });
-  return items.sort((a, b) => a.at.localeCompare(b.at)).slice(-14);
+  return [
+    ...conversations.sort((a, b) => a.at.localeCompare(b.at)).slice(-14),
+    ...activities,
+  ].sort((a, b) => a.at.localeCompare(b.at));
 }
 
 export function WaitingTasksPage({
@@ -65,11 +70,13 @@ export function WaitingTasksPage({
   refresh,
   notify,
   onTask,
+  embedded = false,
 }: {
   data: Overview;
   refresh: () => Promise<void>;
   notify: (text: string, error?: boolean) => void;
   onTask: (id: string) => void;
+  embedded?: boolean;
 }) {
   useLocale();
   const waitingTasks = useMemo(
@@ -96,6 +103,10 @@ export function WaitingTasksPage({
   const visibleFlow = flow?.task.id === activeId ? flow : null;
   const loading = !!activeId && loadedId !== activeId;
   const timeline = visibleFlow ? buildTimeline(visibleFlow) : [];
+  const activities = timeline.filter((item) => item.kind === "activity");
+  const firstActivityIndex = timeline.findIndex(
+    (item) => item.kind === "activity",
+  );
   const visibleTasks = waitingTasks.filter((task) =>
     `${task.objective} ${task.id} ${task.result?.notice ?? ""}`
       .toLowerCase()
@@ -158,18 +169,20 @@ export function WaitingTasksPage({
 
   return (
     <>
-      <PageHeading
-        eyebrow="WAITING TASKS"
-        title={tr("waiting.title")}
-        description="waiting.description"
-        action={
-          <span className="subtle-tag">
-            <RobotIcon size={15} />
-            {waitingTasks.length}
-            {" "}{tr("waiting.count")}{" "}
-          </span>
-        }
-      />
+      {!embedded && (
+        <PageHeading
+          eyebrow="WAITING TASKS"
+          title={tr("waiting.title")}
+          description="waiting.description"
+          action={
+            <span className="subtle-tag">
+              <RobotIcon size={15} />
+              {waitingTasks.length}
+              {" "}{tr("waiting.count")}{" "}
+            </span>
+          }
+        />
+      )}
       <section className="waiting-layout">
         <aside className="aichat-panel">
           <div className="aichat-panel-head">
@@ -274,15 +287,43 @@ export function WaitingTasksPage({
                     <p>{tr("waiting.loading")}</p>
                   </div>
                 )}
-                {timeline.map((item) => (
-                  <article className={`aichat-message ${item.kind}`} key={item.id}>
-                    <div className="aichat-message-head">
-                      <strong>{tr(`aichat.${item.kind}`)}</strong>
-                      <time>{time(item.at, true)}</time>
-                    </div>
-                    <p>{item.text}</p>
-                  </article>
-                ))}
+                {timeline.map((item, index) => {
+                  if (item.kind === "activity") {
+                    if (index !== firstActivityIndex) return null;
+                    return (
+                      <details
+                        className="aichat-message activity waiting-activities"
+                        key={`activities-${activeId}`}
+                      >
+                        <summary>
+                          <strong>
+                            {tr("waiting.activityCount", {
+                              v0: activities.length,
+                            })}
+                          </strong>
+                          <CaretRightIcon size={13} aria-hidden="true" />
+                        </summary>
+                        <div className="waiting-activity-list">
+                          {activities.map((activity) => (
+                            <div className="waiting-activity" key={activity.id}>
+                              <time>{time(activity.at, true)}</time>
+                              <p>{activity.text}</p>
+                            </div>
+                          ))}
+                        </div>
+                      </details>
+                    );
+                  }
+                  return (
+                    <article className={`aichat-message ${item.kind}`} key={item.id}>
+                      <div className="aichat-message-head">
+                        <strong>{tr(`aichat.${item.kind}`)}</strong>
+                        <time>{time(item.at, true)}</time>
+                      </div>
+                      <p>{item.text}</p>
+                    </article>
+                  );
+                })}
               </div>
               <form className="aichat-composer" onSubmit={(event) => void send(event)}>
                 <textarea
