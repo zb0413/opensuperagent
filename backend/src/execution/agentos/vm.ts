@@ -71,8 +71,13 @@ export async function createAgentOsVm(input: {
   try {
     vm = await AgentOs.create({ environment, mounts: plan.mounts } as AgentOsOptions);
   } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    const platformHint =
+      process.platform === "win32"
+        ? " AgentOS 0.4.x does not publish a native sidecar for Windows; run under WSL/Linux/macOS or set AGENTOS_SIDECAR_BIN to a custom binary."
+        : "";
     throw new Error(
-      `AgentOS VM creation failed (provider=${input.config.provider}, failClosed=${input.config.failClosed})`,
+      `AgentOS VM creation failed (provider=${input.config.provider}, failClosed=${input.config.failClosed}): ${reason}${platformHint}`,
       { cause: error },
     );
   }

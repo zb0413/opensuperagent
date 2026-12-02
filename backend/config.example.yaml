@@ -15,6 +15,7 @@ database:
 # Only unfilled providers are written; console settings are never overwritten.
 # Use ${ENV_VAR} for apiKey/baseUrl — never write plaintext secrets in this file.
 # `name` identifies the provider; `models` names are referenced by router/watchdog/worker.
+# `models` also accepts a comma-separated env value: models: ["${MODEL_LIST}"]
 # providers:
 #   - name: DeepSeek
 #     protocol: openai-compatible        # openai-compatible | anthropic

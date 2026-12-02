@@ -1,5 +1,7 @@
 import type { Store } from "../storage/index.js";
 import type { AppConfig } from "../config.js";
+import type { EventBus } from "../events/bus.js";
+import { emitTaskDiagnosticOnce } from "../events/diagnostics.js";
 import type { SessionManager } from "../session/manager.js";
 import { currentClient } from "../storage/client.js";
 
@@ -14,6 +16,7 @@ export class Supervisor {
     private readonly store: Store,
     private readonly config: AppConfig,
     private readonly sessions: SessionManager,
+    private readonly events: EventBus,
   ) {}
 
   start(): void {
@@ -58,6 +61,13 @@ export class Supervisor {
           await handle?.abort("max_turn_duration");
         }
         await this.store.runs.transition(run.id, "submitted", "aborted");
+        emitTaskDiagnosticOnce(this.events, {
+          key: `supervisor-abort:${run.id}`,
+          scope: session?.owner ?? "system",
+          kind: "error",
+          summary: `任务执行超时：Run ${run.id} 已被监管程序中断，可在任务中重试。`,
+          payload: { runId: run.id, reason: "max_turn_duration" },
+        });
       }
     }
   }

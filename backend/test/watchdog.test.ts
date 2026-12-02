@@ -145,3 +145,63 @@ it("escalates a stalled waiting Task to a read-only Watchdog run", async () => {
     await h.close();
   }
 });
+
+it("escalates a stalled active Task but skips active work that is still in progress", async () => {
+  const h = await temporaryApp();
+  const { app } = h;
+  app.config.supervisor.stall_after_sec = 60;
+  try {
+    const def = (await app.store.catalog.getDefinition("coding"))!;
+    const old = new Date(Date.now() - 120_000).toISOString();
+    const insertActive = async (name: string) => {
+      const task = await app.store.tasks.insert({
+        ownerId: "owner",
+        objective: name,
+        definition: def,
+        originTriggerId: "fixture",
+        workspacePath: join(h.dir, name),
+        status: "active",
+      });
+      await currentClient().task.updateMany({
+        where: { id: task.id },
+        data: { updatedAt: old },
+      });
+      return task.id;
+    };
+
+    const stalled = await insertActive("active-stalled");
+    const running = await insertActive("active-running");
+    const session = await app.sessions.ensureSession(running);
+    const run = await app.store.runs.create(session.id);
+    await app.store.runs.transition(run.id, "pending", "submitted");
+    const withOperation = await insertActive("active-operation");
+    await app.store.operations.insert({
+      taskId: withOperation,
+      cmd: "blocking",
+    });
+
+    assert.equal(await app.watchdogLoop.tick(), true);
+    assert.ok(
+      await app.store.triggers.findByExternal(
+        "watchdog",
+        `stall:${stalled}:${old}`,
+      ),
+    );
+    assert.equal(
+      await app.store.triggers.findByExternal(
+        "watchdog",
+        `stall:${running}:${old}`,
+      ),
+      null,
+    );
+    assert.equal(
+      await app.store.triggers.findByExternal(
+        "watchdog",
+        `stall:${withOperation}:${old}`,
+      ),
+      null,
+    );
+  } finally {
+    await h.close();
+  }
+});

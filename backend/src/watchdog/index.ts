@@ -84,11 +84,13 @@ export class WatchdogLoop {
     let queued = 0;
 
     for (const task of await this.store.tasks.listOpen()) {
-      if (task.status !== "waiting") continue;
+      if (task.status !== "waiting" && task.status !== "active") continue;
       if (
         (await this.store.tasks.hasSubscription(task.id)) &&
         !(await this.store.tasks.isExecutor(task.id))
       )
+        continue;
+      if (task.status === "active" && !(await this.isActiveStalled(task.id)))
         continue;
       const lastProgressAt = (await this.events.latestAt(task.id)) ?? task.updatedAt;
       const ageMs = now - Date.parse(lastProgressAt);
@@ -133,6 +135,13 @@ export class WatchdogLoop {
       queued += 1;
     }
     return queued;
+  }
+
+  private async isActiveStalled(taskId: string): Promise<boolean> {
+    if (!(await this.sessions.isIdle(taskId))) return false;
+    if (await this.store.operations.findActiveForTask(taskId)) return false;
+    if ((await this.store.inbox.listPending(taskId)).length > 0) return false;
+    return true;
   }
 
   private writeEvidence(evidence: WatchdogEvidence): string {

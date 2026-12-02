@@ -12,7 +12,7 @@ import {
   type ModelSelection,
   type Provider,
 } from "./settings/store.js";
-import { expandEnvReferences } from "./env.js";
+import { expandEnvReferences, splitEnvList } from "./env.js";
 export type { ModelParams } from "./settings/store.js";
 
 export const DEFAULT_DATA_ROOT = "~/.opensuperagent";
@@ -237,7 +237,29 @@ export function loadConfig(configPath?: string): AppConfig {
     );
   }
   if (rawConfig.providers !== undefined) {
-    rawConfig.providers = expandEnvReferences(rawConfig.providers, "providers");
+    const expanded = expandEnvReferences(rawConfig.providers, "providers");
+    rawConfig.providers = Array.isArray(expanded)
+      ? expanded.map((provider) => {
+          if (
+            !provider ||
+            typeof provider !== "object" ||
+            Array.isArray(provider) ||
+            !("models" in provider)
+          )
+            return provider;
+          return {
+            ...provider,
+            models: splitEnvList((provider as Record<string, unknown>).models),
+          };
+        })
+      : expanded;
+  }
+  // Role routes reference providers/models by name; expand their env refs too,
+  // otherwise modelSeedFromConfig cannot resolve them when seeding the database.
+  for (const section of ["router", "watchdog", "worker"] as const) {
+    if (rawConfig[section] !== undefined) {
+      rawConfig[section] = expandEnvReferences(rawConfig[section], section);
+    }
   }
   const parsed = ConfigSchema.parse(raw ?? {});
 

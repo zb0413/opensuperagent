@@ -3,6 +3,7 @@ import { LanguageSelector } from "./components/LanguageSelector";
 import { ConnectionsPage } from "./pages/ConnectionsPage";
 import { SkillsPage } from "./pages/SkillsPage";
 import { TasksPage } from "./pages/TasksPage";
+import { WaitingTasksPage } from "./pages/WaitingTasksPage";
 import { TaskList } from "./components/TaskList";
 import { shortId, time } from "./lib/presentation";
 import {
@@ -98,6 +99,7 @@ type Page =
   | "overview"
   | "aichat"
   | "tasks"
+  | "waitingTasks"
   | "schedules"
   | "calendar"
   | "router"
@@ -127,6 +129,12 @@ const pages: {
     id: "tasks",
     label: "nav.tasks",
     icon: StackIcon,
+    group: "nav.groupWorkspace",
+  },
+  {
+    id: "waitingTasks",
+    label: "nav.waitingTasks",
+    icon: ClockIcon,
     group: "nav.groupWorkspace",
   },
   {
@@ -296,6 +304,8 @@ export default function App() {
     }
   }
   const title = tr(pages.find((p) => p.id === page)?.label ?? "nav.system");
+  const waitingCount =
+    data?.tasks.filter((task) => task.status === "waiting").length ?? 0;
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main">
@@ -338,6 +348,9 @@ export default function App() {
                     <span>{tr(item.label)}</span>
                     {item.id === "tasks" && !!data?.stats.open && (
                       <b className="nav-count">{data.stats.open}</b>
+                    )}
+                    {item.id === "waitingTasks" && !!waitingCount && (
+                      <b className="nav-count">{waitingCount}</b>
                     )}
                     {item.id === "skills" && (
                       <span className="nav-number">
@@ -648,6 +661,14 @@ export default function App() {
                   data={data}
                   onTask={openTask}
                   onCreate={() => setNewRequest(true)}
+                />
+              )}
+              {page === "waitingTasks" && (
+                <WaitingTasksPage
+                  data={data}
+                  refresh={refresh}
+                  notify={notify}
+                  onTask={openTask}
                 />
               )}
               {page === "schedules" && (

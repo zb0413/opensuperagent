@@ -82,6 +82,30 @@ export class InboxRepo {
     return r ? mapInbox(r) : null;
   }
 
+  /** Move a pending execute item to another target without changing its id. */
+  async retarget(
+    triggerId: string,
+    fromTarget: string,
+    toTarget: string,
+  ): Promise<number> {
+    if (await this.findByTargetTrigger(toTarget, triggerId)) return 0;
+    try {
+      const result = await currentClient().inbox.updateMany({
+        where: {
+          triggerId,
+          target: fromTarget,
+          mode: "execute",
+          status: "pending",
+        },
+        data: { target: toTarget },
+      });
+      return result.count;
+    } catch (err) {
+      if (await this.findByTargetTrigger(toTarget, triggerId)) return 0;
+      throw err;
+    }
+  }
+
   async listPending(target: string): Promise<InboxItem[]> {
     const rows = await currentClient().inbox.findMany({
       where: { target, mode: "execute", status: "pending" },

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { pizzaHarness, submitResultCall } from "./helpers/pizza.js";
+import { temporaryApp } from "./helpers/harness.js";
 import { currentClient } from "../src/storage/client.js";
 
 it("continues a text-only Worker turn and completes through a later result submission", async () => {
@@ -241,6 +242,76 @@ it("does not retry or fail an observer that omitted submit_result", async () => 
     assert.deepEqual(await followUps(), [`worker-result:${executor.runId}:1`]);
     assert.equal((await h.app.store.tasks.get(observer.taskId))!.status, "waiting");
     assert.equal(h.requests.length, 0);
+  } finally {
+    await h.close();
+  }
+});
+
+it("reports blocked submit_result attempts without closing the task or duplicating diagnostics", async () => {
+  const h = await temporaryApp();
+  try {
+    const start = async (objective: string) => {
+      const trigger = (await h.app.submitConsole({ text: objective })).trigger;
+      return (await h.app.routerTools.startTask({
+        sessionId: "router",
+        runId: "test",
+        toolCallId: `start-${trigger.id}`,
+        triggerIds: [trigger.id],
+        definition: "coding",
+        objective,
+      })).taskId;
+    };
+    const submit = (taskId: string, runId: string, toolCallId: string) =>
+      h.app.workerControls.submitResult({
+        taskId,
+        sessionId: taskId,
+        runId,
+        toolCallId,
+        outcome: "completed",
+        notice: "Done",
+        summary: "Done",
+      });
+
+    const busyTaskId = await start("Blocked by command");
+    const busySession = await h.app.sessions.ensureSession(busyTaskId);
+    const busyRun = await h.app.store.runs.create(busySession.id);
+    const operation = await h.app.store.operations.insert({
+      taskId: busyTaskId,
+      cmd: "blocking",
+    });
+    const blocked = await submit(busyTaskId, busyRun.id, "blocked-once");
+    assert.equal(blocked.ok, false);
+    assert.notEqual((await h.app.store.tasks.get(busyTaskId))!.status, "completed");
+    assert.equal(
+      (await h.app.events.list(busyTaskId)).filter(
+        (event) => event.kind === "error" && event.summary.includes(operation.id),
+      ).length,
+      1,
+    );
+    assert.equal(
+      (await submit(busyTaskId, busyRun.id, "blocked-once")).ok,
+      false,
+    );
+    assert.equal(
+      (await h.app.events.list(busyTaskId)).filter(
+        (event) => event.kind === "error" && event.summary.includes(operation.id),
+      ).length,
+      1,
+    );
+
+    const pendingTaskId = await start("Blocked by inbox");
+    const pendingSession = await h.app.sessions.ensureSession(pendingTaskId);
+    const pendingRun = await h.app.store.runs.create(pendingSession.id);
+    assert.equal(
+      (await submit(pendingTaskId, pendingRun.id, "blocked-inbox")).ok,
+      false,
+    );
+    assert.ok(
+      (await h.app.events.list(pendingTaskId)).some(
+        (event) =>
+          event.kind === "error" && event.summary.includes("输入待处理"),
+      ),
+    );
   } finally {
     await h.close();
   }

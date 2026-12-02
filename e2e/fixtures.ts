@@ -1,0 +1,271 @@
+import { expect, test as base, type Request } from "@playwright/test";
+import type {
+  InboundMessage,
+  JournalEvent,
+  Overview,
+  Task,
+  TaskFlow,
+  WorkerDefinition,
+} from "../frontend/src/api";
+import { ChatState } from "./mocks/aichat-state";
+import { ScheduleState } from "./mocks/schedule-state";
+
+const updatedAt = "2026-01-02T10:00:00.000Z";
+
+const worker: WorkerDefinition = {
+  id: "backend",
+  description: "Backend engineer",
+  systemPrompt: "",
+  model: "test-model",
+  tools: [],
+  skills: [],
+};
+
+const task: Task = {
+  id: "task-e2e-0001",
+  objective: "Refactor the login service",
+  definition: worker,
+  originTriggerId: "trigger-e2e-0001",
+  workspacePath: "/workspace/task-e2e-0001",
+  branch: null,
+  status: "active",
+  result: null,
+  createdAt: "2026-01-02T09:00:00.000Z",
+  updatedAt,
+  source: "console",
+  runCount: 1,
+};
+
+const event: JournalEvent = {
+  id: "event-e2e-0001",
+  scope: "task",
+  kind: "task",
+  summary: "Task created",
+  payload: null,
+  createdAt: updatedAt,
+};
+
+export const overviewFixture: Overview = {
+  tasks: [task],
+  definitions: [worker],
+  skills: [{ name: "testing", description: "Testing skill", updatedAt }],
+  sources: [
+    {
+      id: "console",
+      configured: true,
+      transport: "local",
+      count: 1,
+      lastAt: updatedAt,
+    },
+  ],
+  router: {
+    model: "router-model",
+    instructions: "",
+    runs: [],
+    queued: 0,
+    active: true,
+    journal: [event],
+  },
+  watchdog: {
+    active: true,
+    pending: 0,
+    lastRunAt: null,
+    agentType: "pizza",
+    stallAfterSec: 1800,
+  },
+  sandbox: {
+    active: true,
+    provider: "agentos",
+    activeVms: 1,
+    failClosed: true,
+    vmRoot: "/home/agentos",
+  },
+  scheduler: {
+    active: true,
+    enabled: 1,
+    total: 1,
+    running: 0,
+    nextRunAt: null,
+  },
+  events: [event],
+  agent: "pizza",
+  generatedAt: updatedAt,
+  stats: {
+    total: 1,
+    active: 1,
+    open: 1,
+    completed: 0,
+    capacity: 2,
+    runs: 1,
+    messages: 0,
+  },
+};
+
+const origin: InboundMessage = {
+  id: "message-e2e-0001",
+  source: "console",
+  preview: "Refactor the login service",
+  status: "received",
+  threadId: null,
+  actorId: "user",
+  externalId: task.originTriggerId,
+  createdAt: task.createdAt,
+  routes: [],
+};
+
+const taskFlowFixture: TaskFlow = {
+  task,
+  origin,
+  runs: [],
+  routerRuns: [],
+  journal: [event],
+  subscriptions: [],
+  operations: [],
+  deliveries: [
+    {
+      id: "delivery-e2e-0001",
+      channel: "console",
+      target: "console",
+      content: "The refactor plan is ready.",
+      status: "sent",
+      createdAt: updatedAt,
+    },
+  ],
+};
+
+export interface MockApiFixture {
+  chat: ChatState;
+  schedules: ScheduleState;
+}
+
+function requestBody(request: Request): Record<string, any> {
+  try {
+    return request.postDataJSON() as Record<string, any>;
+  } catch {
+    return {};
+  }
+}
+
+function localToday(): string {
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+export const test = base.extend<{ mockApi: MockApiFixture }>({
+  mockApi: [
+    async ({ context, page }, use) => {
+      const chat = new ChatState(overviewFixture, taskFlowFixture);
+      const schedules = new ScheduleState(chat, localToday());
+
+      await context.addInitScript(() => {
+        localStorage.setItem("opensuperagent.language", "en");
+      });
+
+      await page.route("**/api/**", async (route) => {
+        const request = route.request();
+        const url = new URL(request.url());
+        const pathname = url.pathname;
+        const method = request.method();
+        const body = requestBody(request);
+
+        if (pathname === "/api/events") {
+          await route.fulfill({
+            status: 200,
+            contentType: "text/event-stream",
+            body: "event: ready\ndata: {}\n\n",
+          });
+          return;
+        }
+        if (pathname === "/api/overview") {
+          const overview = chat.overview();
+          await route.fulfill({
+            json: { ...overview, scheduler: { ...overview.scheduler, ...schedules.stats() } },
+          });
+          return;
+        }
+        if (pathname === "/api/tasks") {
+          if (method === "POST") {
+            await route.fulfill({ json: chat.createTask(String(body.text ?? "")) });
+          } else {
+            await route.fulfill({ json: { tasks: chat.listTasks() } });
+          }
+          return;
+        }
+        const messageMatch = pathname.match(/^\/api\/tasks\/([^/]+)\/messages$/);
+        if (messageMatch && method === "POST") {
+          chat.appendMessage(decodeURIComponent(messageMatch[1]!), String(body.text ?? ""));
+          await route.fulfill({ json: { ok: true } });
+          return;
+        }
+        const flowMatch = pathname.match(/^\/api\/tasks\/([^/]+)\/flow$/);
+        if (flowMatch) {
+          const flow = chat.flow(decodeURIComponent(flowMatch[1]!));
+          await route.fulfill(flow ? { json: flow } : { status: 404, json: {} });
+          return;
+        }
+        if (pathname === "/api/schedules/preview" && method === "POST") {
+          await route.fulfill({ json: { times: schedules.preview(body.rule) } });
+          return;
+        }
+        if (pathname === "/api/schedules") {
+          if (method === "POST") {
+            await route.fulfill({ json: { schedule: schedules.create(body) } });
+          } else {
+            await route.fulfill({ json: { schedules: schedules.list() } });
+          }
+          return;
+        }
+        const enableMatch = pathname.match(/^\/api\/schedules\/([^/]+)\/enable$/);
+        if (enableMatch && method === "POST") {
+          await route.fulfill({
+            json: {
+              schedule: schedules.setEnabled(
+                decodeURIComponent(enableMatch[1]!),
+                Boolean(body.enabled),
+              ),
+            },
+          });
+          return;
+        }
+        const runMatch = pathname.match(/^\/api\/schedules\/([^/]+)\/run$/);
+        if (runMatch && method === "POST") {
+          await route.fulfill({
+            json: schedules.runNow(decodeURIComponent(runMatch[1]!)),
+          });
+          return;
+        }
+        const scheduleMatch = pathname.match(/^\/api\/schedules\/([^/]+)$/);
+        if (scheduleMatch) {
+          const id = decodeURIComponent(scheduleMatch[1]!);
+          if (method === "PUT") {
+            await route.fulfill({ json: { schedule: schedules.update(id, body) } });
+          } else if (method === "DELETE") {
+            schedules.remove(id);
+            await route.fulfill({ json: { ok: true } });
+          }
+          return;
+        }
+        if (pathname === "/api/calendar") {
+          const date = url.searchParams.get("date") ?? localToday();
+          const result =
+            url.searchParams.get("view") === "week"
+              ? schedules.calendarWeek(date)
+              : schedules.calendarDay(date);
+          await route.fulfill({ json: result });
+          return;
+        }
+        await route.fulfill({ json: {} });
+      });
+
+      await use({ chat, schedules });
+    },
+    { auto: true },
+  ],
+});
+
+export { expect };

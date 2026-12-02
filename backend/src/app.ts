@@ -38,6 +38,10 @@ import {
 } from "./worker/allowlist.js";
 import type { LlmConfig } from "./llm/types.js";
 import type { IngressResult } from "./ingress/index.js";
+import { createTaskForTrigger } from "./tasks/create.js";
+import { HttpError } from "./channels/http.js";
+
+export type ConsoleGoalResult = IngressResult & { taskId?: string };
 
 function routeTargetIds(decision: IngressResult["decision"]): string[] {
   if (decision?.kind === "task") return [decision.taskId];
@@ -172,6 +176,7 @@ export class App {
     this.workerControls = new WorkerControls(
       this.store,
       this.delivery,
+      this.events,
     );
 
     const deps = {
@@ -228,6 +233,7 @@ export class App {
       this.store,
       config,
       this.sessions,
+      this.events,
     );
     this.feishuConnection = new FeishuConnection(
       this.settings,
@@ -393,6 +399,57 @@ export class App {
       await this.handleStop(result.decision.taskId);
     }
     return result;
+  }
+
+  /** Accept a console goal and create its visible Task before returning. */
+  async createConsoleGoal(input: {
+    text: string;
+    actorId?: string;
+  }): Promise<ConsoleGoalResult> {
+    const result = await this.submitConsole({ text: input.text, actorId: input.actorId });
+    if (result.duplicate || result.decision?.kind !== "router") return result;
+
+    const trigger = await this.store.triggers.get(result.trigger.id);
+    if (!trigger) return result;
+
+    const definitions = await this.enabledDefinitions();
+    if (definitions.length === 0)
+      throw new HttpError(409, "No worker definition is enabled by config.works");
+    const definition = definitions.find((d) => d.id === "triage") ?? definitions[0]!;
+
+    const task = await this.store.transaction(async () => {
+      const created = await createTaskForTrigger({
+        store: this.store,
+        paths: this.paths,
+        workspaces: this.workspaces,
+        ownerId: trigger.actorId ?? "owner",
+        objective: input.text,
+        definition,
+        originTriggerId: trigger.id,
+      });
+      if (trigger.threadId)
+        await this.store.tasks.addSubscription(created.id, trigger.threadId, "executor");
+      const moved = await this.store.inbox.retarget(trigger.id, "router", created.id);
+      if (
+        moved === 0 &&
+        !(await this.store.inbox.findByTargetTrigger(created.id, trigger.id))
+      )
+        throw new HttpError(409, "Router inbox item is missing for this goal");
+      return created;
+    });
+
+    this.events.emit({
+      scope: task.id,
+      kind: "ingress",
+      summary: input.text.slice(0, 120),
+      payload: {
+        triggerId: trigger.id,
+        decision: result.decision,
+        duplicate: false,
+        taskCreated: true,
+      },
+    });
+    return { ...result, taskId: task.id };
   }
 
   async submitScheduled(input: ScheduledSubmitInput): Promise<IngressResult> {

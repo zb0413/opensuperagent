@@ -1,5 +1,7 @@
 import type { Store } from "../storage/index.js";
 import type { DeliveryService } from "../delivery/index.js";
+import type { EventBus } from "../events/bus.js";
+import { emitTaskDiagnosticOnce } from "../events/diagnostics.js";
 import type { SubmitOutcome, WorkerDefinitionSpec } from "../types.js";
 
 /** Application task controls. Generic tools execute in Pizza. */
@@ -7,6 +9,7 @@ export class WorkerControls {
   constructor(
     private readonly store: Store,
     private readonly delivery: DeliveryService,
+    private readonly events: EventBus,
   ) {}
 
   async definition(taskId: string): Promise<WorkerDefinitionSpec> {
@@ -63,6 +66,13 @@ export class WorkerControls {
           tool: "submit_result",
           result,
         });
+        emitTaskDiagnosticOnce(this.events, {
+          key: `submit-blocked:${input.taskId}:${input.toolCallId}`,
+          scope: input.taskId,
+          kind: "error",
+          summary: `任务结果未提交：后台命令 ${busy.id} 仍在运行，请等待完成或取消后再重试。`,
+          payload: { runId: input.runId, operationId: busy.id, reason: result.reason },
+        });
         return result;
       }
       const pending = await this.store.inbox.listPending(input.taskId);
@@ -77,6 +87,13 @@ export class WorkerControls {
           runId: input.runId,
           tool: "submit_result",
           result,
+        });
+        emitTaskDiagnosticOnce(this.events, {
+          key: `submit-blocked:${input.taskId}:${input.toolCallId}`,
+          scope: input.taskId,
+          kind: "error",
+          summary: `任务结果未提交：仍有 ${pending.length} 条输入待处理，模型需重新提交结果。`,
+          payload: { runId: input.runId, count: pending.length, reason: result.reason },
         });
         return result;
       }

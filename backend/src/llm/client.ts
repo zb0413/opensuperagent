@@ -56,6 +56,7 @@ export class LlmClient {
       LlmConfig,
       "provider" | "protocol" | "baseUrl" | "apiKey"
     >,
+    private readonly timeoutMs = 120000,
   ) {}
 
   private async request<T>(path: string, init: RequestInit): Promise<T> {
@@ -78,7 +79,7 @@ export class LlmClient {
         ...init,
         headers,
         redirect: "error",
-        signal: AbortSignal.timeout(120000),
+        signal: AbortSignal.timeout(this.timeoutMs),
       },
     );
     if (!response.ok)

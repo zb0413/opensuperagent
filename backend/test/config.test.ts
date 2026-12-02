@@ -231,6 +231,54 @@ it("parses model providers with env expansion and per-role overrides", (t) => {
   });
 });
 
+it("splits comma-separated model lists from environment variables", (t) => {
+  const name = "OSA_TEST_MODEL_LIST";
+  const previous = process.env[name];
+  process.env[name] = " router-model, watchdog-model ,worker-model ";
+  t.after(() => {
+    if (previous === undefined) delete process.env[name];
+    else process.env[name] = previous;
+  });
+  const file = configFile(
+    [
+      "providers:",
+      "  - name: Probe",
+      "    baseUrl: http://127.0.0.1:9999/v1",
+      `    models: ["\${${name}}"]`,
+      "router:",
+      "  model: router-model",
+      "worker:",
+      "  model: worker-model",
+      "",
+    ].join("\n"),
+    (fn) => t.after(fn),
+  );
+  const config = loadConfig(file);
+  const models = ["router-model", "watchdog-model", "worker-model"];
+  assert.deepEqual(config.providers[0].models, models);
+  const seed = modelSeedFromConfig(config);
+  assert.deepEqual(seed.routing.router, {
+    providerId: "probe",
+    model: "router-model",
+  });
+  assert.deepEqual(seed.routing.worker, {
+    providerId: "probe",
+    model: "worker-model",
+  });
+
+  const scalarFile = configFile(
+    [
+      "providers:",
+      "  - name: Scalar",
+      "    baseUrl: http://127.0.0.1:9998/v1",
+      `    models: "\${${name}}"`,
+      "",
+    ].join("\n"),
+    (fn) => t.after(fn),
+  );
+  assert.deepEqual(loadConfig(scalarFile).providers[0].models, models);
+});
+
 it("reports a missing environment variable referenced by model providers", (t) => {
   const name = "OSA_TEST_MODEL_MISSING";
   const previous = process.env[name];
@@ -251,6 +299,49 @@ it("reports a missing environment variable referenced by model providers", (t) =
   );
   assert.throws(() => loadConfig(file), {
     message: `Missing environment variable ${name} referenced at providers[0].apiKey`,
+  });
+});
+
+it("expands environment references in role routes when seeding models", (t) => {
+  const names = ["OSA_TEST_ROUTE_PROVIDER", "OSA_TEST_ROUTE_MODEL"];
+  const previous = new Map(names.map((name) => [name, process.env[name]]));
+  process.env.OSA_TEST_ROUTE_PROVIDER = "Probe";
+  process.env.OSA_TEST_ROUTE_MODEL = "probe-model";
+  t.after(() => {
+    for (const [name, value] of previous) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+  const file = configFile(
+    [
+      "providers:",
+      '  - name: "${OSA_TEST_ROUTE_PROVIDER}"',
+      "    protocol: openai-compatible",
+      "    baseUrl: http://127.0.0.1:9999/v1",
+      '    models: ["${OSA_TEST_ROUTE_MODEL}"]',
+      "router:",
+      '  provider: "${OSA_TEST_ROUTE_PROVIDER}"',
+      '  model: "${OSA_TEST_ROUTE_MODEL}"',
+      "watchdog:",
+      '  provider: "${OSA_TEST_ROUTE_PROVIDER}"',
+      '  model: "${OSA_TEST_ROUTE_MODEL}"',
+      "worker:",
+      '  provider: "${OSA_TEST_ROUTE_PROVIDER}"',
+      '  model: "${OSA_TEST_ROUTE_MODEL}"',
+      "",
+    ].join("\n"),
+    (fn) => t.after(fn),
+  );
+  const config = loadConfig(file);
+  assert.equal(config.router.provider, "Probe");
+  assert.equal(config.worker.model, "probe-model");
+  assert.equal(config.watchdog.model, "probe-model");
+  const seed = modelSeedFromConfig(config);
+  assert.deepEqual(seed.routing, {
+    router: { providerId: "probe", model: "probe-model" },
+    worker: { providerId: "probe", model: "probe-model" },
+    watchdog: { providerId: "probe", model: "probe-model" },
   });
 });
 

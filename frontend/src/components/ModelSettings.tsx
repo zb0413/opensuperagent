@@ -14,16 +14,13 @@ import {
   api,
   type RuntimeSettings,
   type ProviderConfig,
-  type ModelRouting,
-  type ModelSelection,
 } from "../api";
 import { Button } from "./ui/button";
 type Props = {
   settings: RuntimeSettings;
-  profiles: string[];
   onSaved: (settings: RuntimeSettings) => void;
 };
-export function ModelSettings({ settings, profiles, onSaved }: Props) {
+export function ModelSettings({ settings, onSaved }: Props) {
   useLocale();
   const [selected, setSelected] = useState(settings.providers[0]?.id ?? "new");
   return (
@@ -84,11 +81,6 @@ export function ModelSettings({ settings, profiles, onSaved }: Props) {
           />
         </div>
       </section>
-      <RoutingEditor
-        settings={settings}
-        profiles={profiles}
-        onSaved={onSaved}
-      />
     </div>
   );
 }
@@ -446,154 +438,5 @@ function ProviderEditor({
         </div>
       )}
     </form>
-  );
-}
-function ModelPicker({
-  label,
-  value,
-  providers,
-  onChange,
-  optional = false,
-}: {
-  label: string;
-  value: ModelSelection | null;
-  providers: ProviderConfig[];
-  onChange: (v: ModelSelection | null) => void;
-  optional?: boolean;
-}) {
-  useLocale();
-  const p = providers.find((p) => p.id === value?.providerId);
-  return (
-    <div className="model-picker">
-      <label>
-        {tr(label)}
-        <select
-          aria-label={`${tr(label)} Provider`}
-          value={value?.providerId ?? ""}
-          onChange={(e) => {
-            const p = providers.find((p) => p.id === e.target.value);
-            onChange(p ? { providerId: p.id, model: p.models[0] ?? "" } : null);
-          }}
-        >
-          <option value="">
-            {optional ? tr("model.inheritWorker") : tr("model.selectProvider")}
-          </option>
-          {providers.map((p) => (
-            <option value={p.id} key={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        {tr("model.modelId")}{" "}
-        <input
-          aria-label={tr("model.modelOf", { v0: label })}
-          list={`models-${tr(label)}`}
-          value={value?.model ?? ""}
-          disabled={!value}
-          onChange={(e) =>
-            value && onChange({ ...value, model: e.target.value })
-          }
-          placeholder={tr("model.modelPlaceholder")}
-        />
-        <datalist id={`models-${tr(label)}`}>
-          {p?.models.map((m) => (
-            <option value={m} key={m} />
-          ))}
-        </datalist>
-      </label>
-    </div>
-  );
-}
-function RoutingEditor({ settings, profiles, onSaved }: Props) {
-  useLocale();
-  const [routing, setRouting] = useState<ModelRouting>(settings.routing);
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
-  const [error, setError] = useState("");
-  return (
-    <section className="panel settings-panel model-routing">
-      <h2>
-        <CpuIcon />
-        {tr("model.routing")}{" "}
-      </h2>
-      <p className="muted">
-        {tr("model.routingNote")}{" "}
-      </p>
-      <form
-        className="settings-form"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setBusy(true);
-          setError("");
-          try {
-            const s = await api.saveRouting(routing);
-            onSaved(s);
-            setNotice(tr("model.routingSaved"));
-          } catch (e) {
-            setError(e instanceof Error ? e.message : String(e));
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <ModelPicker
-          label="Router"
-          providers={settings.providers}
-          value={routing.router}
-          onChange={(v) => setRouting((r) => ({ ...r, router: v }))}
-        />
-        <ModelPicker
-          label={tr("model.defaultWorker")}
-          providers={settings.providers}
-          value={routing.worker}
-          onChange={(v) => setRouting((r) => ({ ...r, worker: v }))}
-        />
-        <ModelPicker
-          label="Watchdog"
-          providers={settings.providers}
-          value={routing.watchdog ?? null}
-          optional
-          onChange={(v) => setRouting((r) => ({ ...r, watchdog: v }))}
-        />
-        {profiles.map((profile) => (
-          <ModelPicker
-            key={profile}
-            label={profile}
-            optional
-            providers={settings.providers}
-            value={routing.profiles[profile] ?? null}
-            onChange={(v) =>
-              setRouting((r) => {
-                const profiles = { ...r.profiles };
-                if (v) profiles[profile] = v;
-                else delete profiles[profile];
-                return { ...r, profiles };
-              })
-            }
-          />
-        ))}
-        <div className="form-action-row">
-          <Button
-            disabled={busy || !routing.router?.model || !routing.worker?.model}
-            type="submit"
-          >
-            <FloppyDiskIcon />
-            {tr("model.routingSave")}{" "}
-          </Button>
-        </div>
-        {error && (
-          <div role="alert" className="error-banner">
-            {error}
-          </div>
-        )}
-        {notice && (
-          <div className="save-notice" role="status">
-            {notice}
-          </div>
-        )}
-      </form>
-    </section>
   );
 }

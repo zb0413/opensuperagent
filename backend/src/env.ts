@@ -35,3 +35,16 @@ export function expandEnvReferences(value: unknown, path: string): unknown {
     );
   return value;
 }
+
+/** Split comma-separated items in a list field (e.g. `models: "${MODELS}"`). */
+export function splitEnvList(value: unknown): unknown {
+  const split = (item: string) =>
+    item
+      .split(",")
+      .map((part) => part.trim())
+      .filter((part) => part.length > 0);
+  if (typeof value === "string") return split(value);
+  if (Array.isArray(value))
+    return value.flatMap((item) => (typeof item === "string" ? split(item) : [item]));
+  return value;
+}

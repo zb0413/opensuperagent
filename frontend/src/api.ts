@@ -178,6 +178,7 @@ export interface TaskFlow {
 export interface IngressResult {
   trigger: { id: string };
   duplicate?: boolean;
+  taskId?: string;
 }
 
 export interface WorkspaceChangeView {
@@ -222,6 +223,20 @@ export interface SystemInfo {
   definitions: number;
   skills: number;
   agent: string;
+}
+export type SelfCheckStatus = "ok" | "warning" | "error" | "skipped";
+export interface SelfCheckItem {
+  id: string;
+  label: string;
+  status: SelfCheckStatus;
+  detail: string;
+  error?: string;
+  latencyMs?: number;
+}
+export interface SelfCheckReport {
+  checkedAt: string;
+  status: SelfCheckStatus;
+  checks: SelfCheckItem[];
 }
 export interface ScheduleRuleInput {
   mode: "form" | "cron";
@@ -520,20 +535,86 @@ export const api = {
       `/api/calendar?view=week&date=${encodeURIComponent(date)}&timeZone=${encodeURIComponent(timeZone)}`,
     ),
   system: () => req<SystemInfo>("/api/system"),
+  selfCheck: (signal?: AbortSignal) =>
+    req<SelfCheckReport>("/api/system/self-check", {
+      method: "POST",
+      body: "{}",
+      signal,
+    }),
 };
 // Polling also covers state changes without journal events and authenticated deployments.
 export function subscribeEvents(
   onEvent: () => void,
   onState: (connected: boolean) => void,
 ): () => void {
-  if (getToken()) return () => {};
-  const es = new EventSource("/api/events");
-  es.addEventListener("ready", () => {
-    onState(true);
-    onEvent();
-  });
-  es.addEventListener("journal", onEvent);
-  es.addEventListener("tasks", onEvent);
-  es.onerror = () => onState(false);
-  return () => es.close();
+  const token = getToken();
+  if (!token) {
+    const es = new EventSource("/api/events");
+    es.addEventListener("ready", () => {
+      onState(true);
+      onEvent();
+    });
+    es.addEventListener("journal", onEvent);
+    es.addEventListener("tasks", onEvent);
+    es.onerror = () => onState(false);
+    return () => es.close();
+  }
+
+  let stopped = false;
+  let controller: AbortController | null = null;
+  let reconnectTimer: number | undefined;
+
+  const handleFrame = (frame: string) => {
+    let event = "message";
+    for (const line of frame.replace(/\r/g, "").split("\n")) {
+      if (line.startsWith("event:")) event = line.slice(6).trim();
+    }
+    if (event === "ready") {
+      onState(true);
+      onEvent();
+    } else if (event === "journal" || event === "tasks") onEvent();
+  };
+
+  const connect = async () => {
+    if (stopped) return;
+    controller = new AbortController();
+    try {
+      const res = await fetch("/api/events", {
+        headers: {
+          Accept: "text/event-stream",
+          Authorization: `Bearer ${token}`,
+        },
+        signal: controller.signal,
+      });
+      if (!res.ok || !res.body) throw new Error(`events status ${res.status}`);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (!stopped) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let boundary = buffer.indexOf("\n\n");
+        while (boundary !== -1) {
+          const frame = buffer.slice(0, boundary);
+          buffer = buffer.slice(boundary + 2);
+          handleFrame(frame);
+          boundary = buffer.indexOf("\n\n");
+        }
+      }
+    } catch {
+      // The reconnection below also covers abort and transient network failures.
+    } finally {
+      controller = null;
+      if (!stopped) onState(false);
+    }
+    if (!stopped) reconnectTimer = window.setTimeout(() => void connect(), 2000);
+  };
+
+  void connect();
+  return () => {
+    stopped = true;
+    if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
+    controller?.abort();
+  };
 }

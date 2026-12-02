@@ -14,6 +14,7 @@ import {
 import { Button } from "../components/ui/button";
 import { ModelSettings } from "../components/ModelSettings";
 import { AdapterSettings } from "../components/AdapterSettings";
+import { SelfCheckPanel } from "../components/SelfCheckPanel";
 import { PageHeading } from "../components/shared";
 export function SystemPage({
   data,
@@ -68,6 +69,16 @@ export function SystemPage({
           "system.description",
         )}
       />
+      {settingsError && <div className="error-banner">{settingsError}</div>}
+      {settings ? (
+        <SelfCheckPanel
+          settings={settings}
+          profiles={[...new Set(data.definitions.map((d) => d.model))]}
+          onSaved={setSettings}
+        />
+      ) : (
+        !settingsError && <div className="loading-state">{tr("system.loadingSettings")}</div>
+      )}
       <div className="settings-tabs tab-bar">
         <button
           className={tab === "runtime" ? "active" : ""}
@@ -88,16 +99,8 @@ export function SystemPage({
           {tr("system.tabAdapters")}{" "}
         </button>
       </div>
-      {settingsError && <div className="error-banner">{settingsError}</div>}
-      {!settings && tab !== "runtime" && !settingsError && (
-        <div className="loading-state">{tr("system.loadingSettings")}</div>
-      )}
       {tab === "models" && settings && (
-        <ModelSettings
-          settings={settings}
-          profiles={[...new Set(data.definitions.map((d) => d.model))]}
-          onSaved={setSettings}
-        />
+        <ModelSettings settings={settings} onSaved={setSettings} />
       )}
       {tab === "adapters" && settings && (
         <AdapterSettings settings={settings} onSaved={setSettings} />

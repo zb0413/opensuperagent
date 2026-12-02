@@ -35,6 +35,8 @@
     "start": "node backend/dist/cli.js",
     "typecheck": "npm --prefix backend run typecheck",
     "test": "npm --prefix backend run test",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
     "test:integrations": "npm --prefix backend run test:integrations",
     "verify:live": "npm --prefix backend run verify:live",
     "verify:catalog": "npm --prefix backend run verify:catalog",
@@ -57,6 +59,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@types/node": "^22.13.10",
     "protobufjs": "^7.6.6",
     "tsx": "^4.19.3",

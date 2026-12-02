@@ -14,6 +14,7 @@ import { SettingsError } from "../settings/store.js";
 import { LlmClient } from "../llm/client.js";
 import { ZodError } from "zod";
 import { ConsoleView } from "./console-view.js";
+import { runSelfCheck } from "./self-check.js";
 import {
   buildDayCalendar,
   buildWeekCalendar,
@@ -64,13 +65,7 @@ export class ApiServer {
     const { host, port } = parseListen(this.app.config.console.listen);
     this.unsub = this.app.events.on((event) => {
       this.broadcast("journal", event);
-      if (
-        event.kind === "tool" ||
-        event.kind === "ingress" ||
-        event.kind === "stop"
-      ) {
-        this.broadcast("tasks", { at: event.createdAt });
-      }
+      this.broadcast("tasks", { at: event.createdAt });
     });
 
     this.server = createServer((req, res) => {
@@ -385,9 +380,9 @@ export class ApiServer {
 
       if (req.method === "POST" && path === "/api/tasks") {
         const body = await readJson(req);
-        const text = String(body.text ?? body.objective ?? "");
+        const text = String(body.text ?? body.objective ?? "").trim();
         if (!text) return json(res, 400, { error: "text required" });
-        const result = await this.app.submitConsole({ text });
+        const result = await this.app.createConsoleGoal({ text });
         void this.app.pump();
         return json(res, 201, result);
       }
@@ -507,6 +502,11 @@ export class ApiServer {
           engine: this.app.engineMode,
           agentType: this.app.engineMode,
         });
+      }
+
+      if (req.method === "POST" && path === "/api/system/self-check") {
+        await readJson(req);
+        return json(res, 200, await runSelfCheck(this.app));
       }
 
       if (req.method === "GET" && path === "/api/events") {

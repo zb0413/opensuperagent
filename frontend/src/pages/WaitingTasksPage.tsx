@@ -1,0 +1,314 @@
+import { t as tr, useLocale } from "../i18n";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
+import { api, type Overview, type TaskFlow } from "../api";
+import {
+  ArrowUpRightIcon,
+  ChatCircleIcon,
+  CircleNotchIcon,
+  MagnifyingGlassIcon,
+  PaperPlaneTiltIcon,
+  RobotIcon,
+} from "@phosphor-icons/react";
+import { Button } from "../components/ui/button";
+import {
+  EmptyState,
+  PageHeading,
+  SourceIcon,
+  Status,
+} from "../components/shared";
+import { shortId, sourceName, time } from "../lib/presentation";
+
+interface TimelineItem {
+  id: string;
+  kind: "user" | "assistant" | "activity";
+  at: string;
+  text: string;
+}
+
+function buildTimeline(flow: TaskFlow): TimelineItem[] {
+  const items: TimelineItem[] = [];
+  for (const run of flow.runs)
+    for (const input of run.inputs)
+      if (input.preview)
+        items.push({
+          id: `input-${input.id}`,
+          kind: "user",
+          at: input.createdAt ?? run.createdAt,
+          text: input.preview,
+        });
+  for (const delivery of flow.deliveries)
+    items.push({
+      id: `reply-${delivery.id}`,
+      kind: "assistant",
+      at: delivery.createdAt,
+      text: delivery.content,
+    });
+  for (const event of flow.journal.slice(-12))
+    items.push({
+      id: `event-${event.id}`,
+      kind: "activity",
+      at: event.createdAt,
+      text: event.summary,
+    });
+  return items.sort((a, b) => a.at.localeCompare(b.at)).slice(-14);
+}
+
+export function WaitingTasksPage({
+  data,
+  refresh,
+  notify,
+  onTask,
+}: {
+  data: Overview;
+  refresh: () => Promise<void>;
+  notify: (text: string, error?: boolean) => void;
+  onTask: (id: string) => void;
+}) {
+  useLocale();
+  const waitingTasks = useMemo(
+    () =>
+      data.tasks
+        .filter((task) => task.status === "waiting")
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    [data.tasks],
+  );
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const [flow, setFlow] = useState<TaskFlow | null>(null);
+  const [loadedId, setLoadedId] = useState("");
+  const [error, setError] = useState("");
+  const request = useRef(0);
+
+  const activeId =
+    selectedId && waitingTasks.some((task) => task.id === selectedId)
+      ? selectedId
+      : (waitingTasks[0]?.id ?? null);
+  const selected = waitingTasks.find((task) => task.id === activeId) ?? null;
+  const visibleFlow = flow?.task.id === activeId ? flow : null;
+  const loading = !!activeId && loadedId !== activeId;
+  const timeline = visibleFlow ? buildTimeline(visibleFlow) : [];
+  const visibleTasks = waitingTasks.filter((task) =>
+    `${task.objective} ${task.id} ${task.result?.notice ?? ""}`
+      .toLowerCase()
+      .includes(search.toLowerCase()),
+  );
+
+  useEffect(() => {
+    if (!activeId) return;
+    const id = ++request.current;
+    let disposed = false;
+    const load = async () => {
+      try {
+        const result = await api.flow(activeId);
+        if (!disposed && request.current === id) {
+          setFlow(result);
+          setError("");
+        }
+      } catch (e) {
+        if (!disposed && request.current === id) setError(String(e));
+      } finally {
+        if (!disposed && request.current === id) setLoadedId(activeId);
+      }
+    };
+    void load();
+    const timer = setInterval(() => void load(), 4000);
+    return () => {
+      disposed = true;
+      clearInterval(timer);
+    };
+  }, [activeId]);
+
+  async function send(event?: FormEvent) {
+    event?.preventDefault();
+    const text = draft.trim();
+    if (!text || !activeId || sending) return;
+    setSending(true);
+    try {
+      await api.message(activeId, text);
+      setDraft("");
+      notify(tr("waiting.sent"));
+      setFlow(await api.flow(activeId));
+      await refresh();
+    } catch (e) {
+      notify(e instanceof Error ? e.message : String(e), true);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing
+    ) {
+      event.preventDefault();
+      void send();
+    }
+  }
+
+  return (
+    <>
+      <PageHeading
+        eyebrow="WAITING TASKS"
+        title={tr("waiting.title")}
+        description="waiting.description"
+        action={
+          <span className="subtle-tag">
+            <RobotIcon size={15} />
+            {waitingTasks.length}
+            {" "}{tr("waiting.count")}{" "}
+          </span>
+        }
+      />
+      <section className="waiting-layout">
+        <aside className="aichat-panel">
+          <div className="aichat-panel-head">
+            <span>{tr("waiting.listTitle")}</span>
+            <span className="subtle-tag">{waitingTasks.length}</span>
+          </div>
+          <div className="search-input aichat-search">
+            <MagnifyingGlassIcon size={16} />
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder={tr("waiting.search")}
+              aria-label={tr("waiting.search")}
+            />
+          </div>
+          <div className="aichat-session-list">
+            {visibleTasks.map((task) => (
+              <button
+                key={task.id}
+                className={`aichat-session${task.id === activeId ? " selected" : ""}`}
+                onClick={() => {
+                  setSelectedId(task.id);
+                  setDraft("");
+                }}
+              >
+                <span className="aichat-session-top">
+                  <strong>{task.objective}</strong>
+                </span>
+                <span className="waiting-session-question">
+                  {task.result?.notice || tr("waiting.askFallback")}
+                </span>
+                <span className="aichat-session-meta">
+                  <span>#{shortId(task.id)}</span>
+                  <span>{time(task.updatedAt, true)}</span>
+                </span>
+              </button>
+            ))}
+            {!visibleTasks.length && (
+              <EmptyState
+                title={
+                  waitingTasks.length
+                    ? tr("waiting.noMatch")
+                    : tr("waiting.empty")
+                }
+              >
+                {waitingTasks.length
+                  ? tr("tasks.tryOther")
+                  : tr("waiting.emptyHint")}
+              </EmptyState>
+            )}
+          </div>
+        </aside>
+        <section className="aichat-panel aichat-thread waiting-detail">
+          <header className="aichat-thread-head">
+            <div>
+              <small>{tr("waiting.detailEyebrow")}</small>
+              <h2>{selected ? selected.objective : tr("waiting.selectTask")}</h2>
+            </div>
+            {selected && (
+              <div className="aichat-thread-actions">
+                <Status status={selected.status} />
+                <Button variant="ghost" size="sm" onClick={() => onTask(selected.id)}>
+                  <ArrowUpRightIcon />
+                  {tr("aichat.openTask")}
+                </Button>
+              </div>
+            )}
+          </header>
+          {!selected && (
+            <div className="aichat-empty">
+              <ChatCircleIcon size={38} />
+              <p>{tr("waiting.selectTask")}</p>
+            </div>
+          )}
+          {selected && (
+            <>
+              <div className="aichat-messages">
+                <div className="waiting-question">
+                  <h3>{tr("waiting.askTitle")}</h3>
+                  <p>{selected.result?.notice || tr("waiting.askFallback")}</p>
+                  <span className="inline-meta">
+                    <SourceIcon source={selected.source} size={15} />
+                    {sourceName(selected.source)}
+                    <span>·</span>
+                    <RobotIcon size={14} />
+                    {selected.definition.id}
+                    <span>·</span>
+                    {selected.runCount}
+                    {" "}{tr("common.count.runs")}{" "}
+                    <span>·</span>
+                    {time(selected.updatedAt, true)}
+                  </span>
+                </div>
+                {error && (
+                  <div className="error-banner" role="alert">
+                    {error}
+                  </div>
+                )}
+                {loading && !visibleFlow && (
+                  <div className="aichat-empty">
+                    <CircleNotchIcon className="spin" size={26} />
+                    <p>{tr("waiting.loading")}</p>
+                  </div>
+                )}
+                {timeline.map((item) => (
+                  <article className={`aichat-message ${item.kind}`} key={item.id}>
+                    <div className="aichat-message-head">
+                      <strong>{tr(`aichat.${item.kind}`)}</strong>
+                      <time>{time(item.at, true)}</time>
+                    </div>
+                    <p>{item.text}</p>
+                  </article>
+                ))}
+              </div>
+              <form className="aichat-composer" onSubmit={(event) => void send(event)}>
+                <textarea
+                  value={draft}
+                  onChange={(event) => setDraft(event.target.value)}
+                  onKeyDown={onKeyDown}
+                  placeholder={tr("waiting.replyPlaceholder")}
+                  aria-label={tr("waiting.reply")}
+                  rows={3}
+                />
+                <div className="aichat-composer-foot">
+                  <span>{tr("aichat.sendHint")}</span>
+                  <Button type="submit" disabled={sending || !draft.trim()}>
+                    {sending ? (
+                      <CircleNotchIcon className="spin" />
+                    ) : (
+                      <PaperPlaneTiltIcon />
+                    )}
+                    {sending ? tr("aichat.sending") : tr("waiting.reply")}
+                  </Button>
+                </div>
+              </form>
+            </>
+          )}
+        </section>
+      </section>
+    </>
+  );
+}

@@ -181,3 +181,56 @@ it("keeps the Task objective and earlier requirements across multiple Runs and a
     await h.close();
   }
 });
+
+it("diagnoses a blocked failure settlement once and finishes after the operation completes", async () => {
+  let app: Awaited<ReturnType<typeof temporaryApp>>["app"] | undefined;
+  let taskId = "";
+  let blockingOperationId = "";
+  let injected = false;
+  const h = await temporaryApp((factory) => async (input) => {
+    const facade = await factory(input);
+    if (input.session.owner !== taskId) return facade;
+    return {
+      ...facade,
+      async prompt(text: string) {
+        if (!injected) {
+          injected = true;
+          const op = await app!.store.operations.insert({
+            taskId,
+            cmd: "blocking",
+          });
+          blockingOperationId = op.id;
+          throw new Error("model failed");
+        }
+        await facade.prompt(text);
+      },
+    };
+  });
+  app = h.app;
+  try {
+    const id = await task(h);
+    taskId = id;
+    await assert.rejects(h.app.workerLoop.tick(id), /model failed/);
+    assert.equal((await h.app.store.tasks.get(id))!.status, "active");
+
+    const blockEvents = async () =>
+      (await h.app.events.list(id)).filter(
+        (event) =>
+          event.kind === "error" && event.summary.includes("任务暂未收尾"),
+      );
+    assert.equal((await blockEvents()).length, 1);
+    assert.ok(blockingOperationId);
+
+    await h.app.workerLoop.tick(id);
+    assert.equal((await blockEvents()).length, 1);
+
+    await currentClient().operation.update({
+      where: { id: blockingOperationId },
+      data: { status: "succeeded" },
+    });
+    await h.app.workerLoop.tick(id);
+    assert.equal((await h.app.store.tasks.get(id))!.status, "failed");
+  } finally {
+    await h.close();
+  }
+});

@@ -1,11 +1,9 @@
-import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
 import type { WorkerPredicate } from "../worker/allowlist.js";
 import type { Store } from "../storage/index.js";
 import type { DataPaths } from "../paths.js";
 import type { DeliveryService } from "../delivery/index.js";
 import type { WorkspaceManager } from "../execution/workspace.js";
-import { snapshotSkillsForTask } from "../catalog/index.js";
+import { createTaskForTrigger } from "../tasks/create.js";
 import type { Task, WorkerDefinitionSpec } from "../types.js";
 
 /** Router side-effecting tools, idempotent via tool_actions. */
@@ -238,29 +236,12 @@ export class RouterTools {
     definition: WorkerDefinitionSpec;
     originTriggerId: string;
   }): Promise<Task> {
-    const task = await this.store.tasks.insert({
-      ownerId: input.ownerId,
-      objective: input.objective,
-      definition: input.definition,
-      originTriggerId: input.originTriggerId,
-      workspacePath: "pending",
-      status: "pending",
+    return createTaskForTrigger({
+      store: this.store,
+      paths: this.paths,
+      workspaces: this.workspaces,
+      ...input,
     });
-
-    const workspacePath = this.workspaces.ensureTaskWorkspace(task.id);
-    mkdirSync(this.paths.taskSkills(task.id), { recursive: true });
-    await snapshotSkillsForTask(
-      this.store,
-      input.definition.skills,
-      this.paths.taskSkills(task.id),
-    );
-    await this.store.tasks.updateWorkspacePath(task.id, workspacePath);
-
-    const eventsPath = this.paths.sessionEvents(task.id, "main");
-    mkdirSync(dirname(eventsPath), { recursive: true });
-    await this.store.sessions.ensure(task.id, eventsPath);
-
-    return (await this.store.tasks.get(task.id))!;
   }
 
   private async findTaskForTrigger(triggerId: string): Promise<Task | null> {

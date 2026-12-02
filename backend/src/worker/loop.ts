@@ -7,6 +7,7 @@ import { resolveAgentType } from "../agent-type.js";
 import type { WorkerControls } from "./controls.js";
 import type { WorkerPredicate } from "./allowlist.js";
 import type { EventBus } from "../events/bus.js";
+import { emitTaskDiagnosticOnce } from "../events/diagnostics.js";
 import { currentClient } from "../storage/client.js";
 
 const MAX_RESULT_FOLLOWUPS = 2;
@@ -52,8 +53,26 @@ export class WorkerLoop {
         !(await this.store.tasks.isExecutor(taskId))
       )
         return false;
-      if (!(await this.sessions.isIdle(taskId))) return false;
-      if (await this.store.operations.findActiveForTask(taskId)) return false;
+      if (!(await this.sessions.isIdle(taskId))) {
+        emitTaskDiagnosticOnce(this.events, {
+          key: `worker-run-busy:${taskId}`,
+          scope: taskId,
+          kind: "continuation",
+          summary: "上一轮模型执行仍未结束，Worker 暂未启动新一轮。",
+        });
+        return false;
+      }
+      const activeOperation = await this.store.operations.findActiveForTask(taskId);
+      if (activeOperation) {
+        emitTaskDiagnosticOnce(this.events, {
+          key: `worker-operation-wait:${activeOperation.id}`,
+          scope: taskId,
+          kind: "continuation",
+          summary: `任务正在等待后台命令 ${activeOperation.id} 完成，暂不启动新一轮模型执行。`,
+          payload: { operationId: activeOperation.id },
+        });
+        return false;
+      }
 
       const pending = await this.store.inbox.listPending(taskId);
       const session = await this.sessions.ensureSession(taskId);
@@ -150,16 +169,35 @@ export class WorkerLoop {
     );
   }
 
+  private async diagnoseSettlementBlock(
+    taskId: string,
+    runId: string,
+  ): Promise<boolean> {
+    const operation = await this.store.operations.findActiveForTask(taskId);
+    const pending = await this.store.inbox.listPending(taskId);
+    if (!operation && pending.length === 0) return false;
+    const detail = operation
+      ? `后台命令 ${operation.id} 仍在运行`
+      : `仍有 ${pending.length} 条输入待处理`;
+    emitTaskDiagnosticOnce(this.events, {
+      key: `worker-settle-blocked:${runId}:${operation?.id ?? "inbox"}`,
+      scope: taskId,
+      kind: "error",
+      summary: this.redact(`任务暂未收尾：${detail}，等待条件满足后继续。`),
+      payload: { runId, operationId: operation?.id ?? null, pending: pending.length },
+    });
+    return true;
+  }
+
   private async failRun(taskId: string, run: Run, reason: string): Promise<boolean> {
     const task = await this.store.tasks.get(taskId);
     if (
       !task ||
       this.store.tasks.isTerminal(task.status) ||
-      (await this.hasResult(run.id)) ||
-      (await this.store.inbox.listPending(taskId)).length ||
-      (await this.store.operations.findActiveForTask(taskId))
+      (await this.hasResult(run.id))
     )
       return false;
+    if (await this.diagnoseSettlementBlock(taskId, run.id)) return false;
     const summary = this.redact(reason);
     await this.controls.submitResult({
       taskId,
@@ -184,11 +222,10 @@ export class WorkerLoop {
     if (
       !task ||
       this.store.tasks.isTerminal(task.status) ||
-      (await this.hasResult(run.id)) ||
-      (await this.store.inbox.listPending(taskId)).length ||
-      (await this.store.operations.findActiveForTask(taskId))
+      (await this.hasResult(run.id))
     )
       return false;
+    if (await this.diagnoseSettlementBlock(taskId, run.id)) return false;
     if (run.status === "failed" || run.status === "aborted") {
       const events = await this.events.list(taskId, 20);
       const reason = events.find((event) => event.kind === "error")?.summary;
