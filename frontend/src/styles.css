@@ -417,12 +417,23 @@ h1 {
   font-size: 10px;
   margin-top: 9px;
 }
+.stat strong.stat-success {
+  color: #2f7d5b;
+}
+.stat strong.stat-next {
+  overflow: hidden;
+  font-size: 17px;
+  letter-spacing: -0.4px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .panel,
 .flow-panel {
   background: #fff;
   border: 1px solid #e6eae3;
   border-radius: 9px;
   overflow: hidden;
+  margin-bottom: 24px;
 }
 .section-title {
   display: flex;
@@ -1829,20 +1840,17 @@ dd {
 .detail-panel[data-slot="dialog-content"] {
   display: flex;
   flex-direction: column;
-  inset: 0 0 0 auto;
-  transform: none;
-  width: min(720px, 100%);
-  height: 100dvh;
-  max-height: 100dvh;
-  max-width: none;
-  border-radius: 0;
+  width: min(880px, calc(100% - 32px));
+  max-width: calc(100% - 32px);
+  height: min(86dvh, 900px);
+  max-height: calc(100dvh - 48px);
+  border-radius: 12px;
   padding: 0;
   gap: 0;
-  border-width: 0 0 0 1px;
   overflow: hidden;
 }
 .detail-header {
-  padding: 24px 28px 20px;
+  padding: 24px 56px 20px 28px;
   border-bottom: 1px solid #e9efdf;
 }
 .detail-header [data-slot="dialog-title"] {
@@ -2575,11 +2583,16 @@ dd {
   .router-info .panel {
     margin: 0;
   }
+  .detail-panel[data-slot="dialog-content"] {
+    width: calc(100% - 20px);
+    max-width: calc(100% - 20px);
+    height: min(90dvh, calc(100dvh - 24px));
+  }
   .detail-scroll {
     padding: 22px 20px;
   }
   .detail-header {
-    padding: 21px 20px 17px;
+    padding: 21px 48px 17px 20px;
   }
   .detail-composer {
     padding: 15px 18px;
@@ -2713,14 +2726,6 @@ dd {
   .message-body > p {
     font-size: 11px;
   }
-}
-/* Tailwind uses the individual translate property for centered dialogs. */
-.detail-panel[data-slot="dialog-content"] {
-  translate: none;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: auto;
 }
 .node-console .node-title small,
 .node-feishu .node-title small,
@@ -3463,7 +3468,7 @@ dd {
   border-style: dashed;
   background: #fbfcfa;
 }
-.waiting-detail .aichat-message.activity.waiting-activities {
+.aichat-message.activity.waiting-activities {
   align-self: flex-start;
   width: 100%;
   max-width: 100%;
@@ -3824,53 +3829,6 @@ dd {
 }
 
 /* Scheduled tasks */
-.schedule-stats {
-  margin-bottom: 18px;
-}
-.schedule-stats .stat-card {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 6px;
-  padding: 16px 18px;
-  border: 1px solid #ece8e4;
-  border-radius: 12px;
-  background: linear-gradient(155deg, #fff 0%, #fdfaf8 100%);
-  box-shadow: 0 8px 22px rgba(63, 45, 35, 0.04);
-  transition: transform 160ms ease, box-shadow 160ms ease;
-}
-.schedule-stats .stat-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 28px rgba(63, 45, 35, 0.08);
-}
-.schedule-stats .stat-card > span {
-  color: #7a817d;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-.schedule-stats .stat-card > strong {
-  overflow: hidden;
-  color: #272c29;
-  font-size: 24px;
-  font-weight: 650;
-  line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.schedule-stats .stat-card > strong.stat-success {
-  color: #2e7d5b;
-}
-.schedule-stats .stat-card > strong.stat-next {
-  font-size: 17px;
-}
-.schedule-stats .stat-card > small {
-  overflow: hidden;
-  color: #9a9f9b;
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .error-inline {
   margin: 12px 18px;
   padding: 10px 12px;

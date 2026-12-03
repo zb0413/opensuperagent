@@ -15,6 +15,7 @@ export const zh: Record<string, string> = {
   "aichat.user": "我",
   "aichat.assistant": "Agent",
   "aichat.activity": "处理记录",
+  "aichat.activityCount": "处理记录（{{v0}}）",
   "aichat.result": "最终结果",
   "aichat.noMessages": "这个会话还没有记录任何消息。",
   "aichat.composerPlaceholder": "继续向当前会话发送消息…",

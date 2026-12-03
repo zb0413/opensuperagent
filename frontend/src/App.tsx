@@ -503,6 +503,40 @@ export default function App() {
                       icon={ArrowClockwiseIcon}
                     />
                   </div>
+                  <section className="flow-panel">
+                    <SectionTitle
+                      title={tr("overview.flowTitle")}
+                      meta={
+                        <>
+                          <span className="live-label">
+                            <i />
+                            {tr("overview.liveStatus")}{" "}
+                          </span>
+                          <span className="dot-separator">·</span>
+                          {tr("overview.flowHint")}{" "}
+                        </>
+                      }
+                      action={
+                        <span className="subtle-tag">
+                          <ArrowsSplitIcon size={14} />
+                          {tr("overview.flowTag")}{" "}
+                        </span>
+                      }
+                    />
+                    <Suspense
+                      fallback={
+                        <div className="flow-canvas loading-state">
+                          {tr("overview.flowLoading")}{" "}
+                        </div>
+                      }
+                    >
+                      <FlowCanvas
+                        data={data}
+                        onNavigate={navigate}
+                        onWorker={openWorker}
+                      />
+                    </Suspense>
+                  </section>
                   <section className="panel components-panel">
                     <SectionTitle
                       title={tr("overview.componentsTitle")}
@@ -563,40 +597,6 @@ export default function App() {
                         ]}
                       />
                     </div>
-                  </section>
-                  <section className="flow-panel">
-                    <SectionTitle
-                      title={tr("overview.flowTitle")}
-                      meta={
-                        <>
-                          <span className="live-label">
-                            <i />
-                            {tr("overview.liveStatus")}{" "}
-                          </span>
-                          <span className="dot-separator">·</span>
-                          {tr("overview.flowHint")}{" "}
-                        </>
-                      }
-                      action={
-                        <span className="subtle-tag">
-                          <ArrowsSplitIcon size={14} />
-                          {tr("overview.flowTag")}{" "}
-                        </span>
-                      }
-                    />
-                    <Suspense
-                      fallback={
-                        <div className="flow-canvas loading-state">
-                          {tr("overview.flowLoading")}{" "}
-                        </div>
-                      }
-                    >
-                      <FlowCanvas
-                        data={data}
-                        onNavigate={navigate}
-                        onWorker={openWorker}
-                      />
-                    </Suspense>
                   </section>
                   <div className="overview-bottom">
                     <section className="panel recent-tasks">

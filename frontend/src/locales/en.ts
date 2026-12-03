@@ -15,6 +15,7 @@ export const en: Record<string, string> = {
   "aichat.user": "You",
   "aichat.assistant": "Agent",
   "aichat.activity": "Activity",
+  "aichat.activityCount": "Activity ({{v0}})",
   "aichat.result": "Final result",
   "aichat.noMessages": "No messages have been recorded for this conversation yet.",
   "aichat.composerPlaceholder": "Send a follow-up to this conversation…",

@@ -8,7 +8,10 @@ import {
 } from "../api";
 import { time } from "../lib/presentation";
 import {
+  ArrowClockwiseIcon,
   CalendarBlankIcon,
+  CheckCircleIcon,
+  ClockIcon,
   MagnifyingGlassIcon,
   PencilIcon,
   PlayIcon,
@@ -156,28 +159,42 @@ export function SchedulesPage({
           </Button>
         }
       />
-      <div className="stats-strip schedule-stats">
-        <div className="stat-card">
-          <span>{tr("schedules.statEnabled")}</span>
-          <strong>{enabled}</strong>
-          <small>{tr("schedules.enabledBadge", { v0: schedules.length })}</small>
+      <div className="stats-strip">
+        <div className="stat">
+          <div>
+            <span>{tr("schedules.statEnabled")}</span>
+            <ClockIcon size={18} />
+          </div>
+          <strong>{enabled.toString().padStart(2, "0")}</strong>
+          <p>{tr("schedules.enabledBadge", { v0: schedules.length })}</p>
         </div>
-        <div className="stat-card">
-          <span>{tr("schedules.statToday")}</span>
-          <strong>{day?.occurrences.length ?? 0}</strong>
-          <small>{day?.date ?? ""}</small>
+        <div className="stat">
+          <div>
+            <span>{tr("schedules.statToday")}</span>
+            <CalendarBlankIcon size={18} />
+          </div>
+          <strong>{(day?.occurrences.length ?? 0).toString().padStart(2, "0")}</strong>
+          <p>{day?.date ?? ""}</p>
         </div>
-        <div className="stat-card">
-          <span>{tr("schedules.statSuccess")}</span>
+        <div className="stat">
+          <div>
+            <span>{tr("schedules.statSuccess")}</span>
+            <CheckCircleIcon size={18} />
+          </div>
           <strong className="stat-success">
-            {day?.occurrences.filter((item) => item.status === "success").length ?? 0}
+            {(day?.occurrences.filter((item) => item.status === "success").length ?? 0)
+              .toString()
+              .padStart(2, "0")}
           </strong>
-          <small>{tr("calendar.legend")}</small>
+          <p>{tr("calendar.legend")}</p>
         </div>
-        <div className="stat-card">
-          <span>{tr("schedules.statNext")}</span>
+        <div className="stat">
+          <div>
+            <span>{tr("schedules.statNext")}</span>
+            <ArrowClockwiseIcon size={18} />
+          </div>
           <strong className="stat-next">{nextRun ? time(nextRun, true) : "—"}</strong>
-          <small>{timeZone}</small>
+          <p>{timeZone}</p>
         </div>
       </div>
       <section className="panel">

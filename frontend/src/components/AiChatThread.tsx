@@ -3,6 +3,7 @@ import { useEffect, useRef, type FormEvent, type KeyboardEvent } from "react";
 import type { Task, TaskFlow } from "../api";
 import {
   ArrowUpRightIcon,
+  CaretRightIcon,
   ChatCircleIcon,
   CircleNotchIcon,
   PaperPlaneTiltIcon,
@@ -82,6 +83,10 @@ export function AiChatThread({
   useLocale();
   const endRef = useRef<HTMLDivElement>(null);
   const timeline = flow ? buildTimeline(flow) : [];
+  const activities = timeline.filter((item) => item.kind === "activity");
+  const firstActivityIndex = timeline.findIndex(
+    (item) => item.kind === "activity",
+  );
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [timeline.length]);
@@ -135,15 +140,41 @@ export function AiChatThread({
             <p>{tr("aichat.noMessages")}</p>
           </div>
         )}
-        {timeline.map((item) => (
-          <article className={`aichat-message ${item.kind}`} key={item.id}>
-            <div className="aichat-message-head">
-              <strong>{tr(`aichat.${item.kind}`)}</strong>
-              <time>{time(item.at, true)}</time>
-            </div>
-            <p>{item.text}</p>
-          </article>
-        ))}
+        {timeline.map((item, index) => {
+          if (item.kind === "activity") {
+            if (index !== firstActivityIndex) return null;
+            return (
+              <details
+                className="aichat-message activity waiting-activities"
+                key={`activities-${item.id}`}
+              >
+                <summary>
+                  <strong>
+                    {tr("aichat.activityCount", { v0: activities.length })}
+                  </strong>
+                  <CaretRightIcon size={13} aria-hidden="true" />
+                </summary>
+                <div className="waiting-activity-list">
+                  {activities.map((activity) => (
+                    <div className="waiting-activity" key={activity.id}>
+                      <time>{time(activity.at, true)}</time>
+                      <p>{activity.text}</p>
+                    </div>
+                  ))}
+                </div>
+              </details>
+            );
+          }
+          return (
+            <article className={`aichat-message ${item.kind}`} key={item.id}>
+              <div className="aichat-message-head">
+                <strong>{tr(`aichat.${item.kind}`)}</strong>
+                <time>{time(item.at, true)}</time>
+              </div>
+              <p>{item.text}</p>
+            </article>
+          );
+        })}
         <div ref={endRef} />
       </div>
       <form className="aichat-composer" onSubmit={submit}>
