@@ -11,6 +11,7 @@ export const RESULT_SCHEMA: Record<string, unknown> = {
     notice: { type: "string" },
     summary: { type: "string" },
     artifacts: { type: "array", items: { type: "string" } },
+    artifactTypes: { type: "array", items: { type: "string" } },
   },
   required: ["outcome", "notice", "summary"],
   additionalProperties: false,
@@ -62,7 +63,7 @@ export function submitResultCommand(input: {
     help: [
       "_submit_result --outcome completed|failed|needs_input --notice TEXT --summary TEXT [--artifact PATH ...]",
       "Or: _submit_result --json '<JSON object>'",
-      "Or: _submit_result --json <<'RESULT'\n{\"outcome\":\"completed\",\"notice\":\"Done\",\"summary\":\"Verified\",\"artifacts\":[]}\nRESULT",
+      "Or: _submit_result --json <<'RESULT'\n{\"outcome\":\"completed\",\"notice\":\"Done\",\"summary\":\"Verified\",\"artifacts\":[],\"artifactTypes\":[]}\nRESULT",
       "Completed requires no running server operation and no pending input. Task, session and Run IDs are supplied by the system.",
     ].join("\n"),
     parseArguments: parseResult,
@@ -78,6 +79,7 @@ export function submitResultCommand(input: {
         notice: args.notice as string,
         summary: args.summary as string,
         artifacts: args.artifacts as string[] | undefined,
+        artifactTypes: args.artifactTypes as string[] | undefined,
       });
       return {
         details: { result },

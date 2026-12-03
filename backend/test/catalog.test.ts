@@ -25,8 +25,8 @@ it("imports all specialized Workers with valid tools, useful skills and immutabl
   try {
     const definitions = await h.app.store.catalog.listActiveDefinitions();
     const skills = await h.app.store.catalog.listSkills();
-    assert.equal(definitions.length, 10);
-    assert.equal(skills.length, 13);
+    assert.equal(definitions.length, 11);
+    assert.equal(skills.length, 14);
     const allowed = new Set(["_read", "_write", "_edit", "_skill"]);
     for (const definition of definitions) {
       assert.ok(definition.systemPrompt.length > 50);

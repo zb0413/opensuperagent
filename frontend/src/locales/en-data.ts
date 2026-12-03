@@ -25,4 +25,5 @@ export const enData: Record<string, string> = {
   "质量验证：编写和执行回归、边界、并发及故障恢复测试。": "Quality assurance: regression, boundary, concurrency and recovery tests.",
   "运行诊断：分析健康状态、日志、连接故障与性能瓶颈。": "Operations diagnosis: health, logs, connection failures and performance bottlenecks.",
   "需求澄清：明确目标、约束、验收条件及必要的缺失信息。": "Requirements clarification: goals, constraints, acceptance criteria and essential unknowns.",
+  "挖掘用户需求，整理成结构化需求文档；确认后交接给 coding 实现。": "Discover user needs and document them as structured requirements; hand off to coding after approval.",
 };

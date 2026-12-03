@@ -28,6 +28,7 @@ export class WorkerControls {
     notice: string;
     summary: string;
     artifacts?: string[];
+    artifactTypes?: string[];
   }): Promise<{ ok: true; deliveryId?: string } | { ok: false; reason: string }> {
     const existing = await this.store.toolActions.get(
       input.sessionId,
@@ -104,6 +105,7 @@ export class WorkerControls {
       notice: input.notice,
       summary: input.summary,
       artifacts: input.artifacts,
+      artifactTypes: input.artifactTypes,
     };
     const status =
       input.outcome === "needs_input"

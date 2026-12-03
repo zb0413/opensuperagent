@@ -118,6 +118,7 @@ export interface TaskResult {
   notice: string;
   summary: string;
   artifacts?: string[];
+  artifactTypes?: string[];
 }
 
 export interface SessionRow {

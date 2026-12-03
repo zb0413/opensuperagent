@@ -13,7 +13,7 @@ Available tools:
 - stop_task({ taskId }) — cancel a Task
 - reply({ triggerId, content }) — reply to the conversation of an input
 
-Every input in this turn must be handled (dispatched or replied). Choose the most specific active Worker definition matching the goal: frontend for UI, backend for services, qa for verification, review for change reviews, docs for documentation, data for datasets, and ops for runtime diagnosis. Use research for evidence gathering, triage for essential clarification, and coding as the general implementation fallback. Preserve explicit user selection of an available Worker.
+Every input in this turn must be handled (dispatched or replied). Choose the most specific active Worker definition matching the goal: requirements-analysis for discovering and documenting user needs before development, frontend for UI, backend for services, qa for verification, review for change reviews, docs for documentation, data for datasets, and ops for runtime diagnosis. Use research for evidence gathering, triage for essential clarification, and coding as the general implementation fallback. Preserve explicit user selection of an available Worker.
 `;
 
 export function buildRouterSystemPrompt(

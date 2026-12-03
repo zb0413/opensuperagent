@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryApp } from "./helpers/harness.js";
 
@@ -43,6 +43,45 @@ describe("fixture flow", () => {
 
       const journal = await app.events.list(tasks[0]!.id);
       assert.ok(journal.some((e) => e.kind === "tool"));
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("requirements task hands off to a coding task with the approved document", async () => {
+    const h = await temporaryApp();
+    const { app } = h;
+    try {
+      const trigger = (await app.submitConsole({ text: "collect requirements" })).trigger;
+      const { taskId } = await app.routerTools.startTask({
+        sessionId: "router",
+        runId: "handoff-flow",
+        toolCallId: "start-requirements-flow",
+        triggerIds: [trigger.id],
+        definition: "requirements-analysis",
+        objective: "collect requirements",
+      });
+      const source = (await app.store.tasks.get(taskId))!;
+      writeFileSync(
+        join(source.workspacePath, "requirements.md"),
+        "# Requirements\n- implement the flow handoff\n",
+      );
+      await app.store.tasks.complete(taskId, ["pending", "active", "waiting"], "completed", {
+        outcome: "completed",
+        notice: "ready",
+        summary: "ready",
+        artifacts: ["requirements.md"],
+        artifactTypes: ["requirements-document"],
+      });
+
+      const result = await app.createHandoffTask({ sourceTaskId: taskId });
+      assert.equal(result.created, true);
+      const child = (await app.store.tasks.get(result.taskId))!;
+      assert.equal(child.definition.id, "coding");
+      assert.match(child.objective, /implement the flow handoff/);
+      assert.ok(
+        (await app.events.list(taskId)).some((event) => event.kind === "handoff"),
+      );
     } finally {
       await h.close();
     }

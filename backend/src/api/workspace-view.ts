@@ -68,6 +68,15 @@ function gitPath(root: string, absolute: string): string {
   return relative(root, absolute).split(sep).join("/");
 }
 
+/** Resolve an artifact path to an absolute file inside the task workspace. */
+export function resolveArtifactPath(task: Task, candidate: string): string | null {
+  try {
+    return resolveWorkspacePath(workspaceRoot(task), candidate);
+  } catch {
+    return null;
+  }
+}
+
 function runGit(cwd: string, args: string[]): string {
   return execFileSync("git", args, {
     cwd,

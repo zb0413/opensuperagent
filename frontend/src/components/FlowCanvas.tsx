@@ -302,6 +302,15 @@ export function FlowCanvas({
         },
       );
     });
+    if (
+      definitions.some((d) => d.id === "requirements-analysis") &&
+      definitions.some((d) => d.id === "coding")
+    ) {
+      edge("handoff-requirements-coding", "worker-requirements-analysis", "worker-coding", {
+        label: tr("flow.userConfirm"),
+        style: { stroke: "#729c92", strokeDasharray: "5 5" },
+      });
+    }
     node("delivery", 290, workerHeight - 20, {
       type: "delivery",
       title: "Delivery",

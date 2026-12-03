@@ -128,6 +128,7 @@ works:
   - frontend
   - ops
   - qa
+  - requirements-analysis
   - research
   - review
   - triage

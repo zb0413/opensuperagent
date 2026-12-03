@@ -735,9 +735,19 @@ export default function App() {
                           </div>
                           <h2>{d.id}</h2>
                           <p>{tr(d.description)}</p>
-                          <div className="worker-model">
-                            <CpuIcon size={15} />
-                            <span>{d.model}</span>
+                          <div className="worker-spec">
+                            <div>
+                              <span>{tr("common.provider")}</span>
+                              <b>{d.provider ?? tr("common.default")}</b>
+                            </div>
+                            <div>
+                              <span>{tr("common.model")}</span>
+                              <b>{d.model}</b>
+                            </div>
+                            <div>
+                              <span>{tr("common.agentType")}</span>
+                              <b>{d.agent_type ?? tr("common.default")}</b>
+                            </div>
                           </div>
                           <div className="worker-capabilities">
                             <span>

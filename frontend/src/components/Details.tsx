@@ -52,6 +52,12 @@ export function DetailPanel({
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [file, setFile] = useState("SKILL.md");
+  const [requirementsDoc, setRequirementsDoc] = useState<{
+    path: string;
+    content: string;
+    truncated: boolean;
+    missing: boolean;
+  } | null>(null);
   useEffect(() => {
     if (!selection || !["task", "skill"].includes(selection.kind)) return;
     let disposed = false;
@@ -124,6 +130,59 @@ export function DetailPanel({
           ? tr("details.skillTitle")
           : tr("common.messageChannel");
   const task = flow?.task;
+  const requirementsIndex = (() => {
+    const result = task?.result;
+    if (!result) return -1;
+    const types = result.artifactTypes ?? [];
+    const byType = types.indexOf("requirements-document");
+    if (byType >= 0) return byType;
+    return (result.artifacts ?? []).findIndex(
+      (path) => /requirements/i.test(path) && /\.md$/i.test(path),
+    );
+  })();
+  const requirementsPath =
+    requirementsIndex >= 0 ? task?.result?.artifacts?.[requirementsIndex] : undefined;
+  const handoffDone = !!flow?.journal.some((event) => event.kind === "handoff");
+  const taskId = task?.id;
+  const taskStatus = task?.status;
+
+  useEffect(() => {
+    if (!taskId || taskStatus !== "completed" || !requirementsPath) return;
+    let disposed = false;
+    void api
+      .workspaceFile(taskId, requirementsPath, "artifact")
+      .then((view) => {
+        if (!disposed)
+          setRequirementsDoc({
+            path: requirementsPath,
+            content: view.content,
+            truncated: view.truncated,
+            missing: !!view.message,
+          });
+      })
+      .catch(() => {
+        if (!disposed) setRequirementsDoc(null);
+      });
+    return () => {
+      disposed = true;
+    };
+  }, [taskId, taskStatus, requirementsPath]);
+
+  async function handoff() {
+    if (!task || busy) return;
+    setBusy(true);
+    try {
+      const result = await api.handoff(task.id);
+      notify(tr("details.handoffCreated"));
+      onRefresh();
+      onSelect({ kind: "task", id: result.taskId });
+    } catch (e) {
+      notify(String(e), true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const terminal =
     task && ["completed", "failed", "cancelled"].includes(task.status);
   const loadedSkills = flow?.journal.flatMap((event) => {
@@ -352,6 +411,37 @@ export function DetailPanel({
                             {artifact}
                           </code>
                         ))}
+                        {task.definition.id === "requirements-analysis" &&
+                          task.status === "completed" &&
+                          requirementsDoc &&
+                          requirementsDoc.path === requirementsPath && (
+                            <div className="handoff-panel">
+                              <h4>
+                                {tr("details.requirementsDoc")} · {requirementsPath}
+                              </h4>
+                              {requirementsDoc.missing ? (
+                                <p className="muted">{tr("details.requirementsMissing")}</p>
+                              ) : (
+                                <pre className="preserve-lines requirements-doc">
+                                  {requirementsDoc.content}
+                                </pre>
+                              )}
+                              {requirementsDoc.truncated && (
+                                <p className="muted">{tr("details.requirementsTruncated")}</p>
+                              )}
+                              {handoffDone ? (
+                                <p className="muted">{tr("details.handoffDone")}</p>
+                              ) : (
+                                <Button
+                                  variant="outline"
+                                  disabled={busy}
+                                  onClick={() => void handoff()}
+                                >
+                                  {tr("details.handoffConfirm")}
+                                </Button>
+                              )}
+                            </div>
+                          )}
                       </div>
                     </div>
                   )}
@@ -461,8 +551,16 @@ export function DetailPanel({
               </div>
               <div className="definition-spec">
                 <div>
+                  <span>{tr("common.provider")}</span>
+                  <b>{worker.provider ?? tr("common.default")}</b>
+                </div>
+                <div>
                   <span>{tr("common.model")}</span>
                   <b>{worker.model}</b>
+                </div>
+                <div>
+                  <span>{tr("common.agentType")}</span>
+                  <b>{worker.agent_type ?? tr("common.default")}</b>
                 </div>
               </div>
               <h3 className="detail-section-heading">{tr("details.toolPerms")}</h3>

@@ -1,4 +1,5 @@
-import { mkdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import {
   modelSeedFromConfig,
   roleModelParams,
@@ -40,8 +41,17 @@ import type { LlmConfig } from "./llm/types.js";
 import type { IngressResult } from "./ingress/index.js";
 import { createTaskForTrigger } from "./tasks/create.js";
 import { HttpError } from "./channels/http.js";
+import { resolveArtifactPath } from "./api/workspace-view.js";
 
 export type ConsoleGoalResult = IngressResult & { taskId?: string };
+
+export interface HandoffTaskResult {
+  taskId: string;
+  triggerId: string;
+  created: boolean;
+}
+
+const MAX_HANDOFF_INLINE_BYTES = 32 * 1024;
 
 function routeTargetIds(decision: IngressResult["decision"]): string[] {
   if (decision?.kind === "task") return [decision.taskId];
@@ -450,6 +460,118 @@ export class App {
       },
     });
     return { ...result, taskId: task.id };
+  }
+
+  /** Create a downstream Task from a completed requirements document, once per source Task. */
+  async createHandoffTask(input: {
+    sourceTaskId: string;
+    targetDefinition?: string;
+    artifactIndex?: number;
+    objective?: string;
+  }): Promise<HandoffTaskResult> {
+    const source = await this.store.tasks.get(input.sourceTaskId);
+    if (!source) throw new HttpError(404, "Source task not found");
+    if (source.definition.id !== "requirements-analysis")
+      throw new HttpError(400, "Only requirements-analysis tasks can be handed off");
+    if (source.status !== "completed")
+      throw new HttpError(409, "Requirements task must be completed before handoff");
+
+    const handoffKey = `handoff:${source.id}`;
+    const prior = await this.store.toolActions.get(source.id, handoffKey);
+    if (prior) return { ...(prior.result as HandoffTaskResult), created: false };
+
+    const targetId = input.targetDefinition?.trim() || "coding";
+    if (!this.isWorkerEnabled(targetId))
+      throw new HttpError(409, `Worker "${targetId}" is not enabled by config.works`);
+    const definition = (await this.enabledDefinitions()).find((d) => d.id === targetId);
+    if (!definition) throw new HttpError(409, `Worker "${targetId}" is not available`);
+
+    const artifacts = source.result?.artifacts ?? [];
+    const artifactTypes = source.result?.artifactTypes ?? [];
+    let artifactIndex = input.artifactIndex ?? artifactTypes.indexOf("requirements-document");
+    if (artifactIndex < 0)
+      artifactIndex = artifacts.findIndex(
+        (path) => /requirements/i.test(path) && /\.md$/i.test(path),
+      );
+    if (artifactIndex < 0 || !artifacts[artifactIndex])
+      throw new HttpError(400, "Requirements document artifact is missing");
+
+    const documentPath = artifacts[artifactIndex]!;
+    const sourceAbsolute = resolveArtifactPath(source, documentPath);
+    if (!sourceAbsolute || !existsSync(sourceAbsolute))
+      throw new HttpError(400, "Requirements document file is missing in task workspace");
+
+    const origin = await this.store.triggers.get(source.originTriggerId);
+    const ingress = await this.submitConsole({
+      text: input.objective?.trim() || `Approved requirements from task ${source.id}`,
+      actorId: source.ownerId,
+      threadId: origin?.threadId ?? undefined,
+    });
+    if (ingress.duplicate) throw new HttpError(409, "Handoff trigger was duplicated");
+
+    const documentBytes = readFileSync(sourceAbsolute);
+    const inlineDocument = documentBytes.length <= MAX_HANDOFF_INLINE_BYTES;
+    const objective = [
+      "The user has approved the following requirements document.",
+      "First produce an ordered development task breakdown (goal, files/modules, acceptance criteria, dependencies, risks), then implement each task in order and report final status.",
+      "",
+      `# Confirmed requirements (source task: ${source.id})`,
+      "",
+      inlineDocument
+        ? documentBytes.toString("utf8")
+        : "The full document is copied to docs/handoff-requirements.md in this task's workspace.",
+    ].join("\n");
+
+    const child = await this.store.transaction(async () => {
+      const created = await createTaskForTrigger({
+        store: this.store,
+        paths: this.paths,
+        workspaces: this.workspaces,
+        ownerId: source.ownerId,
+        objective,
+        definition,
+        originTriggerId: ingress.trigger.id,
+      });
+      if (ingress.trigger.threadId)
+        await this.store.tasks.addSubscription(created.id, ingress.trigger.threadId, "executor");
+      const moved = await this.store.inbox.retarget(ingress.trigger.id, "router", created.id);
+      if (
+        moved === 0 &&
+        !(await this.store.inbox.findByTargetTrigger(created.id, ingress.trigger.id))
+      )
+        await this.store.inbox.insertOrGet({ target: created.id, triggerId: ingress.trigger.id });
+      return created;
+    });
+
+    const copiedPath = join(child.workspacePath, "docs", "handoff-requirements.md");
+    mkdirSync(dirname(copiedPath), { recursive: true });
+    copyFileSync(sourceAbsolute, copiedPath);
+
+    const result: HandoffTaskResult = {
+      taskId: child.id,
+      triggerId: ingress.trigger.id,
+      created: true,
+    };
+    await this.store.toolActions.recordOrGet({
+      sessionId: source.id,
+      toolCallId: handoffKey,
+      runId: `handoff:${source.id}`,
+      tool: "handoff",
+      result,
+    });
+    this.events.emit({
+      scope: source.id,
+      kind: "handoff",
+      summary: `Requirements handed off to ${targetId} task ${child.id}`,
+      payload: {
+        sourceTaskId: source.id,
+        targetTaskId: child.id,
+        triggerId: ingress.trigger.id,
+        definitionId: targetId,
+        artifactPath: documentPath,
+      },
+    });
+    return result;
   }
 
   async submitScheduled(input: ScheduledSubmitInput): Promise<IngressResult> {

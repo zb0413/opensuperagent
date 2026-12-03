@@ -389,6 +389,24 @@ export class ApiServer {
 
       if (
         req.method === "POST" &&
+        path.match(/^\/api\/tasks\/[^/]+\/handoff$/)
+      ) {
+        const taskId = path.split("/")[3]!;
+        const body = await readJson(req);
+        const result = await this.app.createHandoffTask({
+          sourceTaskId: taskId,
+          targetDefinition:
+            typeof body.targetDefinition === "string" ? body.targetDefinition : undefined,
+          artifactIndex:
+            typeof body.artifactIndex === "number" ? body.artifactIndex : undefined,
+          objective: typeof body.objective === "string" ? body.objective : undefined,
+        });
+        void this.app.pump();
+        return json(res, result.created ? 201 : 200, result);
+      }
+
+      if (
+        req.method === "POST" &&
         path.match(/^\/api\/tasks\/[^/]+\/messages$/)
       ) {
         const taskId = path.split("/")[3]!;

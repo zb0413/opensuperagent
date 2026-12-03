@@ -11,6 +11,8 @@ export interface WorkerDefinition {
   description: string;
   systemPrompt: string;
   model: string;
+  provider?: string;
+  agent_type?: "pizza" | "pi";
   tools: string[];
   cli?: { allowShell: boolean };
   skills: string[];
@@ -28,6 +30,7 @@ export interface Task {
     notice: string;
     summary: string;
     artifacts?: string[];
+    artifactTypes?: string[];
   } | null;
   createdAt: string;
   updatedAt: string;
@@ -471,6 +474,14 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ text }),
     }),
+  handoff: (taskId: string, body?: { artifactIndex?: number; objective?: string }) =>
+    req<{ taskId: string; triggerId: string; created: boolean }>(
+      `/api/tasks/${encodeURIComponent(taskId)}/handoff`,
+      {
+        method: "POST",
+        body: JSON.stringify(body ?? {}),
+      },
+    ),
   routerMessage: (text: string) =>
     req("/api/router/messages", {
       method: "POST",

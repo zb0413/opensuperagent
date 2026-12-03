@@ -41,6 +41,33 @@ it("continues a text-only Worker turn and completes through a later result submi
   }
 });
 
+it("persists artifact types alongside artifacts from a submitted result", async () => {
+  const h = await pizzaHarness(() => ({
+    calls: [
+      submitResultCall(
+        {
+          outcome: "completed",
+          notice: "Ready",
+          summary: "Requirements documented",
+          artifacts: ["docs/requirements.md"],
+          artifactTypes: ["requirements-document"],
+        },
+        "typed-result",
+      ),
+    ],
+  }));
+  try {
+    const id = await h.task();
+    await h.app.workerLoop.tick(id);
+    const task = (await h.app.store.tasks.get(id))!;
+    assert.equal(task.status, "completed");
+    assert.deepEqual(task.result!.artifacts, ["docs/requirements.md"]);
+    assert.deepEqual(task.result!.artifactTypes, ["requirements-document"]);
+  } finally {
+    await h.close();
+  }
+});
+
 it("persists the result-repair budget across restart and fails clearly after two follow-ups", async () => {
   const h = await pizzaHarness(() => ({
     text: "I am done, but forgot the result command.",
