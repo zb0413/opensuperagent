@@ -60,22 +60,24 @@ export async function pizzaHarness(
   const config = loadConfig(resolve("config.example.yaml"));
   config.instance.data_root = dir;
   configure?.(config);
-  const create = async () => await App.create(config, { legacyLlm: null });
+  config.providers = [
+    {
+      name: "Probe",
+      protocol: "openai-compatible",
+      baseUrl: remote.url,
+      apiKey: "probe-secret",
+      models: ["router", "worker-a", "worker-b"],
+      maxTokens: 1024,
+      samplingParams: {},
+    },
+  ];
+  config.router.provider = "Probe";
+  config.router.model = "router";
+  config.worker.provider = "Probe";
+  config.worker.model = "worker-a";
+  const create = async () => await App.create(config);
   const app = await create();
   await importSeed(app.store, resolve("seed"));
-  await app.settings.saveProvider({
-    id: "probe",
-    name: "Probe",
-    baseUrl: remote.url,
-    apiKey: "probe-secret",
-    models: ["router", "worker-a", "worker-b"],
-    maxTokens: 1024,
-  });
-  await app.settings.saveRouting({
-    router: { providerId: "probe", model: "router" },
-    worker: { providerId: "probe", model: "worker-a" },
-    profiles: {},
-  });
   const task = async (definition = "coding", objective = "Pizza verification") => {
     const trigger = (await app.submitConsole({ text: objective })).trigger;
     return (await app.routerTools.startTask({

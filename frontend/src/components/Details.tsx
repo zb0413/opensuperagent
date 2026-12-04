@@ -1,11 +1,12 @@
 import { t as tr, useLocale } from "../i18n";
 import { sourceName, sourceStatus, shortId, time } from "../lib/presentation";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import {
   ArrowRightIcon,
   ArrowClockwiseIcon,
   ArrowUpRightIcon,
   BooksIcon,
+  CircleNotchIcon,
   CodeIcon,
   GitBranchIcon,
   RobotIcon,
@@ -15,7 +16,13 @@ import {
   LightningIcon,
   CheckCircleIcon,
 } from "@phosphor-icons/react";
-import { api, type Overview, type SkillDetail, type TaskFlow } from "../api";
+import {
+  api,
+  type Overview,
+  type SkillDetail,
+  type TaskFlow,
+  type TaskGraphData,
+} from "../api";
 import {
   Dialog,
   DialogContent,
@@ -25,6 +32,9 @@ import {
 } from "./ui/dialog";
 import { Button } from "./ui/button";
 import { EmptyState, SourceIcon, Status, EventFeed } from "./shared";
+const TaskGraph = lazy(() =>
+  import("./TaskGraph").then((module) => ({ default: module.TaskGraph })),
+);
 export type Selection = {
   kind: "task" | "worker" | "skill" | "source";
   id: string;
@@ -35,6 +45,7 @@ export function DetailPanel({
   data,
   onSelect,
   onRefresh,
+  onGraph,
   notify,
 }: {
   selection: Selection;
@@ -42,11 +53,15 @@ export function DetailPanel({
   data: Overview;
   onSelect: (selection: Selection) => void;
   onRefresh: () => void;
+  onGraph: (id: string) => void;
   notify: (text: string, error?: boolean) => void;
 }) {
   useLocale();
   const [flow, setFlow] = useState<TaskFlow | null>(null);
   const [skill, setSkill] = useState<SkillDetail | null>(null);
+  const [graph, setGraph] = useState<TaskGraphData | null>(null);
+  const [graphLoading, setGraphLoading] = useState(false);
+  const [graphError, setGraphError] = useState("");
   const [error, setError] = useState("");
   const [tab, setTab] = useState("flow");
   const [text, setText] = useState("");
@@ -90,6 +105,30 @@ export function DetailPanel({
       if (timer) clearInterval(timer);
     };
   }, [selection, data.generatedAt]);
+
+  useEffect(() => {
+    if (selection?.kind !== "task" || tab !== "graph") return;
+    let disposed = false;
+    setGraphLoading(true);
+    api
+      .taskGraphFor(selection.id)
+      .then((result) => {
+        if (!disposed) {
+          setGraph(result);
+          setGraphError("");
+        }
+      })
+      .catch((e: unknown) => {
+        if (!disposed) setGraphError(String(e));
+      })
+      .finally(() => {
+        if (!disposed) setGraphLoading(false);
+      });
+    return () => {
+      disposed = true;
+    };
+  }, [selection, tab, data.generatedAt]);
+
   async function act(kind: "message" | "steer" | "stop") {
     if (!selection || busy) return;
     setBusy(true);
@@ -173,9 +212,12 @@ export function DetailPanel({
     setBusy(true);
     try {
       const result = await api.handoff(task.id);
-      notify(tr("details.handoffCreated"));
+      notify(
+        result.created
+          ? tr("details.handoffCreated")
+          : tr("details.handoffRouted"),
+      );
       onRefresh();
-      onSelect({ kind: "task", id: result.taskId });
     } catch (e) {
       notify(String(e), true);
     } finally {
@@ -255,6 +297,12 @@ export function DetailPanel({
                 >
                   {tr("details.tabLog")}{" "}
                   <span>{flow.journal.length}</span>
+                </button>
+                <button
+                  className={tab === "graph" ? "active" : ""}
+                  onClick={() => setTab("graph")}
+                >
+                  {tr("details.tabGraph")}{" "}
                 </button>
                 <button
                   className={tab === "context" ? "active" : ""}
@@ -398,6 +446,42 @@ export function DetailPanel({
                       </div>
                     </div>
                   ))}
+                  {(task.parentTaskId || task.sourceTaskId) && (
+                    <div className="trace-step">
+                      <div className="trace-icon">
+                        <PaperPlaneTiltIcon />
+                      </div>
+                      <div>
+                        <h3>{tr("details.lineage")}</h3>
+                        <p className="muted">
+                          {tr("details.traceId")}: <code>{task.traceId}</code>
+                        </p>
+                        {task.sourceTaskId && (
+                          <p className="muted">
+                            {tr("details.sourceTask")}: <code>{task.sourceTaskId}</code>
+                          </p>
+                        )}
+                        {task.parentTaskId && (
+                          <p className="muted">
+                            {tr("details.parentTask")}: <code>{task.parentTaskId}</code>
+                          </p>
+                        )}
+                        {(flow.lineage ?? []).length > 1 && (
+                          <p className="muted">
+                            {tr("details.chainLength")}: {flow.lineage.length}
+                          </p>
+                        )}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setTab("graph")}
+                        >
+                          <GitBranchIcon size={14} />
+                          {tr("details.viewGraph")}{" "}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                   {task.result && (
                     <div className="trace-step">
                       <div className="trace-icon teal">
@@ -518,6 +602,51 @@ export function DetailPanel({
                   onTask={(id) => onSelect({ kind: "task", id })}
                 />
               )}
+              {tab === "graph" && (
+                <div className="detail-graph">
+                  <div className="detail-graph-header">
+                    <p>{tr("details.graphIntro")} </p>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => onGraph(task.id)}
+                    >
+                      {tr("details.graphFullPage")}{" "}
+                      <ArrowUpRightIcon size={13} />
+                    </Button>
+                  </div>
+                  {graphLoading && !graph ? (
+                    <div className="graph-state">
+                      <CircleNotchIcon className="spin" size={18} />
+                      {tr("graph.loading")}{" "}
+                    </div>
+                  ) : graphError ? (
+                    <EmptyState title={tr("graph.loadError")}>
+                      <code>{graphError}</code>
+                    </EmptyState>
+                  ) : graph?.nodes.length ? (
+                    <Suspense
+                      fallback={
+                        <div className="graph-state">
+                          <CircleNotchIcon className="spin" size={18} />
+                          {tr("graph.loading")}{" "}
+                        </div>
+                      }
+                    >
+                      <TaskGraph
+                        data={graph}
+                        compact
+                        onTask={(id) => onSelect({ kind: "task", id })}
+                        onFocus={(id) => onSelect({ kind: "task", id })}
+                      />
+                    </Suspense>
+                  ) : (
+                    <EmptyState title={tr("graph.empty")}>
+                      {tr("graph.emptyHint")}{" "}
+                    </EmptyState>
+                  )}
+                </div>
+              )}
               {tab === "context" && (
                 <div className="context-panel">
                   <h3>{tr("details.workspace")}</h3>
@@ -552,11 +681,15 @@ export function DetailPanel({
               <div className="definition-spec">
                 <div>
                   <span>{tr("common.provider")}</span>
-                  <b>{worker.provider ?? tr("common.default")}</b>
+                  <b>
+                    {worker.resolvedProvider ??
+                      worker.provider ??
+                      tr("common.default")}
+                  </b>
                 </div>
                 <div>
                   <span>{tr("common.model")}</span>
-                  <b>{worker.model}</b>
+                  <b>{worker.resolvedModel ?? worker.model}</b>
                 </div>
                 <div>
                   <span>{tr("common.agentType")}</span>

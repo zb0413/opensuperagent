@@ -60,6 +60,22 @@ export const ROUTER_CHAT_TOOLS: ChatTool[] = [
             description: "Worker definition id, e.g. coding",
           },
           objective: { type: "string" },
+          sourceTaskId: {
+            type: "string",
+            description: "Original task at the root of a handoff chain",
+          },
+          parentTaskId: {
+            type: "string",
+            description: "Direct upstream task in a handoff chain",
+          },
+          traceId: {
+            type: "string",
+            description: "Shared trace id for the handoff chain",
+          },
+          handoffTriggerId: {
+            type: "string",
+            description: "Trigger that carried the handoff into the router",
+          },
         },
         required: ["triggerIds", "definition", "objective"],
         additionalProperties: false,
@@ -151,6 +167,15 @@ export async function executeRouterTool(input: {
         triggerIds: args.triggerIds as string[],
         definition: String(args.definition),
         objective: String(args.objective),
+        sourceTaskId:
+          typeof args.sourceTaskId === "string" ? args.sourceTaskId : undefined,
+        parentTaskId:
+          typeof args.parentTaskId === "string" ? args.parentTaskId : undefined,
+        traceId: typeof args.traceId === "string" ? args.traceId : undefined,
+        handoffTriggerId:
+          typeof args.handoffTriggerId === "string"
+            ? args.handoffTriggerId
+            : undefined,
       });
     case "send_to_task":
       return tools.sendToTask({

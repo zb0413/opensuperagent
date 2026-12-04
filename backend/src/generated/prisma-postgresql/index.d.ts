@@ -7025,6 +7025,10 @@ export namespace Prisma {
     branch: string | null
     status: string | null
     result: string | null
+    sourceTaskId: string | null
+    parentTaskId: string | null
+    traceId: string | null
+    handoffTriggerId: string | null
     createdAt: string | null
     updatedAt: string | null
   }
@@ -7039,6 +7043,10 @@ export namespace Prisma {
     branch: string | null
     status: string | null
     result: string | null
+    sourceTaskId: string | null
+    parentTaskId: string | null
+    traceId: string | null
+    handoffTriggerId: string | null
     createdAt: string | null
     updatedAt: string | null
   }
@@ -7053,6 +7061,10 @@ export namespace Prisma {
     branch: number
     status: number
     result: number
+    sourceTaskId: number
+    parentTaskId: number
+    traceId: number
+    handoffTriggerId: number
     createdAt: number
     updatedAt: number
     _all: number
@@ -7069,6 +7081,10 @@ export namespace Prisma {
     branch?: true
     status?: true
     result?: true
+    sourceTaskId?: true
+    parentTaskId?: true
+    traceId?: true
+    handoffTriggerId?: true
     createdAt?: true
     updatedAt?: true
   }
@@ -7083,6 +7099,10 @@ export namespace Prisma {
     branch?: true
     status?: true
     result?: true
+    sourceTaskId?: true
+    parentTaskId?: true
+    traceId?: true
+    handoffTriggerId?: true
     createdAt?: true
     updatedAt?: true
   }
@@ -7097,6 +7117,10 @@ export namespace Prisma {
     branch?: true
     status?: true
     result?: true
+    sourceTaskId?: true
+    parentTaskId?: true
+    traceId?: true
+    handoffTriggerId?: true
     createdAt?: true
     updatedAt?: true
     _all?: true
@@ -7184,6 +7208,10 @@ export namespace Prisma {
     branch: string | null
     status: string
     result: string | null
+    sourceTaskId: string | null
+    parentTaskId: string | null
+    traceId: string | null
+    handoffTriggerId: string | null
     createdAt: string
     updatedAt: string
     _count: TaskCountAggregateOutputType | null
@@ -7215,6 +7243,10 @@ export namespace Prisma {
     branch?: boolean
     status?: boolean
     result?: boolean
+    sourceTaskId?: boolean
+    parentTaskId?: boolean
+    traceId?: boolean
+    handoffTriggerId?: boolean
     createdAt?: boolean
     updatedAt?: boolean
     subscriptions?: boolean | Task$subscriptionsArgs<ExtArgs>
@@ -7231,6 +7263,10 @@ export namespace Prisma {
     branch?: boolean
     status?: boolean
     result?: boolean
+    sourceTaskId?: boolean
+    parentTaskId?: boolean
+    traceId?: boolean
+    handoffTriggerId?: boolean
     createdAt?: boolean
     updatedAt?: boolean
   }, ExtArgs["result"]["task"]>
@@ -7245,6 +7281,10 @@ export namespace Prisma {
     branch?: boolean
     status?: boolean
     result?: boolean
+    sourceTaskId?: boolean
+    parentTaskId?: boolean
+    traceId?: boolean
+    handoffTriggerId?: boolean
     createdAt?: boolean
     updatedAt?: boolean
   }, ExtArgs["result"]["task"]>
@@ -7259,11 +7299,15 @@ export namespace Prisma {
     branch?: boolean
     status?: boolean
     result?: boolean
+    sourceTaskId?: boolean
+    parentTaskId?: boolean
+    traceId?: boolean
+    handoffTriggerId?: boolean
     createdAt?: boolean
     updatedAt?: boolean
   }
 
-  export type TaskOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "ownerId" | "objective" | "definition" | "originTriggerId" | "workspacePath" | "branch" | "status" | "result" | "createdAt" | "updatedAt", ExtArgs["result"]["task"]>
+  export type TaskOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "ownerId" | "objective" | "definition" | "originTriggerId" | "workspacePath" | "branch" | "status" | "result" | "sourceTaskId" | "parentTaskId" | "traceId" | "handoffTriggerId" | "createdAt" | "updatedAt", ExtArgs["result"]["task"]>
   export type TaskInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     subscriptions?: boolean | Task$subscriptionsArgs<ExtArgs>
     _count?: boolean | TaskCountOutputTypeDefaultArgs<ExtArgs>
@@ -7286,6 +7330,10 @@ export namespace Prisma {
       branch: string | null
       status: string
       result: string | null
+      sourceTaskId: string | null
+      parentTaskId: string | null
+      traceId: string | null
+      handoffTriggerId: string | null
       createdAt: string
       updatedAt: string
     }, ExtArgs["result"]["task"]>
@@ -7721,6 +7769,10 @@ export namespace Prisma {
     readonly branch: FieldRef<"Task", 'String'>
     readonly status: FieldRef<"Task", 'String'>
     readonly result: FieldRef<"Task", 'String'>
+    readonly sourceTaskId: FieldRef<"Task", 'String'>
+    readonly parentTaskId: FieldRef<"Task", 'String'>
+    readonly traceId: FieldRef<"Task", 'String'>
+    readonly handoffTriggerId: FieldRef<"Task", 'String'>
     readonly createdAt: FieldRef<"Task", 'String'>
     readonly updatedAt: FieldRef<"Task", 'String'>
   }
@@ -24136,6 +24188,10 @@ export namespace Prisma {
     branch: 'branch',
     status: 'status',
     result: 'result',
+    sourceTaskId: 'sourceTaskId',
+    parentTaskId: 'parentTaskId',
+    traceId: 'traceId',
+    handoffTriggerId: 'handoffTriggerId',
     createdAt: 'createdAt',
     updatedAt: 'updatedAt'
   };
@@ -24658,6 +24714,10 @@ export namespace Prisma {
     branch?: StringNullableFilter<"Task"> | string | null
     status?: StringFilter<"Task"> | string
     result?: StringNullableFilter<"Task"> | string | null
+    sourceTaskId?: StringNullableFilter<"Task"> | string | null
+    parentTaskId?: StringNullableFilter<"Task"> | string | null
+    traceId?: StringNullableFilter<"Task"> | string | null
+    handoffTriggerId?: StringNullableFilter<"Task"> | string | null
     createdAt?: StringFilter<"Task"> | string
     updatedAt?: StringFilter<"Task"> | string
     subscriptions?: SubscriptionListRelationFilter
@@ -24673,6 +24733,10 @@ export namespace Prisma {
     branch?: SortOrderInput | SortOrder
     status?: SortOrder
     result?: SortOrderInput | SortOrder
+    sourceTaskId?: SortOrderInput | SortOrder
+    parentTaskId?: SortOrderInput | SortOrder
+    traceId?: SortOrderInput | SortOrder
+    handoffTriggerId?: SortOrderInput | SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
     subscriptions?: SubscriptionOrderByRelationAggregateInput
@@ -24691,6 +24755,10 @@ export namespace Prisma {
     branch?: StringNullableFilter<"Task"> | string | null
     status?: StringFilter<"Task"> | string
     result?: StringNullableFilter<"Task"> | string | null
+    sourceTaskId?: StringNullableFilter<"Task"> | string | null
+    parentTaskId?: StringNullableFilter<"Task"> | string | null
+    traceId?: StringNullableFilter<"Task"> | string | null
+    handoffTriggerId?: StringNullableFilter<"Task"> | string | null
     createdAt?: StringFilter<"Task"> | string
     updatedAt?: StringFilter<"Task"> | string
     subscriptions?: SubscriptionListRelationFilter
@@ -24706,6 +24774,10 @@ export namespace Prisma {
     branch?: SortOrderInput | SortOrder
     status?: SortOrder
     result?: SortOrderInput | SortOrder
+    sourceTaskId?: SortOrderInput | SortOrder
+    parentTaskId?: SortOrderInput | SortOrder
+    traceId?: SortOrderInput | SortOrder
+    handoffTriggerId?: SortOrderInput | SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
     _count?: TaskCountOrderByAggregateInput
@@ -24726,6 +24798,10 @@ export namespace Prisma {
     branch?: StringNullableWithAggregatesFilter<"Task"> | string | null
     status?: StringWithAggregatesFilter<"Task"> | string
     result?: StringNullableWithAggregatesFilter<"Task"> | string | null
+    sourceTaskId?: StringNullableWithAggregatesFilter<"Task"> | string | null
+    parentTaskId?: StringNullableWithAggregatesFilter<"Task"> | string | null
+    traceId?: StringNullableWithAggregatesFilter<"Task"> | string | null
+    handoffTriggerId?: StringNullableWithAggregatesFilter<"Task"> | string | null
     createdAt?: StringWithAggregatesFilter<"Task"> | string
     updatedAt?: StringWithAggregatesFilter<"Task"> | string
   }
@@ -25919,6 +25995,10 @@ export namespace Prisma {
     branch?: string | null
     status: string
     result?: string | null
+    sourceTaskId?: string | null
+    parentTaskId?: string | null
+    traceId?: string | null
+    handoffTriggerId?: string | null
     createdAt: string
     updatedAt: string
     subscriptions?: SubscriptionCreateNestedManyWithoutTaskInput
@@ -25934,6 +26014,10 @@ export namespace Prisma {
     branch?: string | null
     status: string
     result?: string | null
+    sourceTaskId?: string | null
+    parentTaskId?: string | null
+    traceId?: string | null
+    handoffTriggerId?: string | null
     createdAt: string
     updatedAt: string
     subscriptions?: SubscriptionUncheckedCreateNestedManyWithoutTaskInput
@@ -25949,6 +26033,10 @@ export namespace Prisma {
     branch?: NullableStringFieldUpdateOperationsInput | string | null
     status?: StringFieldUpdateOperationsInput | string
     result?: NullableStringFieldUpdateOperationsInput | string | null
+    sourceTaskId?: NullableStringFieldUpdateOperationsInput | string | null
+    parentTaskId?: NullableStringFieldUpdateOperationsInput | string | null
+    traceId?: NullableStringFieldUpdateOperationsInput | string | null
+    handoffTriggerId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: StringFieldUpdateOperationsInput | string
     updatedAt?: StringFieldUpdateOperationsInput | string
     subscriptions?: SubscriptionUpdateManyWithoutTaskNestedInput
@@ -25964,6 +26052,10 @@ export namespace Prisma {
     branch?: NullableStringFieldUpdateOperationsInput | string | null
     status?: StringFieldUpdateOperationsInput | string
     result?: NullableStringFieldUpdateOperationsInput | string | null
+    sourceTaskId?: NullableStringFieldUpdateOperationsInput | string | null
+    parentTaskId?: NullableStringFieldUpdateOperationsInput | string | null
+    traceId?: NullableStringFieldUpdateOperationsInput | string | null
+    handoffTriggerId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: StringFieldUpdateOperationsInput | string
     updatedAt?: StringFieldUpdateOperationsInput | string
     subscriptions?: SubscriptionUncheckedUpdateManyWithoutTaskNestedInput
@@ -25979,6 +26071,10 @@ export namespace Prisma {
     branch?: string | null
     status: string
     result?: string | null
+    sourceTaskId?: string | null
+    parentTaskId?: string | null
+    traceId?: string | null
+    handoffTriggerId?: string | null
     createdAt: string
     updatedAt: string
   }
@@ -25993,6 +26089,10 @@ export namespace Prisma {
     branch?: NullableStringFieldUpdateOperationsInput | string | null
     status?: StringFieldUpdateOperationsInput | string
     result?: NullableStringFieldUpdateOperationsInput | string | null
+    sourceTaskId?: NullableStringFieldUpdateOperationsInput | string | null
+    parentTaskId?: NullableStringFieldUpdateOperationsInput | string | null
+    traceId?: NullableStringFieldUpdateOperationsInput | string | null
+    handoffTriggerId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: StringFieldUpdateOperationsInput | string
     updatedAt?: StringFieldUpdateOperationsInput | string
   }
@@ -26007,6 +26107,10 @@ export namespace Prisma {
     branch?: NullableStringFieldUpdateOperationsInput | string | null
     status?: StringFieldUpdateOperationsInput | string
     result?: NullableStringFieldUpdateOperationsInput | string | null
+    sourceTaskId?: NullableStringFieldUpdateOperationsInput | string | null
+    parentTaskId?: NullableStringFieldUpdateOperationsInput | string | null
+    traceId?: NullableStringFieldUpdateOperationsInput | string | null
+    handoffTriggerId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: StringFieldUpdateOperationsInput | string
     updatedAt?: StringFieldUpdateOperationsInput | string
   }
@@ -27319,6 +27423,10 @@ export namespace Prisma {
     branch?: SortOrder
     status?: SortOrder
     result?: SortOrder
+    sourceTaskId?: SortOrder
+    parentTaskId?: SortOrder
+    traceId?: SortOrder
+    handoffTriggerId?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
   }
@@ -27333,6 +27441,10 @@ export namespace Prisma {
     branch?: SortOrder
     status?: SortOrder
     result?: SortOrder
+    sourceTaskId?: SortOrder
+    parentTaskId?: SortOrder
+    traceId?: SortOrder
+    handoffTriggerId?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
   }
@@ -27347,6 +27459,10 @@ export namespace Prisma {
     branch?: SortOrder
     status?: SortOrder
     result?: SortOrder
+    sourceTaskId?: SortOrder
+    parentTaskId?: SortOrder
+    traceId?: SortOrder
+    handoffTriggerId?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
   }
@@ -28617,6 +28733,10 @@ export namespace Prisma {
     branch?: string | null
     status: string
     result?: string | null
+    sourceTaskId?: string | null
+    parentTaskId?: string | null
+    traceId?: string | null
+    handoffTriggerId?: string | null
     createdAt: string
     updatedAt: string
   }
@@ -28631,6 +28751,10 @@ export namespace Prisma {
     branch?: string | null
     status: string
     result?: string | null
+    sourceTaskId?: string | null
+    parentTaskId?: string | null
+    traceId?: string | null
+    handoffTriggerId?: string | null
     createdAt: string
     updatedAt: string
   }
@@ -28661,6 +28785,10 @@ export namespace Prisma {
     branch?: NullableStringFieldUpdateOperationsInput | string | null
     status?: StringFieldUpdateOperationsInput | string
     result?: NullableStringFieldUpdateOperationsInput | string | null
+    sourceTaskId?: NullableStringFieldUpdateOperationsInput | string | null
+    parentTaskId?: NullableStringFieldUpdateOperationsInput | string | null
+    traceId?: NullableStringFieldUpdateOperationsInput | string | null
+    handoffTriggerId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: StringFieldUpdateOperationsInput | string
     updatedAt?: StringFieldUpdateOperationsInput | string
   }
@@ -28675,6 +28803,10 @@ export namespace Prisma {
     branch?: NullableStringFieldUpdateOperationsInput | string | null
     status?: StringFieldUpdateOperationsInput | string
     result?: NullableStringFieldUpdateOperationsInput | string | null
+    sourceTaskId?: NullableStringFieldUpdateOperationsInput | string | null
+    parentTaskId?: NullableStringFieldUpdateOperationsInput | string | null
+    traceId?: NullableStringFieldUpdateOperationsInput | string | null
+    handoffTriggerId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: StringFieldUpdateOperationsInput | string
     updatedAt?: StringFieldUpdateOperationsInput | string
   }

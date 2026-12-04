@@ -1,6 +1,6 @@
 import type { SandboxConfig } from "../config.js";
 import type { LlmConfig } from "../llm/types.js";
-import type { AgentType } from "../types.js";
+import type { AgentType, WorkerDefinitionSpec } from "../types.js";
 import type { FacadeFactory } from "./manager.js";
 import {
   createPizzaFacadeFactory,
@@ -15,6 +15,7 @@ export interface AgentFactoryDeps {
   workerControls: Parameters<typeof createPizzaFacadeFactory>[0]["workerControls"];
   events: Parameters<typeof createPizzaFacadeFactory>[0]["events"];
   resolveModel: (owner: "router" | "worker" | "watchdog", profile?: string) => LlmConfig;
+  resolveWorkerDefinition?: (def: WorkerDefinitionSpec) => LlmConfig;
   modelParams?: (owner: "router" | "worker" | "watchdog") => Partial<LlmConfig>;
   routerSystemPrompt?: Parameters<typeof createPizzaFacadeFactory>[0]["routerSystemPrompt"];
   redact?: Parameters<typeof createPizzaFacadeFactory>[0]["redact"];

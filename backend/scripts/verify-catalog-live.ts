@@ -14,19 +14,24 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { App } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
-import { loadLlmConfig } from "../src/llm/client.js";
 import { SettingsStore } from "../src/settings/store.js";
-import { Store } from "../src/storage/index.js";
 import { importSeed } from "../src/catalog/index.js";
 
 async function main() {
   const config = loadConfig();
-  const bootstrap = await Store.open(config);
-  const settings = await SettingsStore.open(bootstrap, loadLlmConfig());
+  const settings = await SettingsStore.open(config);
   assert.ok(settings.ready, "Configure Router and Worker LLM routes first");
+  assert.ok(settings.routing.worker, "A default Worker route is required");
   const router = settings.resolve("router");
-  const worker = settings.resolve("worker", "worker-strong");
-  await bootstrap.close();
+  const worker = settings.resolveDefinition({
+    id: "verify",
+    description: "",
+    systemPrompt: "",
+    model: settings.routing.worker.model,
+    provider: settings.provider(settings.routing.worker.providerId).name,
+    tools: [],
+    skills: [],
+  });
   const dir = mkdtempSync(join(tmpdir(), "osa-catalog-"));
   config.instance.data_root = dir;
   config.instance.max_active_tasks = 2;

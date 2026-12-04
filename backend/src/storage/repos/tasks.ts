@@ -1,4 +1,5 @@
 import { currentClient } from "../client.js";
+import type { Prisma } from "../../generated/prisma-sqlite/index.js";
 import type {
   SubscriptionRole,
   Task,
@@ -19,6 +20,10 @@ function mapTask(r: {
   branch: string | null;
   status: string;
   result: string | null;
+  sourceTaskId?: string | null;
+  parentTaskId?: string | null;
+  traceId?: string | null;
+  handoffTriggerId?: string | null;
   createdAt: string;
   updatedAt: string;
 }): Task {
@@ -32,12 +37,32 @@ function mapTask(r: {
     branch: r.branch,
     status: r.status as TaskStatus,
     result: r.result ? (JSON.parse(r.result) as TaskResult) : null,
+    sourceTaskId: r.sourceTaskId ?? null,
+    parentTaskId: r.parentTaskId ?? null,
+    traceId: r.traceId ?? r.id,
+    handoffTriggerId: r.handoffTriggerId ?? null,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   };
 }
 
 const OPEN_STATUSES: TaskStatus[] = ["pending", "active", "waiting"];
+
+export interface TaskQueryFilter {
+  statuses?: TaskStatus[];
+  q?: string;
+  originTriggerIds?: string[];
+  worker?: string;
+  offset: number;
+  limit: number;
+  /** PostgreSQL needs an explicit mode; SQLite's contains is case-insensitive for ASCII. */
+  caseInsensitive?: boolean;
+}
+
+export interface TaskQueryPage {
+  tasks: Task[];
+  total: number;
+}
 
 export class TaskRepo {
   constructor(private readonly threads?: ThreadRepo) {}
@@ -55,10 +80,15 @@ export class TaskRepo {
     workspacePath: string;
     branch?: string | null;
     status?: TaskStatus;
+    sourceTaskId?: string | null;
+    parentTaskId?: string | null;
+    traceId?: string;
+    handoffTriggerId?: string | null;
   }): Promise<Task> {
     const id = newId("task");
     const now = nowIso();
     const status = input.status ?? "pending";
+    const traceId = input.traceId ?? id;
     await currentClient().task.create({
       data: {
         id,
@@ -69,6 +99,10 @@ export class TaskRepo {
         workspacePath: input.workspacePath,
         branch: input.branch ?? null,
         status,
+        sourceTaskId: input.sourceTaskId ?? null,
+        parentTaskId: input.parentTaskId ?? null,
+        traceId,
+        handoffTriggerId: input.handoffTriggerId ?? null,
         createdAt: now,
         updatedAt: now,
       },
@@ -83,6 +117,10 @@ export class TaskRepo {
       branch: input.branch ?? null,
       status,
       result: null,
+      sourceTaskId: input.sourceTaskId ?? null,
+      parentTaskId: input.parentTaskId ?? null,
+      traceId,
+      handoffTriggerId: input.handoffTriggerId ?? null,
       createdAt: now,
       updatedAt: now,
     };
@@ -131,6 +169,54 @@ export class TaskRepo {
       orderBy: { createdAt: "asc" },
     });
     return rows.map(mapTask);
+  }
+
+  /** All tasks in one handoff trace chain, ordered oldest first. */
+  async listByTraceId(traceId: string): Promise<Task[]> {
+    const rows = await currentClient().task.findMany({
+      where: { traceId },
+      orderBy: { createdAt: "asc" },
+    });
+    return rows.map(mapTask);
+  }
+
+  /** All tasks oldest first; deterministic ordering for graph layout. */
+  async listAll(): Promise<Task[]> {
+    const rows = await currentClient().task.findMany({
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    return rows.map(mapTask);
+  }
+
+  /** Server-side filtered page; search covers id and objective. */
+  async query(filter: TaskQueryFilter): Promise<TaskQueryPage> {
+    const where: Prisma.TaskWhereInput = {};
+    if (filter.statuses?.length) where.status = { in: filter.statuses };
+    if (filter.originTriggerIds)
+      where.originTriggerId = { in: filter.originTriggerIds };
+    const q = filter.q?.trim();
+    if (q) {
+      const match = (value: string): Prisma.StringFilter<"Task"> =>
+        filter.caseInsensitive
+          ? ({ contains: value, mode: "insensitive" } as Prisma.StringFilter<"Task">)
+          : { contains: value };
+      where.OR = [{ id: match(q) }, { objective: match(q) }];
+    }
+    if (filter.worker) {
+      // Definition is stored as compact JSON via JSON.stringify().
+      const id = filter.worker.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+      where.definition = { contains: `"id":"${id}"` };
+    }
+    const [rows, total] = await Promise.all([
+      currentClient().task.findMany({
+        where,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip: filter.offset,
+        take: filter.limit,
+      }),
+      currentClient().task.count({ where }),
+    ]);
+    return { tasks: rows.map(mapTask), total };
   }
 
   async countActive(): Promise<number> {
@@ -221,10 +307,18 @@ export class TaskRepo {
     return rows.map(mapTask);
   }
 
-  async updateWorkspacePath(id: string, path: string): Promise<void> {
+  async updateWorkspacePath(
+    id: string,
+    path: string,
+    branch?: string | null,
+  ): Promise<void> {
     await currentClient().task.update({
       where: { id },
-      data: { workspacePath: path, updatedAt: nowIso() },
+      data: {
+        workspacePath: path,
+        ...(branch === undefined ? {} : { branch }),
+        updatedAt: nowIso(),
+      },
     });
   }
 

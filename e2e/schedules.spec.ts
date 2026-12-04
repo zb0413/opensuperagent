@@ -336,8 +336,8 @@ test("shows every execution status and keeps results after a reload", async ({
 }) => {
   await openSchedules(page);
   await expect(
-    page.locator(".stat-card").filter({ hasText: "Succeeded today" }).locator("strong"),
-  ).toHaveText("1");
+    page.locator(".stat").filter({ hasText: "Succeeded today" }).locator("strong"),
+  ).toHaveText("01");
 
   await page.goto("/#calendar");
   await expect(

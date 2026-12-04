@@ -1,8 +1,8 @@
 import { t as tr, useLocale } from "../i18n";
-import { useState, useEffect, type FormEvent } from "react";
+import { useState, useEffect } from "react";
 import {
   CheckCircleIcon,
-  FloppyDiskIcon,
+  LockIcon,
   ShieldCheckIcon,
   ArrowSquareOutIcon,
 } from "@phosphor-icons/react";
@@ -10,6 +10,7 @@ import { api, type RuntimeSettings, type FeishuConnectionStatus } from "../api";
 import { Button } from "./ui/button";
 import { SourceIcon } from "./shared";
 import { sourceName, time } from "../lib/presentation";
+
 type AdapterId = "github" | "feishu" | "webhook";
 type Field = {
   id: string;
@@ -106,13 +107,22 @@ const fields: Record<AdapterId, Field[]> = {
     },
   ],
 };
-export function AdapterSettings({
-  settings,
-  onSaved,
-}: {
-  settings: RuntimeSettings;
-  onSaved: (s: RuntimeSettings) => void;
-}) {
+
+function fieldValue(
+  config: Record<string, string | boolean | string[]>,
+  field: Field,
+): string {
+  if (field.secret)
+    return config[`${field.id}Configured`]
+      ? tr("adapter.saved")
+      : tr("common.notConfigured");
+  const value = config[field.id];
+  if (Array.isArray(value)) return value.length ? value.join(", ") : "—";
+  if (value === undefined || value === "") return "—";
+  return String(value);
+}
+
+export function AdapterSettings({ settings }: { settings: RuntimeSettings }) {
   useLocale();
   const [selected, setSelected] = useState<AdapterId>("github");
   return (
@@ -134,57 +144,34 @@ export function AdapterSettings({
             <SourceIcon source={id} size={16} />
             {sourceName(id)}
             <span>
-              {settings.adapters[id].enabled ? tr("common.enabled") : tr("common.disabled")}
+              {settings.adapters[id].enabled
+                ? tr("common.enabled")
+                : tr("common.disabled")}
             </span>
           </button>
         ))}
       </div>
-      <AdapterEditor
+      <AdapterView
         key={selected}
         id={selected}
         config={settings.adapters[selected]}
-        onSaved={onSaved}
       />
     </section>
   );
 }
-function AdapterEditor({
+
+function AdapterView({
   id,
   config,
-  onSaved,
 }: {
   id: AdapterId;
   config: Record<string, string | boolean | string[]>;
-  onSaved: (s: RuntimeSettings) => void;
 }) {
   useLocale();
-  const [draft, setDraft] = useState<Record<string, string | boolean>>(() => ({
-    enabled: !!config.enabled,
-    ...(id === "feishu"
-      ? { receiveMode: String(config.receiveMode ?? "websocket") }
-      : {}),
-    ...Object.fromEntries(
-      fields[id].map((f) => [
-        f.id,
-        f.secret
-          ? ""
-          : Array.isArray(config[f.id])
-            ? (config[f.id] as string[]).join("\n")
-            : String(config[f.id] ?? ""),
-      ]),
-    ),
-  }));
-  const [savedConfig, setSavedConfig] = useState(config);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [testing, setTesting] = useState(false);
-  const [chats, setChats] = useState<
-    {
-      id: string;
-      name: string;
-    }[]
-  >([]);
+  const [chats, setChats] = useState<{ id: string; name: string }[]>([]);
   const [connection, setConnection] = useState<FeishuConnectionStatus | null>(
     null,
   );
@@ -205,8 +192,8 @@ function AdapterEditor({
       active = false;
       clearInterval(timer);
     };
-  }, [id, savedConfig]);
-  const websocket = id === "feishu" && draft.receiveMode !== "webhook";
+  }, [id]);
+  const websocket = id === "feishu" && config.receiveMode !== "webhook";
   const connectionLabels: Record<string, string> = {
     disabled: tr("common.disabled"),
     webhook: tr("adapter.webhookMode"),
@@ -216,70 +203,28 @@ function AdapterEditor({
     reconnecting: tr("adapter.reconnecting"),
     failed: tr("adapter.connectFailed"),
   };
-  async function reconnect() {
-    setTesting(true);
-    setError("");
-    try {
-      setConnection(await api.reconnectFeishu());
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setTesting(false);
-    }
-  }
-  async function testCredentials() {
-    setTesting(true);
-    setError("");
-    setNotice("");
-    setChats([]);
-    try {
-      const result = await api.testAdapter(id);
-      setChats(result.chats ?? []);
-      setNotice(
-        tr("adapter.verifyOk", {
-          v0: result.latencyMs,
-          v1:
-            result.chats?.length === 0 && !result.warning
-              ? ` ${tr("adapter.noChats")}`
-              : "",
-          v2: result.warning ? ` · ${result.warning}` : "",
-          v3: result.hasMore ? ` ${tr("adapter.chatsTruncated")}` : "",
-        }),
-      );
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setTesting(false);
-    }
-  }
-  async function save(e: FormEvent) {
-    e.preventDefault();
+  async function run(action: "test" | "reconnect") {
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      const body: Record<string, unknown> = { ...draft };
-      for (const f of fields[id])
-        if (f.list)
-          body[f.id] = String(draft[f.id])
-            .split(/[\n,]/)
-            .map((v) => v.trim())
-            .filter(Boolean);
-      const result = await api.saveAdapter(id, body);
-      setSavedConfig(result.adapters[id]);
-      setDraft((d) => ({
-        ...d,
-        ...Object.fromEntries(
-          fields[id].filter((f) => f.secret).map((f) => [f.id, ""]),
-        ),
-      }));
-      onSaved(result);
-      setNotice(
-        tr("adapter.configSaved", {
-          v0: sourceName(id),
-          v1: draft.enabled ? tr("adapter.andEnabled") : tr("adapter.andDisabled"),
-        }),
-      );
+      if (action === "reconnect") {
+        setConnection(await api.reconnectFeishu());
+      } else {
+        const result = await api.testAdapter(id);
+        setChats(result.chats ?? []);
+        setNotice(
+          tr("adapter.verifyOk", {
+            v0: result.latencyMs,
+            v1:
+              result.chats?.length === 0 && !result.warning
+                ? ` ${tr("adapter.noChats")}`
+                : "",
+            v2: result.warning ? ` · ${result.warning}` : "",
+            v3: result.hasMore ? ` ${tr("adapter.chatsTruncated")}` : "",
+          }),
+        );
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -289,6 +234,10 @@ function AdapterEditor({
   const hookUrl = `${location.origin}/hooks/${id}`;
   return (
     <div className="adapter-editor">
+      <div className="settings-explainer">
+        <LockIcon size={18} />
+        <span>{tr("system.readOnlyConfig")}</span>
+      </div>
       <div className="adapter-endpoint">
         {websocket ? (
           <>
@@ -298,14 +247,11 @@ function AdapterEditor({
                 ? connectionLabels[connection.state]
                 : tr("adapter.readingStatus")}
             </b>
-            <small>
-              {tr("adapter.wsNote")}{" "}
-            </small>
+            <small>{tr("adapter.wsNote")}</small>
             {connection && (
               <small>
-                {tr("adapter.receivedPrefix")}{" "}
-                {connection.receivedEvents}
-                {" "}{tr("adapter.countEvents")}{" "}
+                {tr("adapter.receivedPrefix")} {connection.receivedEvents}{" "}
+                {tr("adapter.countEvents")}{" "}
                 {connection.lastEventAt
                   ? ` ${tr("adapter.lastEvent", {
                       v0: time(connection.lastEventAt),
@@ -326,52 +272,26 @@ function AdapterEditor({
           <>
             <span>{tr("adapter.callbackUrl")}</span>
             <code>{hookUrl}</code>
-            <small>
-              {tr("adapter.callbackNote")}{" "}
-            </small>
+            <small>{tr("adapter.callbackNote")}</small>
           </>
         )}
       </div>
-      <form className="settings-form" onSubmit={(e) => void save(e)}>
-        <label className="enable-adapter">
-          <input
-            type="checkbox"
-            aria-label={tr("adapter.enableAria", { v0: sourceName(id) })}
-            checked={!!draft.enabled}
-            onChange={(e) =>
-              setDraft((d) => ({ ...d, enabled: e.target.checked }))
-            }
-          />
-          <span>
-            <b>
-              {tr("common.enable")}{" "}
-              {sourceName(id)}
-              {" "}{tr("adapter.messaging")}
-            </b>
-            <small>{tr("adapter.saveNote")}</small>
-          </span>
-        </label>
-        {id === "feishu" && (
-          <label>
-            {tr("adapter.eventMode")}{" "}
-            <select
-              aria-label={tr("adapter.feishuEventMode")}
-              value={String(draft.receiveMode)}
-              onChange={(e) =>
-                setDraft((d) => ({ ...d, receiveMode: e.target.value }))
-              }
-            >
-              <option value="websocket">
-                {tr("adapter.wsOption")}{" "}
-              </option>
-              <option value="webhook">{tr("adapter.webhookOption")}</option>
-            </select>
-            <small>
-              {tr("adapter.modeNote")}
-            </small>
-          </label>
-        )}
-        <div className="adapter-fields">
+      <div className="settings-form">
+        <dl>
+          <dt>
+            {tr("common.enable")} {sourceName(id)}
+          </dt>
+          <dd>{config.enabled ? tr("common.enabled") : tr("common.disabled")}</dd>
+          {id === "feishu" && (
+            <>
+              <dt>{tr("adapter.eventMode")}</dt>
+              <dd>
+                {config.receiveMode === "webhook"
+                  ? tr("adapter.webhookOption")
+                  : tr("adapter.wsOption")}
+              </dd>
+            </>
+          )}
           {fields[id]
             .filter(
               (field) =>
@@ -379,66 +299,25 @@ function AdapterEditor({
                 !["verificationToken", "encryptKey"].includes(field.id),
             )
             .map((field) => (
-              <label key={field.id}>
-                {tr(field.label)}
-                {field.secret && (
-                  <span className="secret-state">
-                    {savedConfig[`${field.id}Configured`]
-                      ? tr("adapter.saved")
-                      : tr("common.notConfigured")}
-                  </span>
-                )}
-                {field.list ? (
-                  <textarea
-                    aria-label={`${id} ${tr(field.label)}`}
-                    rows={3}
-                    value={String(draft[field.id] ?? "")}
-                    onChange={(e) =>
-                      setDraft((d) => ({ ...d, [field.id]: e.target.value }))
-                    }
-                    placeholder={
-                      (field.placeholder ? tr(field.placeholder) : undefined) ??
-                      tr("adapter.listPlaceholder")
-                    }
-                  />
-                ) : (
-                  <input
-                    type={field.secret ? "password" : "text"}
-                    aria-label={`${id} ${tr(field.label)}`}
-                    value={String(draft[field.id] ?? "")}
-                    onChange={(e) =>
-                      setDraft((d) => ({ ...d, [field.id]: e.target.value }))
-                    }
-                    autoComplete={field.secret ? "new-password" : "off"}
-                    placeholder={
-                      field.secret && savedConfig[`${field.id}Configured`]
-                        ? tr("adapter.secretKeep")
-                        : field.placeholder
-                          ? tr(field.placeholder)
-                          : undefined
-                    }
-                  />
-                )}{" "}
-                {field.help && <small>{tr(field.help)}</small>}
-              </label>
+              <div key={field.id} className="readonly-field">
+                <dt>{tr(field.label)}</dt>
+                <dd>
+                  <code>{fieldValue(config, field)}</code>
+                  {field.help && <small>{tr(field.help)}</small>}
+                </dd>
+              </div>
             ))}
-        </div>
+        </dl>
         <div className="form-action-row">
-          <Button type="submit" disabled={busy || testing}>
-            <FloppyDiskIcon />
-            {busy
-              ? tr("common.saving")
-              : tr("adapter.save", { v0: sourceName(id) })}
-          </Button>
           {id !== "webhook" && (
             <Button
               type="button"
               variant="outline"
-              disabled={busy || testing}
-              onClick={() => void testCredentials()}
+              disabled={busy}
+              onClick={() => void run("test")}
             >
               <ShieldCheckIcon />
-              {testing ? tr("adapter.verifying") : tr("adapter.verify")}
+              {busy ? tr("adapter.verifying") : tr("adapter.verify")}
             </Button>
           )}
           {websocket &&
@@ -447,8 +326,8 @@ function AdapterEditor({
               <Button
                 type="button"
                 variant="outline"
-                disabled={busy || testing}
-                onClick={() => void reconnect()}
+                disabled={busy}
+                onClick={() => void run("reconnect")}
               >
                 {tr("adapter.reconnect")}{" "}
               </Button>
@@ -475,24 +354,19 @@ function AdapterEditor({
             ))}
           </div>
         )}
-      </form>
+      </div>
       <div className="adapter-protocol">
         <h3>{tr("adapter.protocol")}</h3>
         {id === "github" ? (
           <>
-            <p>
-              {tr("adapter.githubNote")}{" "}
-            </p>
-            <p>
-              {tr("adapter.githubWebhook")}{" "}
-            </p>
+            <p>{tr("adapter.githubNote")}</p>
+            <p>{tr("adapter.githubWebhook")}</p>
             <a
               href="https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries"
               target="_blank"
               rel="noreferrer"
             >
-              {tr("adapter.githubDocs")}{" "}
-              <ArrowSquareOutIcon size={12} />
+              {tr("adapter.githubDocs")} <ArrowSquareOutIcon size={12} />
             </a>
           </>
         ) : id === "feishu" ? (
@@ -502,40 +376,25 @@ function AdapterEditor({
               {websocket
                 ? tr("adapter.feishuWsOption")
                 : tr("adapter.feishuHookOption")}
-              {tr("adapter.feishuSetupTail")}{" "}
+              {tr("adapter.feishuSetupTail")}
             </p>
             <p>
-              {websocket
-                ? tr(
-                    "adapter.wsProtocol",
-                  )
-                : tr(
-                    "adapter.hookProtocol",
-                  )}
-              {tr("adapter.replyNote")}{" "}
+              {websocket ? tr("adapter.wsProtocol") : tr("adapter.hookProtocol")}
+              {tr("adapter.replyNote")}
             </p>
             <a
               href="https://open.feishu.cn/document/server-docs/im-v1/message/reply"
               target="_blank"
               rel="noreferrer"
             >
-              {tr("adapter.feishuDocs")}{" "}
-              <ArrowSquareOutIcon size={12} />
+              {tr("adapter.feishuDocs")}
             </a>
           </>
         ) : (
           <>
-            <p>
-              {tr("adapter.inboundNote")}{" "}
-            </p>
-            <pre>
-              {tr(
-                "adapter.signatureExample",
-              )}
-            </pre>
-            <p>
-              {tr("adapter.outboundNote")}{" "}
-            </p>
+            <p>{tr("adapter.inboundNote")}</p>
+            <pre>{tr("adapter.signatureExample")}</pre>
+            <p>{tr("adapter.outboundNote")}</p>
           </>
         )}
       </div>

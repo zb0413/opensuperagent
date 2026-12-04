@@ -1,6 +1,6 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
+import { runGit } from "../execution/git.js";
 import type { Task } from "../types.js";
 
 export const MAX_FILE_BYTES = 262144;
@@ -75,15 +75,6 @@ export function resolveArtifactPath(task: Task, candidate: string): string | nul
   } catch {
     return null;
   }
-}
-
-function runGit(cwd: string, args: string[]): string {
-  return execFileSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-    timeout: 10000,
-  });
 }
 
 function isGitWorktree(root: string): boolean {

@@ -10,6 +10,7 @@ import type { App } from "../app.js";
 import { parseListen } from "../config.js";
 import { newId } from "../ids.js";
 import { HttpError, readBody, parseBody } from "../channels/http.js";
+import { GoalWorkspaceError } from "../execution/goal-workspace.js";
 import { SettingsError } from "../settings/store.js";
 import { LlmClient } from "../llm/client.js";
 import { ZodError } from "zod";
@@ -161,49 +162,19 @@ export class ApiServer {
       }
       if (req.method === "GET" && path === "/api/settings")
         return json(res, 200, this.app.settings.snapshot());
-      if (req.method === "PUT" && path === "/api/settings/providers") {
-        const result = await this.app.settings.saveProvider(await readJson(req));
-        this.app.events.emit({
-          scope: "system",
-          kind: "settings",
-          summary: "LLM provider configuration updated",
-        });
-        return json(res, 200, result);
-      }
-      if (
-        req.method === "DELETE" &&
-        /^\/api\/settings\/providers\/[^/]+$/.test(path)
-      )
-        return json(
-          res,
-          200,
-          await this.app.settings.removeProvider(
-            decodeURIComponent(path.split("/")[4]!),
-          ),
+      // Runtime configuration is read-only: it comes from backend/config.yaml.
+      const settingsWrite =
+        (req.method === "PUT" &&
+          (path === "/api/settings/providers" ||
+            path === "/api/settings/routing" ||
+            /^\/api\/settings\/adapters\/(github|feishu|webhook)$/.test(path))) ||
+        (req.method === "DELETE" &&
+          /^\/api\/settings\/providers\/[^/]+$/.test(path));
+      if (settingsWrite)
+        throw new HttpError(
+          405,
+          "Configuration is read-only. Edit backend/config.yaml and restart the service.",
         );
-      if (req.method === "PUT" && path === "/api/settings/routing") {
-        const result = await this.app.settings.saveRouting(await readJson(req));
-        this.app.events.emit({
-          scope: "system",
-          kind: "settings",
-          summary: "Model routing updated; effective next Run",
-        });
-        return json(res, 200, result);
-      }
-      if (
-        req.method === "PUT" &&
-        /^\/api\/settings\/adapters\/(github|feishu|webhook)$/.test(path)
-      ) {
-        const name = path.split("/")[4]!;
-        const result = await this.app.settings.saveAdapter(name, await readJson(req));
-        if (name === "feishu") this.app.feishuConnection.reconcile();
-        this.app.events.emit({
-          scope: "system",
-          kind: "settings",
-          summary: `${name} adapter configuration updated`,
-        });
-        return json(res, 200, result);
-      }
       if (
         req.method === "GET" &&
         path === "/api/settings/adapters/feishu/status"
@@ -302,10 +273,18 @@ export class ApiServer {
             error: "offset must be a non-negative integer",
           });
         }
+        const query = (url.searchParams.get("query") ?? "").trim();
+        if (query.length > 200) {
+          return json(res, 400, { error: "query must be at most 200 characters" });
+        }
         return json(
           res,
           200,
-          await view.messages(url.searchParams.get("source") || undefined, offset),
+          await view.messages(
+            url.searchParams.get("source") || undefined,
+            offset,
+            query,
+          ),
         );
       }
       if (req.method === "GET" && path.match(/^\/api\/tasks\/[^/]+\/flow$/)) {
@@ -358,11 +337,53 @@ export class ApiServer {
       }
 
       if (req.method === "GET" && path === "/api/tasks") {
-        const status = url.searchParams.get("status") ?? undefined;
-        const tasks = status
-          ? await this.app.store.tasks.list({ status: status as never })
-          : await this.app.store.tasks.list();
-        return json(res, 200, { tasks });
+        const traceId = url.searchParams.get("traceId") ?? undefined;
+        if (traceId) {
+          const tasks = await this.app.store.tasks.listByTraceId(traceId);
+          return json(res, 200, {
+            tasks,
+            total: tasks.length,
+            offset: 0,
+            limit: tasks.length,
+          });
+        }
+        const offset = Number(url.searchParams.get("offset") ?? 0);
+        const limit = Number(url.searchParams.get("limit") ?? 20);
+        if (
+          !Number.isSafeInteger(offset) ||
+          offset < 0 ||
+          !Number.isSafeInteger(limit) ||
+          limit < 1 ||
+          limit > 100
+        ) {
+          return json(res, 400, {
+            error: "offset must be non-negative and limit must be 1..100",
+          });
+        }
+        return json(
+          res,
+          200,
+          await view.taskList({
+            status: url.searchParams.get("status") ?? undefined,
+            q: url.searchParams.get("q") ?? undefined,
+            source: url.searchParams.get("source") ?? undefined,
+            worker: url.searchParams.get("worker") ?? undefined,
+            offset,
+            limit,
+          }),
+        );
+      }
+
+      if (req.method === "GET" && path === "/api/tasks/graph") {
+        return json(res, 200, await view.taskGraph());
+      }
+
+      if (
+        req.method === "GET" &&
+        path.match(/^\/api\/tasks\/[^/]+\/graph$/)
+      ) {
+        const graph = await view.taskGraph(path.split("/")[3]!);
+        return json(res, graph ? 200 : 404, graph ?? { error: "not found" });
       }
 
       if (req.method === "GET" && path.match(/^\/api\/tasks\/[^/]+$/)) {
@@ -382,7 +403,21 @@ export class ApiServer {
         const body = await readJson(req);
         const text = String(body.text ?? body.objective ?? "").trim();
         if (!text) return json(res, 400, { error: "text required" });
-        const result = await this.app.createConsoleGoal({ text });
+        const rawWorkingDir = body.workingDir;
+        let workingDir: string | null = null;
+        if (rawWorkingDir !== undefined && rawWorkingDir !== null) {
+          const requested = String(rawWorkingDir).trim();
+          if (requested) {
+            try {
+              workingDir = this.app.goalWorkspaces.validateWorkingDir(requested);
+            } catch (error) {
+              if (error instanceof GoalWorkspaceError)
+                return json(res, 400, { error: error.message });
+              throw error;
+            }
+          }
+        }
+        const result = await this.app.createConsoleGoal({ text, workingDir });
         void this.app.pump();
         return json(res, 201, result);
       }

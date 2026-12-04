@@ -70,6 +70,8 @@ export const overviewFixture: Overview = {
     active: true,
     pending: 0,
     lastRunAt: null,
+    messageCount: 0,
+    lastMessageAt: null,
     agentType: "pizza",
     stallAfterSec: 1800,
   },
@@ -156,6 +158,95 @@ function localToday(): string {
   }).format(new Date());
 }
 
+const statusGroups: Record<string, string[]> = {
+  all: [],
+  open: ["pending", "active", "waiting"],
+  waiting: ["waiting"],
+  completed: ["completed"],
+  failed: ["failed", "cancelled"],
+  pending: ["pending"],
+  active: ["active"],
+  cancelled: ["cancelled"],
+};
+
+function matchesStatus(task: Task, status: string): boolean {
+  const group = statusGroups[status] ?? [];
+  return !group.length || group.includes(task.status);
+}
+
+function relationGraph(focusId: string | null) {
+  const base = "task-e2e-0001";
+  const make = (
+    id: string,
+    objective: string,
+    parentTaskId: string | null,
+    status: Task["status"],
+    depth: number,
+  ) => ({
+    id,
+    objective,
+    parentTaskId,
+    sourceTaskId: parentTaskId ? base : null,
+    traceId: base,
+    handoffTriggerId: null,
+    status,
+    depth,
+    task: {
+      ...task,
+      id,
+      objective,
+      parentTaskId,
+      sourceTaskId: parentTaskId ? base : null,
+      traceId: base,
+      handoffTriggerId: null,
+      status,
+    } satisfies Task,
+  });
+  const chain = [
+    make(base, "Gather requirements", null, "completed", 0),
+    make("task-e2e-0101", "Implement the service", base, "active", 1),
+    make("task-e2e-0102", "Verify the release", "task-e2e-0101", "pending", 2),
+    make("task-e2e-0103", "Research alternatives", null, "completed", 0),
+  ];
+  const byId = new Map(chain.map((node) => [node.id, node]));
+  const related = new Set<string>();
+  const addUp = (id: string) => {
+    if (related.has(id)) return;
+    const node = byId.get(id);
+    if (!node) return;
+    related.add(id);
+    if (node.parentTaskId) addUp(node.parentTaskId);
+  };
+  const addDown = (id: string) => {
+    related.add(id);
+    for (const child of chain.filter((candidate) => candidate.parentTaskId === id))
+      addDown(child.id);
+  };
+  if (focusId) {
+    addUp(focusId);
+    addDown(focusId);
+  }
+  const nodes = focusId ? chain.filter((node) => related.has(node.id)) : chain;
+  const focusDepth = chain.find((node) => node.id === focusId)?.depth ?? 0;
+  const ids = new Set(nodes.map((node) => node.id));
+  return {
+    focusId,
+    nodes: nodes.map((node) => ({
+      id: node.id,
+      task: node.task,
+      depth: node.depth - focusDepth,
+    })),
+    edges: chain
+      .filter((node) => node.parentTaskId && ids.has(node.id) && ids.has(node.parentTaskId))
+      .map((node) => ({
+        id: `parent-${node.parentTaskId}-${node.id}`,
+        source: node.parentTaskId!,
+        target: node.id,
+        kind: "parent" as const,
+      })),
+  };
+}
+
 export const test = base.extend<{ mockApi: MockApiFixture }>({
   mockApi: [
     async ({ context, page }, use) => {
@@ -192,8 +283,56 @@ export const test = base.extend<{ mockApi: MockApiFixture }>({
           if (method === "POST") {
             await route.fulfill({ json: chat.createTask(String(body.text ?? "")) });
           } else {
-            await route.fulfill({ json: { tasks: chat.listTasks() } });
+            const tasks = chat.listTasks();
+            const traceId = url.searchParams.get("traceId");
+            if (traceId) {
+              await route.fulfill({ json: { tasks, total: tasks.length, offset: 0, limit: tasks.length, counts: {} } });
+              return;
+            }
+            const q = (url.searchParams.get("q") ?? "").toLowerCase();
+            const status = url.searchParams.get("status") ?? "all";
+            const source = url.searchParams.get("source") ?? "";
+            const worker = url.searchParams.get("worker") ?? "";
+            const offset = Math.max(0, Number(url.searchParams.get("offset") ?? 0) || 0);
+            const limit = Math.max(1, Number(url.searchParams.get("limit") ?? 20) || 20);
+            const matches = (task: Task, withStatus = true) =>
+              (!q || `${task.id} ${task.objective}`.toLowerCase().includes(q)) &&
+              (!withStatus || matchesStatus(task, status)) &&
+              (!source || task.source === source) &&
+              (!worker || task.definition.id === worker);
+            const matched = tasks.filter((task) => matches(task));
+            const counts = Object.fromEntries(
+              Object.keys(statusGroups)
+                .slice(0, 5)
+                .map((key) => [
+                  key,
+                  tasks.filter((task) => matches(task, false) && matchesStatus(task, key)).length,
+                ]),
+            );
+            await route.fulfill({
+              json: {
+                tasks: matched.slice(offset, offset + limit),
+                total: matched.length,
+                offset,
+                limit,
+                counts,
+              },
+            });
           }
+          return;
+        }
+        if (pathname === "/api/tasks/graph" && method === "GET") {
+          await route.fulfill({ json: relationGraph(null) });
+          return;
+        }
+        const graphMatch = pathname.match(/^\/api\/tasks\/([^/]+)\/graph$/);
+        if (graphMatch && method === "GET") {
+          const graph = relationGraph(decodeURIComponent(graphMatch[1]!));
+          await route.fulfill(
+            graph.nodes.length
+              ? { json: graph }
+              : { status: 404, json: { error: "not found" } },
+          );
           return;
         }
         const messageMatch = pathname.match(/^\/api\/tasks\/([^/]+)\/messages$/);

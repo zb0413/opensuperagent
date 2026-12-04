@@ -1,8 +1,28 @@
 import type { App } from "../app.js";
+import type { Task, TaskStatus } from "../types.js";
 import { currentClient } from "../storage/client.js";
 import { listScheduleViews } from "./schedule-view.js";
-import { WATCHDOG_OWNER } from "../watchdog/index.js";
+import { WATCHDOG_OWNER, WATCHDOG_SOURCE } from "../watchdog/index.js";
 import { activeVmCount } from "../execution/agentos/index.js";
+
+type TaskView = Task & { source: string; runCount: number };
+type TaskGraphEdge = {
+  id: string;
+  source: string;
+  target: string;
+  kind: "parent" | "source";
+};
+
+const STATUS_GROUPS: Record<string, TaskStatus[]> = {
+  all: [],
+  open: ["pending", "active", "waiting"],
+  waiting: ["waiting"],
+  completed: ["completed"],
+  failed: ["failed", "cancelled"],
+  pending: ["pending"],
+  active: ["active"],
+  cancelled: ["cancelled"],
+};
 
 interface RunView {
   id: string;
@@ -28,22 +48,8 @@ export class ConsoleView {
     const { store, config } = this.app;
     const db = currentClient();
 
-    const sessionsWithCounts = await db.session.findMany({
-      include: { _count: { select: { runs: true } } },
-    });
-    const runCounts = new Map(
-      sessionsWithCounts.map((s) => [s.owner, s._count.runs]),
-    );
-
     const tasks = await store.tasks.list();
-    const triggers = await Promise.all(
-      tasks.map((t) => store.triggers.get(t.originTriggerId)),
-    );
-    const taskViews = tasks.map((task, i) => ({
-      ...task,
-      source: triggers[i]?.source ?? "console",
-      runCount: runCounts.get(task.id) ?? 0,
-    }));
+    const taskViews = await this.taskViews(tasks);
 
     const grouped = await db.trigger.groupBy({
       by: ["source"],
@@ -55,6 +61,12 @@ export class ConsoleView {
       count: g._count._all,
       lastAt: g._max.createdAt ?? null,
     }));
+    const watchdogSource =
+      sourceCounts.find((s) => s.source === WATCHDOG_OWNER) ?? {
+        source: WATCHDOG_OWNER,
+        count: 0,
+        lastAt: null,
+      };
 
     const feishu = this.app.feishuConnection.snapshot();
     const sources = [
@@ -125,10 +137,22 @@ export class ConsoleView {
         .sort()[0] ?? null;
     const sandboxConfig = config.execution.sandbox;
     const activeVms = activeVmCount();
+    const definitionViews = definitions.map((definition) => {
+      try {
+        const route = this.app.settings.resolveDefinition(definition);
+        return {
+          ...definition,
+          resolvedModel: route.workerModel,
+          resolvedProvider: this.app.settings.provider(route.provider).name,
+        };
+      } catch {
+        return definition;
+      }
+    });
 
     return {
       tasks: taskViews,
-      definitions,
+      definitions: definitionViews,
       skills,
       sources,
       router: {
@@ -149,6 +173,8 @@ export class ConsoleView {
         lastRunAt:
           watchdogEvents.find((event) => event.kind === "watchdog_run")?.createdAt ??
           null,
+        messageCount: watchdogSource.count,
+        lastMessageAt: watchdogSource.lastAt,
         agentType: this.app.watchdogAgentType,
         stallAfterSec: config.supervisor.stall_after_sec,
       },
@@ -180,6 +206,164 @@ export class ConsoleView {
       },
       agent: this.app.agentMode,
       generatedAt: new Date().toISOString(),
+    };
+  }
+
+  private async taskViews(tasks: Task[]): Promise<TaskView[]> {
+    if (!tasks.length) return [];
+    const sessions = await currentClient().session.findMany({
+      include: { _count: { select: { runs: true } } },
+    });
+    const runCounts = new Map(sessions.map((s) => [s.owner, s._count.runs]));
+    const triggers = await Promise.all(
+      tasks.map((task) => this.app.store.triggers.get(task.originTriggerId)),
+    );
+    return tasks.map((task, i) => ({
+      ...task,
+      source: triggers[i]?.source ?? "console",
+      runCount: runCounts.get(task.id) ?? 0,
+    }));
+  }
+
+  async taskList(params: {
+    status?: string;
+    q?: string;
+    source?: string;
+    worker?: string;
+    offset: number;
+    limit: number;
+  }) {
+    const originTriggerIds = params.source
+      ? (
+          await currentClient().trigger.findMany({
+            where: { source: params.source },
+            select: { id: true },
+          })
+        ).map((trigger) => trigger.id)
+      : undefined;
+    const base = {
+      q: params.q,
+      worker: params.worker,
+      originTriggerIds,
+      caseInsensitive: this.app.config.database.provider === "postgresql",
+    };
+    const statuses = STATUS_GROUPS[params.status ?? "all"] ?? [];
+    const page = await this.app.store.tasks.query({
+      ...base,
+      statuses: statuses.length ? statuses : undefined,
+      offset: params.offset,
+      limit: params.limit,
+    });
+    const countKeys = ["all", "open", "waiting", "completed", "failed"] as const;
+    const counted = await Promise.all(
+      countKeys.map((key) => {
+        const group = STATUS_GROUPS[key]!;
+        return this.app.store.tasks.query({
+          ...base,
+          statuses: group.length ? group : undefined,
+          offset: 0,
+          limit: 1,
+        });
+      }),
+    );
+    return {
+      tasks: await this.taskViews(page.tasks),
+      total: page.total,
+      offset: params.offset,
+      limit: params.limit,
+      counts: Object.fromEntries(
+        countKeys.map((key, i) => [key, counted[i]!.total]),
+      ) as Record<string, number>,
+    };
+  }
+
+  /** Relation graph. With an id, returns every ancestor and descendant of it. */
+  async taskGraph(taskId?: string) {
+    const tasks = await this.app.store.tasks.listAll();
+    const byId = new Map(tasks.map((task) => [task.id, task]));
+    if (taskId && !byId.has(taskId)) return null;
+
+    const children = new Map<string, Task[]>();
+    for (const task of tasks) {
+      if (!task.parentTaskId || !byId.has(task.parentTaskId)) continue;
+      const siblings = children.get(task.parentTaskId) ?? [];
+      siblings.push(task);
+      children.set(task.parentTaskId, siblings);
+    }
+
+    let visible = tasks;
+    if (taskId) {
+      const related = new Set<string>([taskId]);
+      const ancestors = [taskId];
+      const seenUp = new Set<string>();
+      while (ancestors.length) {
+        const id = ancestors.shift()!;
+        if (seenUp.has(id)) continue;
+        seenUp.add(id);
+        const parent = byId.get(id)?.parentTaskId;
+        if (parent && byId.has(parent) && !related.has(parent)) {
+          related.add(parent);
+          ancestors.push(parent);
+        }
+      }
+      const descendants = [taskId];
+      while (descendants.length) {
+        const id = descendants.shift()!;
+        for (const child of children.get(id) ?? []) {
+          if (related.has(child.id)) continue;
+          related.add(child.id);
+          descendants.push(child.id);
+        }
+      }
+      visible = tasks.filter((task) => related.has(task.id));
+    }
+
+    const visibleIds = new Set(visible.map((task) => task.id));
+    const edges: TaskGraphEdge[] = [];
+    for (const task of visible) {
+      if (task.parentTaskId && visibleIds.has(task.parentTaskId)) {
+        edges.push({
+          id: `parent-${task.parentTaskId}-${task.id}`,
+          source: task.parentTaskId,
+          target: task.id,
+          kind: "parent",
+        });
+      } else if (
+        task.sourceTaskId &&
+        task.sourceTaskId !== task.parentTaskId &&
+        visibleIds.has(task.sourceTaskId)
+      ) {
+        edges.push({
+          id: `source-${task.sourceTaskId}-${task.id}`,
+          source: task.sourceTaskId,
+          target: task.id,
+          kind: "source",
+        });
+      }
+    }
+    const depthOf = (task: Task): number => {
+      let depth = 0;
+      let current = task;
+      const seen = new Set([task.id]);
+      while (current.parentTaskId && !seen.has(current.parentTaskId)) {
+        const parent = byId.get(current.parentTaskId);
+        if (!parent) break;
+        seen.add(parent.id);
+        current = parent;
+        depth += 1;
+      }
+      return depth;
+    };
+    const focusDepth = taskId ? depthOf(byId.get(taskId)!) : 0;
+    const views = await this.taskViews(visible);
+    return {
+      nodes: views.map((task) => ({
+        id: task.id,
+        task,
+        depth: depthOf(task) - focusDepth,
+      })),
+      edges,
+      focusId: taskId ?? null,
     };
   }
 
@@ -317,6 +501,7 @@ export class ConsoleView {
     return {
       task,
       origin,
+      lineage: await store.tasks.listByTraceId(task.traceId),
       runs: taskRuns,
       routerRuns,
       journal,
@@ -328,20 +513,33 @@ export class ConsoleView {
     };
   }
 
-  async messages(source?: string, offset = 0) {
+  async messages(source?: string, offset = 0, query = "") {
     const db = currentClient();
+    const term = query.trim();
+    const where = {
+      ...(source
+        ? { source }
+        : { source: { notIn: ["system", WATCHDOG_SOURCE] } }),
+      ...(term
+        ? {
+            OR: [
+              { preview: { contains: term } },
+              { externalId: { contains: term } },
+              { threadId: { contains: term } },
+              { actorId: { contains: term } },
+              { id: { contains: term } },
+            ],
+          }
+        : {}),
+    };
     const [triggers, total] = await Promise.all([
       db.trigger.findMany({
-        where: {
-          ...(source ? { source } : { source: { not: "system" } }),
-        },
+        where,
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: 100,
         skip: offset,
       }),
-      db.trigger.count({
-        where: source ? { source } : { source: { not: "system" } },
-      }),
+      db.trigger.count({ where }),
     ]);
     const messages = await Promise.all(
       triggers.map(async (trigger) => {

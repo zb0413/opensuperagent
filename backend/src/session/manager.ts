@@ -3,7 +3,13 @@ import { DatabaseSync } from "node:sqlite";
 import { dirname } from "node:path";
 import type { Store } from "../storage/index.js";
 import type { DataPaths } from "../paths.js";
-import type { SessionRow, Run, InboxItem, AgentType } from "../types.js";
+import type {
+  SessionRow,
+  Run,
+  InboxItem,
+  AgentType,
+  WorkerDefinitionSpec,
+} from "../types.js";
 import { TaggingStore } from "./tagging-store.js";
 
 export interface SessionFacadeHandle {
@@ -19,6 +25,7 @@ export type FacadeFactory = (input: {
   cwd?: string;
   systemPrompt?: string;
   model?: string;
+  definition?: WorkerDefinitionSpec;
   agentType?: AgentType;
 }) => Promise<SessionFacadeHandle>;
 
@@ -43,6 +50,7 @@ export class SessionManager {
       cwd?: string;
       systemPrompt?: string;
       model?: string;
+      definition?: WorkerDefinitionSpec;
       agentType?: AgentType;
     },
   ): Promise<SessionFacadeHandle> {
@@ -55,6 +63,7 @@ export class SessionManager {
       cwd: opts?.cwd,
       systemPrompt: opts?.systemPrompt,
       model: opts?.model,
+      definition: opts?.definition,
       agentType: opts?.agentType,
     });
     this.facades.set(owner, handle);

@@ -32,6 +32,7 @@ import {
   CubeIcon,
   CpuIcon,
   GearSixIcon,
+  GitBranchIcon,
   ListIcon,
   MagnifyingGlassIcon,
   PaperPlaneTiltIcon,
@@ -62,6 +63,7 @@ import {
   DialogTitle,
 } from "./components/ui/dialog";
 import { DetailPanel, type Selection } from "./components/Details";
+import { WatchdogMessagesDialog } from "./components/WatchdogMessagesDialog";
 const SystemPage = lazy(() =>
   import("./pages/SystemPage").then((module) => ({
     default: module.SystemPage,
@@ -83,6 +85,11 @@ const CalendarPage = lazy(() =>
     default: module.CalendarPage,
   })),
 );
+const TaskGraphPage = lazy(() =>
+  import("./pages/TaskGraphPage").then((module) => ({
+    default: module.TaskGraphPage,
+  })),
+);
 const FlowCanvas = lazy(() =>
   import("./components/FlowCanvas").then((module) => ({
     default: module.FlowCanvas,
@@ -99,6 +106,7 @@ type Page =
   | "overview"
   | "aichat"
   | "tasks"
+  | "taskGraph"
   | "waitingTasks"
   | "schedules"
   | "calendar"
@@ -129,6 +137,12 @@ const pages: {
     id: "tasks",
     label: "nav.tasks",
     icon: StackIcon,
+    group: "nav.groupWorkspace",
+  },
+  {
+    id: "taskGraph",
+    label: "nav.taskGraph",
+    icon: GitBranchIcon,
     group: "nav.groupWorkspace",
   },
   {
@@ -174,23 +188,36 @@ const pages: {
     group: "nav.groupCapabilities",
   },
 ];
+function parseHash(hash = location.hash.slice(1)): {
+  page: Page;
+  taskId: string | null;
+} {
+  const [pagePart, taskIdPart] = hash.split("/");
+  const valid = [...pages.map((p) => p.id), "system"];
+  return {
+    page: valid.includes(pagePart ?? "") ? (pagePart as Page) : "overview",
+    taskId: taskIdPart || null,
+  };
+}
 function initialPage(): Page {
-  const hash = location.hash.slice(1);
-  return [...pages.map((p) => p.id), "system"].includes(hash)
-    ? (hash as Page)
-    : "overview";
+  return parseHash().page;
 }
 export default function App() {
   useLocale();
   const [page, setPage] = useState<Page>(initialPage);
+  const [graphTaskId, setGraphTaskId] = useState<string | null>(
+    () => parseHash().taskId,
+  );
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState("");
   const [connected, setConnected] = useState(false);
   const [selection, setSelection] = useState<Selection>(null);
   const [newRequest, setNewRequest] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [watchdogOpen, setWatchdogOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [requestText, setRequestText] = useState("");
+  const [workingDir, setWorkingDir] = useState("");
   const [busy, setBusy] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [tokenOpen, setTokenOpen] = useState(false);
@@ -257,7 +284,9 @@ export default function App() {
       }
     };
     const onHash = () => {
-      setPage(initialPage());
+      const parsed = parseHash();
+      setPage(parsed.page);
+      setGraphTaskId(parsed.taskId);
       setSidebarOpen(false);
     };
     window.addEventListener("keydown", onKey);
@@ -268,10 +297,12 @@ export default function App() {
     };
   }, []);
   const navigate = useCallback((next: string) => {
-    const valid = [...pages.map((p) => p.id), "system"].includes(next);
+    const [pagePart, taskIdPart] = next.split("/");
+    const valid = [...pages.map((p) => p.id), "system"].includes(pagePart ?? "");
     if (valid) {
       location.hash = next;
-      setPage(next as Page);
+      setPage(pagePart as Page);
+      setGraphTaskId(taskIdPart || null);
       setSidebarOpen(false);
     }
   }, []);
@@ -292,8 +323,9 @@ export default function App() {
     if (!requestText.trim() || busy) return;
     setBusy(true);
     try {
-      await api.createTask(requestText.trim());
+      await api.createTask(requestText.trim(), workingDir.trim());
       setRequestText("");
+      setWorkingDir("");
       setNewRequest(false);
       notify(tr("shell.requestQueued"));
       await refresh();
@@ -554,14 +586,18 @@ export default function App() {
                         title="Watchdog"
                         subtitle={data.watchdog.agentType}
                         active={data.watchdog.active}
-                        value={data.watchdog.pending}
-                        valueLabel={tr("overview.watchdogPending")}
+                        value={data.watchdog.messageCount}
+                        valueLabel={tr("overview.watchdogMessages")}
+                        onClick={() => setWatchdogOpen(true)}
                         rows={[
                           [
-                            tr("overview.watchdogStall"),
-                            `${Math.round(data.watchdog.stallAfterSec / 60)}m`,
+                            tr("overview.watchdogPending"),
+                            data.watchdog.pending,
                           ],
-                          [tr("overview.watchdogLast"), time(data.watchdog.lastRunAt)],
+                          [
+                            tr("overview.watchdogLastMessage"),
+                            time(data.watchdog.lastMessageAt),
+                          ],
                         ]}
                       />
                       <ComponentCard
@@ -663,7 +699,24 @@ export default function App() {
                   notify={notify}
                   onTask={openTask}
                   onCreate={() => setNewRequest(true)}
+                  onGraph={() => navigate("taskGraph")}
                 />
+              )}
+              {page === "taskGraph" && (
+                <Suspense
+                  fallback={
+                    <div className="page-loading">
+                      <CircleNotchIcon className="spin" size={26} />
+                    </div>
+                  }
+                >
+                  <TaskGraphPage
+                    taskId={graphTaskId}
+                    onTask={openTask}
+                    onNavigate={navigate}
+                    notify={notify}
+                  />
+                </Suspense>
               )}
               {page === "waitingTasks" && (
                 <WaitingTasksPage
@@ -738,11 +791,15 @@ export default function App() {
                           <div className="worker-spec">
                             <div>
                               <span>{tr("common.provider")}</span>
-                              <b>{d.provider ?? tr("common.default")}</b>
+                              <b>
+                                {d.resolvedProvider ??
+                                  d.provider ??
+                                  tr("common.default")}
+                              </b>
                             </div>
                             <div>
                               <span>{tr("common.model")}</span>
-                              <b>{d.model}</b>
+                              <b>{d.resolvedModel ?? d.model}</b>
                             </div>
                             <div>
                               <span>{tr("common.agentType")}</span>
@@ -854,9 +911,15 @@ export default function App() {
           data={data}
           onSelect={setSelection}
           onRefresh={() => void refresh()}
+          onGraph={(id) => navigate(`taskGraph/${id}`)}
           notify={notify}
         />
       )}
+      <WatchdogMessagesDialog
+        open={watchdogOpen}
+        onClose={() => setWatchdogOpen(false)}
+        onTask={openTask}
+      />
       <Dialog open={newRequest} onOpenChange={setNewRequest}>
         <DialogContent className="request-dialog">
           <DialogHeader>
@@ -879,6 +942,22 @@ export default function App() {
               onChange={(e) => setRequestText(e.target.value)}
               required
             />
+            <div className="workdir-field">
+              <label className="field-label" htmlFor="goal-working-dir">
+                {tr("shell.requestWorkingDir")}{" "}
+              </label>
+              <input
+                className="text-input"
+                id="goal-working-dir"
+                type="text"
+                placeholder={tr("shell.requestWorkingDirPlaceholder")}
+                value={workingDir}
+                onChange={(e) => setWorkingDir(e.target.value)}
+              />
+              <small className="workdir-hint">
+                {tr("shell.requestWorkingDirHint")}{" "}
+              </small>
+            </div>
             <div className="request-route">
               <span>
                 <TerminalWindowIcon size={16} />
@@ -1071,6 +1150,7 @@ function ComponentCard({
   value,
   valueLabel,
   rows,
+  onClick,
 }: {
   icon: typeof ActivityIcon;
   title: string;
@@ -1079,10 +1159,11 @@ function ComponentCard({
   value: number;
   valueLabel: string;
   rows: [string, string | number][];
+  onClick?: () => void;
 }) {
   useLocale();
-  return (
-    <div className={`component-card ${active ? "is-active" : ""}`}>
+  const content = (
+    <>
       <div className="component-head">
         <span className="component-icon">
           <Icon size={20} />
@@ -1110,7 +1191,15 @@ function ComponentCard({
           </div>
         ))}
       </dl>
-    </div>
+    </>
+  );
+  const className = `component-card ${active ? "is-active" : ""}`;
+  return onClick ? (
+    <button type="button" className={`${className} clickable`} onClick={onClick}>
+      {content}
+    </button>
+  ) : (
+    <div className={className}>{content}</div>
   );
 }
 function Stat({

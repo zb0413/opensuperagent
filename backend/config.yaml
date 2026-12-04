@@ -11,8 +11,7 @@ database:
   provider: sqlite
   # url: postgresql://user:password@localhost:5432/opensuperagent
 
-# Provider list seeded into the database on startup.
-# Only unfilled providers are written; console settings are never overwritten.
+# Provider list read directly at runtime. Edit this file and restart to change it.
 # Use ${ENV_VAR} for apiKey/baseUrl — never write plaintext secrets in this file.
 # `name` identifies the provider; `models` names are referenced by router/watchdog/worker.
 providers:
@@ -28,12 +27,6 @@ providers:
     # samplingParams:          # optional extra request fields (override temperature/topP)
     #   top_k: 20
     #   repetition_penalty: 1.05
-
-# Put API key in <data_root>/secrets/llm.json or DEEPSEEK_API_KEY env,
-# or configure providers in the web console (stored in <data_root>/secrets/).
-# Example <data_root>/secrets/llm.json:
-#   { "provider":"deepseek", "baseUrl":"https://api.deepseek.com",
-#     "apiKey":"sk-...", "routerModel":"deepseek-flash", "workerModel":"deepseek-flash" }
 
 supervisor:
   # Default agent runtime: pizza or pi. Router/Watchdog/worker definitions
@@ -90,10 +83,10 @@ console:
 
 sources:
   - source: console
+  # Internal only: worker-to-worker handoffs use source=handoff and are always
+  # accepted by the app and routed through the Router (no channel adapter needed).
 
-# Inbound connections (feishu / github / webhook). Values are seeded into
-# the database on startup only for adapters that are still
-# unconfigured; settings made in the web console are never overwritten.
+# Inbound connections (feishu / github / webhook) read directly at runtime.
 # Use ${ENV_VAR} for credentials — never write plaintext secrets in this file.
 # A channel is active only when its adapter has enabled: true; listing a source
 # above does not activate feishu / github / webhook.

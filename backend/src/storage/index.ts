@@ -14,7 +14,6 @@ import { ThreadRepo } from "./repos/threads.js";
 import { AgentReceiptRepo } from "./repos/agent-receipts.js";
 import { ChannelRouteRepo } from "./repos/channel-routes.js";
 import { JournalRepo } from "./repos/journal.js";
-import { SettingsRepo } from "./repos/settings.js";
 import { ScheduleRepo, ScheduleOccurrenceRepo } from "./repos/schedules.js";
 
 export { migrate, type PrismaLikeClient };
@@ -33,7 +32,6 @@ export class Store {
   readonly agentReceipts: AgentReceiptRepo;
   readonly channelRoutes: ChannelRouteRepo;
   readonly journal: JournalRepo;
-  readonly settings: SettingsRepo;
   readonly schedules: ScheduleRepo;
   readonly scheduleOccurrences: ScheduleOccurrenceRepo;
 
@@ -51,7 +49,6 @@ export class Store {
     this.agentReceipts = new AgentReceiptRepo();
     this.channelRoutes = new ChannelRouteRepo();
     this.journal = new JournalRepo(db);
-    this.settings = new SettingsRepo();
     this.schedules = new ScheduleRepo();
     this.scheduleOccurrences = new ScheduleOccurrenceRepo();
   }

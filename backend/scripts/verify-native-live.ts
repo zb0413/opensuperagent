@@ -1,4 +1,5 @@
 /** Explicit live-model smoke test. Platform endpoints remain isolated local HTTP fixtures. */
+import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import {
   mkdtempSync,
@@ -12,24 +13,29 @@ import { tmpdir } from "node:os";
 import { App } from "../src/app.js";
 import { ApiServer } from "../src/api/server.js";
 import { loadConfig } from "../src/config.js";
-import { loadLlmConfig } from "../src/llm/client.js";
 import { SettingsStore } from "../src/settings/store.js";
-import { Store } from "../src/storage/index.js";
 import { importSeed } from "../src/catalog/index.js";
 import { hmac } from "../src/channels/http.js";
 import { httpServer, jsonBody, delay } from "../test/helpers/harness.js";
 
 async function main() {
   const config = loadConfig();
-  const bootstrap = await Store.open(config);
-  const current = await SettingsStore.open(bootstrap, loadLlmConfig());
+  const current = await SettingsStore.open(config);
   if (!current.ready)
     throw new Error(
       "Configure Router and Worker LLM routes before running this explicit live test",
     );
+  assert.ok(current.routing.worker, "A default Worker route is required");
   const router = current.resolve("router");
-  const worker = current.resolve("worker", "worker-strong");
-  await bootstrap.close();
+  const worker = current.resolveDefinition({
+    id: "verify",
+    description: "",
+    systemPrompt: "",
+    model: current.routing.worker.model,
+    provider: current.provider(current.routing.worker.providerId).name,
+    tools: [],
+    skills: [],
+  });
   const dir = mkdtempSync(join(tmpdir(), "osa-live-native-"));
   const replies: { channel: string; text: string }[] = [];
   const transport = await httpServer(async (req, res) => {

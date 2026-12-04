@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 import type { CliCommandDefinition } from "@tomsun28/pizza/sdk";
 import type { WorkerControls } from "./controls.js";
-import type { SubmitOutcome } from "../types.js";
+import type { HandoffDirective, SubmitOutcome } from "../types.js";
 import { validateToolArguments } from "../llm/tool-validation.js";
 
 export const RESULT_SCHEMA: Record<string, unknown> = {
@@ -12,6 +12,16 @@ export const RESULT_SCHEMA: Record<string, unknown> = {
     summary: { type: "string" },
     artifacts: { type: "array", items: { type: "string" } },
     artifactTypes: { type: "array", items: { type: "string" } },
+    handoff: {
+      type: "object",
+      properties: {
+        targetDefinition: { type: "string" },
+        objective: { type: "string" },
+        artifactTypes: { type: "array", items: { type: "string" } },
+        artifactIndex: { type: "integer" },
+      },
+      additionalProperties: false,
+    },
   },
   required: ["outcome", "notice", "summary"],
   additionalProperties: false,
@@ -64,6 +74,7 @@ export function submitResultCommand(input: {
       "_submit_result --outcome completed|failed|needs_input --notice TEXT --summary TEXT [--artifact PATH ...]",
       "Or: _submit_result --json '<JSON object>'",
       "Or: _submit_result --json <<'RESULT'\n{\"outcome\":\"completed\",\"notice\":\"Done\",\"summary\":\"Verified\",\"artifacts\":[],\"artifactTypes\":[]}\nRESULT",
+      "Optional handoff: add \"handoff\":{\"targetDefinition\":\"coding\",\"objective\":\"...\",\"artifactTypes\":[\"requirements-document\"]} to route the next stage through the Router.",
       "Completed requires no running server operation and no pending input. Task, session and Run IDs are supplied by the system.",
     ].join("\n"),
     parseArguments: parseResult,
@@ -80,6 +91,7 @@ export function submitResultCommand(input: {
         summary: args.summary as string,
         artifacts: args.artifacts as string[] | undefined,
         artifactTypes: args.artifactTypes as string[] | undefined,
+        handoff: args.handoff as HandoffDirective | undefined,
       });
       return {
         details: { result },

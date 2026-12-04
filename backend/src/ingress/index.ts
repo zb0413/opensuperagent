@@ -64,6 +64,7 @@ export class Ingress {
         taskId: input.taskId,
         threadId: input.threadId,
         control: input.control,
+        forceRouter: input.forceRouter,
       });
 
       const trigger = await this.store.triggers.insert({

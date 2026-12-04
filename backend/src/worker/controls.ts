@@ -2,7 +2,22 @@ import type { Store } from "../storage/index.js";
 import type { DeliveryService } from "../delivery/index.js";
 import type { EventBus } from "../events/bus.js";
 import { emitTaskDiagnosticOnce } from "../events/diagnostics.js";
-import type { SubmitOutcome, WorkerDefinitionSpec } from "../types.js";
+import type {
+  HandoffDirective,
+  SubmitOutcome,
+  WorkerDefinitionSpec,
+} from "../types.js";
+
+export interface HandoffCallbackInput {
+  taskId: string;
+  directive: HandoffDirective;
+}
+
+/** Called once a task reached a terminal outcome. */
+export interface TaskSettledInput {
+  taskId: string;
+  outcome: "completed" | "failed" | "cancelled";
+}
 
 /** Application task controls. Generic tools execute in Pizza. */
 export class WorkerControls {
@@ -10,6 +25,10 @@ export class WorkerControls {
     private readonly store: Store,
     private readonly delivery: DeliveryService,
     private readonly events: EventBus,
+    private readonly onHandoff?: (input: HandoffCallbackInput) => Promise<void> | void,
+    private readonly onTaskSettled?: (
+      input: TaskSettledInput,
+    ) => Promise<void> | void,
   ) {}
 
   async definition(taskId: string): Promise<WorkerDefinitionSpec> {
@@ -29,6 +48,7 @@ export class WorkerControls {
     summary: string;
     artifacts?: string[];
     artifactTypes?: string[];
+    handoff?: HandoffDirective;
   }): Promise<{ ok: true; deliveryId?: string } | { ok: false; reason: string }> {
     const existing = await this.store.toolActions.get(
       input.sessionId,
@@ -106,6 +126,7 @@ export class WorkerControls {
       summary: input.summary,
       artifacts: input.artifacts,
       artifactTypes: input.artifactTypes,
+      ...(input.handoff ? { handoff: input.handoff } : {}),
     };
     const status =
       input.outcome === "needs_input"
@@ -140,6 +161,36 @@ export class WorkerControls {
       tool: "submit_result",
       result,
     });
+    if (input.outcome === "completed" && input.handoff && this.onHandoff) {
+      try {
+        await this.onHandoff({ taskId: task.id, directive: input.handoff });
+      } catch (error) {
+        this.events.emit({
+          scope: task.id,
+          kind: "error",
+          summary: `Handoff request failed: ${error instanceof Error ? error.message : String(error)}`,
+          payload: {
+            traceId: task.traceId,
+            targetDefinition: input.handoff.targetDefinition ?? null,
+          },
+        });
+      }
+    }
+    if (this.onTaskSettled && status !== "waiting") {
+      try {
+        await this.onTaskSettled({
+          taskId: task.id,
+          outcome: status === "completed" ? "completed" : "failed",
+        });
+      } catch (error) {
+        this.events.emit({
+          scope: task.id,
+          kind: "error",
+          summary: `Workspace finalization failed: ${error instanceof Error ? error.message : String(error)}`,
+          payload: { traceId: task.traceId },
+        });
+      }
+    }
     return result;
   }
 }

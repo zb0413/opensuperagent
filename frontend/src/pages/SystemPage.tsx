@@ -70,12 +70,9 @@ export function SystemPage({
         )}
       />
       {settingsError && <div className="error-banner">{settingsError}</div>}
+      <p className="muted">{tr("system.readOnlyConfig")}</p>
       {settings ? (
-        <SelfCheckPanel
-          settings={settings}
-          profiles={[...new Set(data.definitions.map((d) => d.model))]}
-          onSaved={setSettings}
-        />
+        <SelfCheckPanel settings={settings} />
       ) : (
         !settingsError && <div className="loading-state">{tr("system.loadingSettings")}</div>
       )}
@@ -99,11 +96,9 @@ export function SystemPage({
           {tr("system.tabAdapters")}{" "}
         </button>
       </div>
-      {tab === "models" && settings && (
-        <ModelSettings settings={settings} onSaved={setSettings} />
-      )}
+      {tab === "models" && settings && <ModelSettings settings={settings} />}
       {tab === "adapters" && settings && (
-        <AdapterSettings settings={settings} onSaved={setSettings} />
+        <AdapterSettings settings={settings} />
       )}
       {tab === "runtime" && (
         <div className="settings-grid">

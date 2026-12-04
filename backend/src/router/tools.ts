@@ -2,8 +2,10 @@ import type { WorkerPredicate } from "../worker/allowlist.js";
 import type { Store } from "../storage/index.js";
 import type { DataPaths } from "../paths.js";
 import type { DeliveryService } from "../delivery/index.js";
+import type { GoalWorkspaceService } from "../execution/goal-workspace.js";
 import type { WorkspaceManager } from "../execution/workspace.js";
 import { createTaskForTrigger } from "../tasks/create.js";
+import { readTriggerPayload } from "../ingress/text.js";
 import type { Task, WorkerDefinitionSpec } from "../types.js";
 
 /** Router side-effecting tools, idempotent via tool_actions. */
@@ -18,6 +20,7 @@ export class RouterTools {
       operationId: string | null,
     ) => void | Promise<void>,
     private readonly isWorkerEnabled: WorkerPredicate = () => true,
+    private readonly goalWorkspaces?: GoalWorkspaceService,
   ) {}
 
   async listTasks(): Promise<Task[]> {
@@ -40,6 +43,10 @@ export class RouterTools {
     definition: string;
     objective: string;
     ownerId?: string;
+    sourceTaskId?: string | null;
+    parentTaskId?: string | null;
+    traceId?: string;
+    handoffTriggerId?: string | null;
   }): Promise<{ taskId: string; created: boolean }> {
     const existing = await this.store.toolActions.get(input.sessionId, input.toolCallId);
     if (existing) return existing.result as { taskId: string; created: boolean };
@@ -72,7 +79,30 @@ export class RouterTools {
     if (!primaryTriggerId) throw new Error("start_task requires at least one triggerId");
     const primary = (await this.store.triggers.get(primaryTriggerId))!;
 
-    const conversation = primary.threadId
+    const payload = readTriggerPayload(this.paths, primary);
+    const handoff =
+      payload?.handoff && typeof payload.handoff === "object"
+        ? (payload.handoff as Record<string, unknown>)
+        : null;
+    const lineage = {
+      sourceTaskId:
+        input.sourceTaskId ??
+        (typeof handoff?.sourceTaskId === "string" ? handoff.sourceTaskId : null),
+      parentTaskId:
+        input.parentTaskId ??
+        (typeof handoff?.parentTaskId === "string" ? handoff.parentTaskId : null),
+      traceId:
+        input.traceId ??
+        (typeof handoff?.traceId === "string" ? handoff.traceId : undefined),
+      handoffTriggerId:
+        input.handoffTriggerId ?? (handoff ? primary.id : null),
+      handoffArtifactPath:
+        handoff && typeof handoff.artifactPath === "string"
+          ? handoff.artifactPath
+          : null,
+    };
+
+    const conversation = !handoff && primary.threadId
       ? await this.store.tasks.findOpenByThread(primary.threadId)
       : [];
     const previous = conversation.length === 1 ? conversation[0] : undefined;
@@ -91,12 +121,15 @@ export class RouterTools {
       return { taskId: previous.id, created: false };
     }
 
+    const objective =
+      handoff && typeof payload?.text === "string" ? payload.text : input.objective;
     const result = await this.store.transaction(async () => {
       const task = await this.createTaskRecord({
         ownerId: input.ownerId ?? primary.actorId ?? "owner",
-        objective: input.objective,
+        objective,
         definition: def,
         originTriggerId: primaryTriggerId,
+        ...lineage,
       });
       if (primary.threadId)
         await this.store.tasks.addSubscription(task.id, primary.threadId, "executor");
@@ -175,8 +208,13 @@ export class RouterTools {
     const task = await this.store.tasks.get(input.taskId);
     if (task && !this.store.tasks.isTerminal(task.status)) {
       const activeOp = await this.store.operations.findActiveForTask(task.id);
-      await this.store.transaction(async () => {
-        await this.store.tasks.transition(task.id, task.status, "cancelled");
+      const changed = await this.store.transaction(async () => {
+        const transitioned = await this.store.tasks.transition(
+          task.id,
+          task.status,
+          "cancelled",
+        );
+        if (!transitioned) return false;
         await this.store.inbox.cancelPending(task.id);
         if (activeOp) {
           await this.store.operations.finish(
@@ -186,8 +224,11 @@ export class RouterTools {
             null,
           );
         }
+        return true;
       });
-      await this.onStop?.(task.id, activeOp?.id ?? null);
+      // Only a real cancellation may notify watchers; a concurrently settled
+      // task must keep its own outcome.
+      if (changed) await this.onStop?.(task.id, activeOp?.id ?? null);
     }
 
     const result = { ok: true };
@@ -235,11 +276,17 @@ export class RouterTools {
     objective: string;
     definition: WorkerDefinitionSpec;
     originTriggerId: string;
+    sourceTaskId?: string | null;
+    parentTaskId?: string | null;
+    traceId?: string;
+    handoffTriggerId?: string | null;
+    handoffArtifactPath?: string | null;
   }): Promise<Task> {
     return createTaskForTrigger({
       store: this.store,
       paths: this.paths,
       workspaces: this.workspaces,
+      goalWorkspaces: this.goalWorkspaces,
       ...input,
     });
   }

@@ -14,6 +14,8 @@ Available tools:
 - reply({ triggerId, content }) — reply to the conversation of an input
 
 Every input in this turn must be handled (dispatched or replied). Choose the most specific active Worker definition matching the goal: requirements-analysis for discovering and documenting user needs before development, frontend for UI, backend for services, qa for verification, review for change reviews, docs for documentation, data for datasets, and ops for runtime diagnosis. Use research for evidence gathering, triage for essential clarification, and coding as the general implementation fallback. Preserve explicit user selection of an available Worker.
+
+Inputs with source=handoff are worker-to-worker handoffs. ALWAYS dispatch them with start_task to the target worker named in the input (never reply, never send_to_task to an existing task). Pass all triggerIds and the lineage fields (sourceTaskId, parentTaskId, traceId, handoffTriggerId) shown in the input to start_task. Preserve the trace so the new Task stays in the same chain.
 `;
 
 export function buildRouterSystemPrompt(
@@ -35,6 +37,12 @@ export function formatRouterBatch(input: {
     actorId: string | null;
     threadId?: string | null;
     preview: string;
+    handoff?: {
+      sourceTaskId: string;
+      parentTaskId: string;
+      traceId: string;
+      targetDefinition: string;
+    } | null;
   }[];
 }): string {
   const tasks =
@@ -48,10 +56,12 @@ export function formatRouterBatch(input: {
           .join("\n");
 
   const msgs = input.items
-    .map(
-      (i) =>
-        `- trigger=${i.triggerId} source=${i.source} thread=${i.threadId ?? "-"} actor=${i.actorId ?? "-"} preview=${JSON.stringify(i.preview)}`,
-    )
+    .map((i) => {
+      const base = `- trigger=${i.triggerId} source=${i.source} thread=${i.threadId ?? "-"} actor=${i.actorId ?? "-"}`;
+      if (!i.handoff) return `${base} preview=${JSON.stringify(i.preview)}`;
+      const h = i.handoff;
+      return `${base} handoff(target=${h.targetDefinition} sourceTaskId=${h.sourceTaskId} parentTaskId=${h.parentTaskId} traceId=${h.traceId} handoffTriggerId=${i.triggerId}) preview=${JSON.stringify(i.preview)}`;
+    })
     .join("\n");
 
   return `## Open tasks\n${tasks}\n\n## New inputs\n${msgs}`;

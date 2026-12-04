@@ -102,6 +102,14 @@ async function cmdInit(args: string[]): Promise<void> {
 
 async function cmdServe(args: string[]): Promise<void> {
   const config = loadConfig(configPathFromArgs(args));
+  ensureDataDirs(config.instance.data_root);
+  const store = await Store.open(config);
+  const imported = await importSeed(store, join(ROOT, "seed"));
+  await store.close();
+  if (imported.definitions.length)
+    console.log(
+      `Definitions refreshed from env: ${imported.definitions.join(", ")}`,
+    );
   const app = await App.create(config);
   const api = new ApiServer(app);
 

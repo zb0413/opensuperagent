@@ -7,6 +7,7 @@ import type { RouterTools } from "../router/tools.js";
 import type { WorkerControls } from "../worker/controls.js";
 import type { EventBus } from "../events/bus.js";
 import type { LlmConfig } from "../llm/types.js";
+import type { WorkerDefinitionSpec } from "../types.js";
 import { mergeModelParams, modelSamplingParams } from "../llm/sampling.js";
 import type { FacadeFactory, SessionFacadeHandle } from "./manager.js";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
@@ -114,12 +115,19 @@ export function createPiFacadeFactory(deps: {
   workerControls: WorkerControls;
   events: EventBus;
   resolveModel: (owner: "router" | "worker" | "watchdog", profile?: string) => LlmConfig;
+  resolveWorkerDefinition?: (def: WorkerDefinitionSpec) => LlmConfig;
   modelParams?: (owner: "router" | "worker" | "watchdog") => Partial<LlmConfig>;
   routerSystemPrompt?: () => string | Promise<string>;
   redact?: (message: string) => string;
   sandbox: SandboxConfig;
 }): FacadeFactory {
-  return async ({ session, cwd, systemPrompt, model: modelName }) => {
+  return async ({
+    session,
+    cwd,
+    systemPrompt,
+    model: modelName,
+    definition: inputDefinition,
+  }) => {
     const { coding, ai } = await loadPi();
     const owner = session.owner;
     const isRouter = owner === "router";
@@ -128,7 +136,7 @@ export function createPiFacadeFactory(deps: {
     const task = isAgent ? null : await deps.store.tasks.get(owner);
     if (!isAgent && !task) throw new Error(`Worker session ${owner} has no task`);
     const workDir = cwd ?? task?.workspacePath ?? deps.paths.root;
-    const definition = task?.definition;
+    const definition = inputDefinition ?? task?.definition;
     if (definition) validateWorkerTools(definition);
     const allowShell = definition?.cli?.allowShell ?? false;
     const redact = (message: string) => deps.redact?.(message) ?? message;
@@ -146,7 +154,9 @@ export function createPiFacadeFactory(deps: {
     const resolveModel = (): Model => {
       const owner = isWatchdog ? "watchdog" : isRouter ? "router" : "worker";
       const cfg = mergeModelParams(
-        deps.resolveModel(owner, modelName),
+        !isAgent && definition && deps.resolveWorkerDefinition
+          ? deps.resolveWorkerDefinition(definition)
+          : deps.resolveModel(owner, modelName),
         deps.modelParams?.(owner),
       );
       const modelId = isRouter || isWatchdog ? cfg.routerModel : cfg.workerModel;
@@ -265,9 +275,11 @@ export function createPiFacadeFactory(deps: {
       ? coding.defineTool({
           name: "_submit_result",
           label: "_submit_result",
-          description: "Submit this Task's result and notify its user.",
+          description:
+            "Submit this Task's result and notify its user. Add an optional handoff directive to route the next stage through the Router.",
           parameters: toolSchema(coding, RESULT_SCHEMA),
-          promptSnippet: "Submit the final task outcome; required to finish a task.",
+          promptSnippet:
+            "Submit the final task outcome; required to finish a task. Use the optional handoff field to delegate the next stage.",
           async execute(toolCallId: ToolExecuteArgs[0], params: ToolExecuteArgs[1]) {
             const args = validateResult(params);
             const result = await deps.workerControls.submitResult({

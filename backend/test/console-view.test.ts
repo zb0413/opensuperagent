@@ -114,4 +114,46 @@ describe("console read models", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("excludes watchdog from the default message stream and searches by text", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "osa-watchdog-messages-"));
+    const config = loadConfig(resolve("config.example.yaml"));
+    config.instance.data_root = dir;
+    const app = await App.create(config);
+    try {
+      const store = app.store;
+      await importSeed(store, resolve("seed"));
+      await store.triggers.insert({
+        source: "watchdog",
+        externalId: "watchdog-1",
+        threadId: "task_stalled_001",
+        actorId: "watchdog",
+        payloadRef: "test",
+        preview: "stalled task needs diagnosis",
+        status: "routed",
+      });
+      await store.triggers.insert({
+        source: "console",
+        externalId: "console-1",
+        threadId: "thread-1",
+        actorId: "user",
+        payloadRef: "test",
+        preview: "regular request",
+        status: "routed",
+      });
+      const view = new ConsoleView(app);
+      const all = await view.messages();
+      assert.equal(all.total, 1);
+      assert.equal(all.messages[0]?.source, "console");
+
+      const watchdog = await view.messages("watchdog");
+      assert.equal(watchdog.total, 1);
+      assert.equal(watchdog.messages[0]?.preview, "stalled task needs diagnosis");
+      assert.equal((await view.messages("watchdog", 0, "diagnosis")).total, 1);
+      assert.equal((await view.messages("watchdog", 0, "not-present")).total, 0);
+    } finally {
+      await app.store.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

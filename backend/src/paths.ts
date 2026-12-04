@@ -48,6 +48,11 @@ export class DataPaths {
     return join(this.root, "tasks", taskId, "skills");
   }
 
+  /** Git workspace bookkeeping for one goal. */
+  goalWorkspaceMeta(taskId: string): string {
+    return join(this.root, "tasks", taskId, "goal-workspace.json");
+  }
+
   operationDir(operationId: string): string {
     return join(this.root, "operations", operationId);
   }

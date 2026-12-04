@@ -1,6 +1,6 @@
 import { mkdirSync, existsSync } from "node:fs";
-import { execFileSync } from "node:child_process";
 import type { DataPaths } from "../paths.js";
+import { runGit } from "./git.js";
 
 export class WorkspaceManager {
   constructor(private readonly paths: DataPaths) {}
@@ -32,11 +32,14 @@ export class WorkspaceManager {
     }
 
     const base = input.baseRef ?? "HEAD";
-    execFileSync(
-      "git",
-      ["worktree", "add", "-b", input.branch, worktreePath, base],
-      { cwd: input.repoCachePath, stdio: "pipe" },
-    );
+    runGit(input.repoCachePath, [
+      "worktree",
+      "add",
+      "-b",
+      input.branch,
+      worktreePath,
+      base,
+    ]);
     return { workspacePath: worktreePath, branch: input.branch };
   }
 }

@@ -1,49 +1,30 @@
 import { t as tr, useLocale } from "../i18n";
-import { useState, type FormEvent } from "react";
-import {
-  PlusIcon,
-  CpuIcon,
-  CheckCircleIcon,
-  ArrowClockwiseIcon,
-  LightningIcon,
-  FloppyDiskIcon,
-  TrashIcon,
-  KeyIcon,
-} from "@phosphor-icons/react";
-import {
-  api,
-  type RuntimeSettings,
-  type ProviderConfig,
-} from "../api";
-import { Button } from "./ui/button";
+import { useState } from "react";
+import { CpuIcon, KeyIcon, LockIcon } from "@phosphor-icons/react";
+import type { RuntimeSettings } from "../api";
+
 type Props = {
   settings: RuntimeSettings;
-  onSaved: (settings: RuntimeSettings) => void;
 };
-export function ModelSettings({ settings, onSaved }: Props) {
+
+export function ModelSettings({ settings }: Props) {
   useLocale();
-  const [selected, setSelected] = useState(settings.providers[0]?.id ?? "new");
+  const [selected, setSelected] = useState(settings.providers[0]?.id ?? "");
+  const provider = settings.providers.find((p) => p.id === selected);
   return (
     <div className="model-settings">
       <div className="settings-explainer">
-        <KeyIcon size={18} />
-        <span>
-          {tr("model.explainer")}{" "}
-        </span>
+        <LockIcon size={18} />
+        <span>{tr("model.explainer")}</span>
       </div>
       <section className="panel provider-section">
         <div className="section-title">
           <div>
             <h2>LLM Providers</h2>
             <span>
-              {settings.providers.length}
-              {" "}{tr("model.countProviders")}
+              {settings.providers.length} {tr("model.countProviders")}
             </span>
           </div>
-          <Button variant="outline" onClick={() => setSelected("new")}>
-            <PlusIcon />
-            {tr("model.addProvider")}{" "}
-          </Button>
         </div>
         <div className="provider-layout">
           <div className="provider-list">
@@ -66,377 +47,70 @@ export function ModelSettings({ settings, onSaved }: Props) {
               </button>
             ))}
             {!settings.providers.length && (
-              <p className="muted">
-                {tr("model.emptyProviders")}{" "}
-              </p>
+              <p className="muted">{tr("model.emptyProviders")}</p>
             )}
           </div>
-          <ProviderEditor
-            key={selected}
-            provider={settings.providers.find((p) => p.id === selected)}
-            onSaved={(s, id) => {
-              onSaved(s);
-              setSelected(id);
-            }}
-          />
+          {provider ? (
+            <div className="provider-editor settings-form">
+              <div className="form-heading">
+                <h3>{provider.name}</h3>
+                <span className="key-status">
+                  <KeyIcon size={12} />
+                  {provider.apiKeyConfigured
+                    ? tr("model.keyConfigured")
+                    : tr("model.noKey")}
+                </span>
+              </div>
+              <dl>
+                <dt>Provider ID</dt>
+                <dd>
+                  <code>{provider.id}</code>
+                </dd>
+                <dt>{tr("model.protocol")}</dt>
+                <dd>
+                  {provider.protocol === "anthropic"
+                    ? "Anthropic Messages"
+                    : "OpenAI Compatible"}
+                </dd>
+                <dt>Base URL</dt>
+                <dd>
+                  <code>{provider.baseUrl}</code>
+                </dd>
+                <dt>{tr("model.modelList")}</dt>
+                <dd>
+                  {provider.models.length ? (
+                    <code>{provider.models.join(", ")}</code>
+                  ) : (
+                    "—"
+                  )}
+                </dd>
+                <dt>{tr("model.maxTokens")}</dt>
+                <dd>{provider.maxTokens}</dd>
+                <dt>Context Window</dt>
+                <dd>{provider.contextWindow ?? "—"}</dd>
+                <dt>Temperature</dt>
+                <dd>{provider.temperature ?? "—"}</dd>
+                <dt>Top P</dt>
+                <dd>{provider.topP ?? "—"}</dd>
+                <dt>Sampling Params</dt>
+                <dd>
+                  {Object.keys(provider.samplingParams ?? {}).length ? (
+                    <code>
+                      {Object.entries(provider.samplingParams ?? {})
+                        .map(([key, value]) => `${key}=${String(value)}`)
+                        .join(", ")}
+                    </code>
+                  ) : (
+                    "—"
+                  )}
+                </dd>
+              </dl>
+            </div>
+          ) : (
+            !settings.providers.length && null
+          )}
         </div>
       </section>
     </div>
-  );
-}
-const presets = [
-  {
-    name: "自定义 / OpenAI Compatible",
-    url: "",
-    protocol: "openai-compatible",
-  },
-  {
-    name: "DeepSeek",
-    url: "https://api.deepseek.com",
-    protocol: "openai-compatible",
-  },
-  {
-    name: "OpenAI",
-    url: "https://api.openai.com/v1",
-    protocol: "openai-compatible",
-  },
-  {
-    name: "Anthropic",
-    url: "https://api.anthropic.com/v1",
-    protocol: "anthropic",
-  },
-  {
-    name: "Ollama",
-    url: "http://127.0.0.1:11434/v1",
-    protocol: "openai-compatible",
-  },
-] as const;
-function ProviderEditor({
-  provider,
-  onSaved,
-}: {
-  provider?: ProviderConfig;
-  onSaved: (s: RuntimeSettings, id: string) => void;
-}) {
-  useLocale();
-  const [draft, setDraft] = useState(() => ({
-    id: provider?.id ?? `provider-${Date.now().toString(36)}`,
-    name: provider?.name ?? "",
-    protocol: provider?.protocol ?? "openai-compatible",
-    baseUrl: provider?.baseUrl ?? "",
-    apiKey: "",
-    models: provider?.models.join("\n") ?? "",
-    maxTokens: provider?.maxTokens ?? 8192,
-    contextWindow: provider?.contextWindow ?? "",
-    temperature: provider?.temperature ?? "",
-    topP: provider?.topP ?? "",
-    samplingParams: Object.entries(provider?.samplingParams ?? {})
-      .map(([key, value]) => `${key}=${value}`)
-      .join("\n"),
-  }));
-  const [savedId, setSavedId] = useState(provider?.id ?? "");
-  const [testModel, setTestModel] = useState(provider?.models[0] ?? "");
-  const [busy, setBusy] = useState("");
-  const [notice, setNotice] = useState<{
-    text: string;
-    error?: boolean;
-  } | null>(null);
-  const patch = (key: string, value: string | number) =>
-    setDraft((d) => ({ ...d, [key]: value }));
-  async function action(kind: string, e?: FormEvent) {
-    e?.preventDefault();
-    setBusy(kind);
-    setNotice(null);
-    try {
-      if (kind === "save") {
-        const s = await api.saveProvider({
-          ...draft,
-          protocol: draft.protocol as ProviderConfig["protocol"],
-          models: draft.models
-            .split(/[\n,]/)
-            .map((x) => x.trim())
-            .filter(Boolean),
-          contextWindow: draft.contextWindow === "" ? undefined : Number(draft.contextWindow),
-          temperature: draft.temperature === "" ? undefined : Number(draft.temperature),
-          topP: draft.topP === "" ? undefined : Number(draft.topP),
-          samplingParams: Object.fromEntries(
-            draft.samplingParams
-              .split(/[\n,]/)
-              .map((line) => line.trim())
-              .filter(Boolean)
-              .map((line) => {
-                const sep = line.indexOf("=");
-                return sep < 0
-                  ? [line, ""]
-                  : [line.slice(0, sep).trim(), line.slice(sep + 1).trim()];
-              }),
-          ),
-        });
-        setDraft((d) => ({ ...d, apiKey: "" }));
-        setSavedId(draft.id);
-        onSaved(s, draft.id);
-        setNotice({ text: tr("model.saved") });
-      }
-      if (kind === "models") {
-        const r = await api.providerModels(savedId);
-        setDraft((d) => ({ ...d, models: r.models.join("\n") }));
-        if (!testModel) setTestModel(r.models[0] ?? "");
-        setNotice({
-          text: tr("model.modelsFound", {
-            v0: r.models.length,
-          }),
-        });
-      }
-      if (kind === "test") {
-        const r = await api.testProvider(savedId, testModel);
-        setNotice({
-          text: tr("model.testOk", {
-            v0: r.model,
-            v1: r.latencyMs,
-          }),
-        });
-      }
-      if (kind === "delete") {
-        const s = await api.deleteProvider(savedId);
-        onSaved(s, s.providers[0]?.id ?? "new");
-      }
-    } catch (e) {
-      setNotice({
-        text: e instanceof Error ? e.message : String(e),
-        error: true,
-      });
-    } finally {
-      setBusy("");
-    }
-  }
-  return (
-    <form
-      className="provider-editor settings-form"
-      onSubmit={(e) => void action("save", e)}
-    >
-      <div className="form-heading">
-        <h3>{provider ? tr("model.editProvider") : tr("model.newProvider")}</h3>
-        {provider && (
-          <span className="key-status">
-            <KeyIcon size={12} />
-            {provider.apiKeyConfigured ? tr("model.keyConfigured") : tr("model.noKey")}
-          </span>
-        )}
-      </div>
-      {!provider && (
-        <label>
-          {tr("model.quickSetup")}{" "}
-          <select
-            aria-label={tr("model.preset")}
-            defaultValue="0"
-            onChange={(e) => {
-              const p = presets[Number(e.target.value)]!;
-              setDraft((d) => ({
-                ...d,
-                name: p.name,
-                baseUrl: p.url,
-                protocol: p.protocol,
-              }));
-            }}
-          >
-            {presets.map((p, i) => (
-              <option key={p.name} value={i}>
-                {tr(p.name)}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      <div className="form-columns">
-        <label>
-          {tr("model.name")}{" "}
-          <input
-            aria-label={tr("model.providerName")}
-            value={draft.name}
-            onChange={(e) => patch("name", e.target.value)}
-            required
-            placeholder={tr("model.namePlaceholder")}
-          />
-        </label>
-        <label>
-          Provider ID
-          <input
-            aria-label="Provider ID"
-            value={draft.id}
-            onChange={(e) => patch("id", e.target.value)}
-            required
-            readOnly={!!provider}
-            pattern="[a-zA-Z0-9_-]+"
-          />
-        </label>
-      </div>
-      <div className="form-columns">
-        <label>
-          {tr("model.protocol")}{" "}
-          <select
-            aria-label={tr("model.protocolAria")}
-            value={draft.protocol}
-            onChange={(e) => patch("protocol", e.target.value)}
-          >
-            <option value="openai-compatible">OpenAI Compatible</option>
-            <option value="anthropic">Anthropic Messages</option>
-          </select>
-        </label>
-        <label>
-          {tr("model.maxTokens")}{" "}
-          <input
-            aria-label={tr("model.maxTokens")}
-            type="number"
-            min="64"
-            max="262144"
-            value={draft.maxTokens}
-            onChange={(e) => patch("maxTokens", Number(e.target.value))}
-            required
-          />
-        </label>
-        <label>
-          Context Window
-          <input
-            aria-label="Context Window"
-            type="number"
-            min="1000"
-            max="2000000"
-            placeholder="128000"
-            value={draft.contextWindow}
-            onChange={(e) => patch("contextWindow", e.target.value)}
-          />
-        </label>
-        <label>
-          Temperature
-          <input
-            aria-label="Temperature"
-            type="number"
-            min="0"
-            max="2"
-            step="0.01"
-            placeholder="provider default"
-            value={draft.temperature}
-            onChange={(e) => patch("temperature", e.target.value)}
-          />
-        </label>
-        <label>
-          Top P
-          <input
-            aria-label="Top P"
-            type="number"
-            min="0"
-            max="1"
-            step="0.01"
-            placeholder="provider default"
-            value={draft.topP}
-            onChange={(e) => patch("topP", e.target.value)}
-          />
-        </label>
-        <label>
-          Sampling Params (key=value per line)
-          <textarea
-            aria-label="Sampling Params"
-            rows={2}
-            placeholder={"top_k=20\nrepetition_penalty=1.05"}
-            value={draft.samplingParams}
-            onChange={(e) => patch("samplingParams", e.target.value)}
-          />
-        </label>
-      </div>
-      <label>
-        Base URL
-        <input
-          type="url"
-          aria-label="Provider Base URL"
-          value={draft.baseUrl}
-          onChange={(e) => patch("baseUrl", e.target.value)}
-          required
-          placeholder="https://api.example.com/v1"
-        />
-        <small>
-          {tr("model.baseUrlHelp")}
-        </small>
-      </label>
-      <label>
-        API Key
-        <input
-          type="password"
-          aria-label="Provider API Key"
-          value={draft.apiKey}
-          onChange={(e) => patch("apiKey", e.target.value)}
-          autoComplete="new-password"
-          placeholder={
-            provider?.apiKeyConfigured
-              ? tr("model.apiKeyKeep")
-              : tr("model.apiKeyPlaceholder")
-          }
-        />
-      </label>
-      <label>
-        {tr("model.modelId")}{" "}
-        <textarea
-          aria-label={tr("model.modelList")}
-          value={draft.models}
-          onChange={(e) => patch("models", e.target.value)}
-          placeholder={tr("model.modelListPlaceholder")}
-          rows={3}
-        />
-      </label>
-      <div className="form-action-row">
-        <Button type="submit" disabled={!!busy}>
-          <FloppyDiskIcon />
-          {busy === "save" ? tr("common.saving") : tr("model.save")}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={!!busy || !savedId}
-          onClick={() => void action("models")}
-        >
-          <ArrowClockwiseIcon className={busy === "models" ? "spin" : ""} />
-          {tr("model.loadModels")}{" "}
-        </Button>
-        {provider && (
-          <Button
-            type="button"
-            variant="ghost"
-            className="danger-button"
-            disabled={!!busy}
-            onClick={() => void action("delete")}
-            aria-label={tr("model.delete")}
-          >
-            <TrashIcon />
-          </Button>
-        )}
-      </div>
-      <div className="provider-test">
-        <input
-          aria-label={tr("model.testModelId")}
-          placeholder={tr("model.testPlaceholder")}
-          value={testModel}
-          onChange={(e) => setTestModel(e.target.value)}
-        />
-        <Button
-          type="button"
-          variant="outline"
-          disabled={!!busy || !savedId || !testModel.trim()}
-          onClick={() => void action("test")}
-        >
-          <LightningIcon />
-          {busy === "test" ? tr("model.testing") : tr("model.test")}
-        </Button>
-      </div>
-      <small className="muted">
-        {tr("model.testNote")}{" "}
-      </small>
-      {notice && (
-        <div
-          className={notice.error ? "error-banner" : "save-notice"}
-          role={notice.error ? "alert" : "status"}
-        >
-          {!notice.error && <CheckCircleIcon size={15} />} {notice.text}
-        </div>
-      )}
-    </form>
   );
 }

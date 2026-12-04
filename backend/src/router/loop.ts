@@ -1,4 +1,4 @@
-import { triggerText } from "../ingress/text.js";
+import { readTriggerPayload, triggerText } from "../ingress/text.js";
 import type { DataPaths } from "../paths.js";
 import type { Store } from "../storage/index.js";
 import type { AppConfig } from "../config.js";
@@ -54,12 +54,30 @@ export class RouterLoop {
         const enriched = await Promise.all(
           items.map(async (i) => {
             const t = (await this.store.triggers.get(i.triggerId))!;
+            const payload = this.paths ? readTriggerPayload(this.paths, t) : null;
+            const raw = payload?.handoff;
+            const handoff =
+              raw && typeof raw === "object"
+                ? {
+                    sourceTaskId: String(
+                      (raw as Record<string, unknown>).sourceTaskId ?? "",
+                    ),
+                    parentTaskId: String(
+                      (raw as Record<string, unknown>).parentTaskId ?? "",
+                    ),
+                    traceId: String((raw as Record<string, unknown>).traceId ?? ""),
+                    targetDefinition: String(
+                      (raw as Record<string, unknown>).targetDefinition ?? "",
+                    ),
+                  }
+                : null;
             return {
               triggerId: t.id,
               source: t.source,
               threadId: t.threadId,
               actorId: t.actorId,
               preview: this.paths ? triggerText(this.paths, t) : t.preview,
+              handoff,
             };
           }),
         );

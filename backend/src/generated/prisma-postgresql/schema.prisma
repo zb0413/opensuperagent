@@ -54,19 +54,25 @@ model Trigger {
 }
 
 model Task {
-  id              String         @id
-  ownerId         String         @map("owner_id")
-  objective       String
-  definition      String
-  originTriggerId String         @map("origin_trigger_id")
-  workspacePath   String         @map("workspace_path")
-  branch          String?
-  status          String
-  result          String?
-  createdAt       String         @map("created_at")
-  updatedAt       String         @map("updated_at")
-  subscriptions   Subscription[]
+  id               String         @id
+  ownerId          String         @map("owner_id")
+  objective        String
+  definition       String
+  originTriggerId  String         @map("origin_trigger_id")
+  workspacePath    String         @map("workspace_path")
+  branch           String?
+  status           String
+  result           String?
+  sourceTaskId     String?        @map("source_task_id")
+  parentTaskId     String?        @map("parent_task_id")
+  traceId          String?        @map("trace_id")
+  handoffTriggerId String?        @map("handoff_trigger_id")
+  createdAt        String         @map("created_at")
+  updatedAt        String         @map("updated_at")
+  subscriptions    Subscription[]
 
+  @@index([traceId], map: "tasks_trace_id")
+  @@index([parentTaskId], map: "tasks_parent_task_id")
   @@map("tasks")
 }
 

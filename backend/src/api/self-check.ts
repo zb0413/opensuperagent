@@ -258,22 +258,22 @@ async function workerDefinitionChecks(app: App): Promise<SelfCheckItem[]> {
   const open = tasksProbe.value!;
   return mapLimited(definitions, PROBE_CONCURRENCY, async (definition): Promise<SelfCheckItem> => {
     const base = { id: `worker:${definition.id}`, label: `Worker · ${definition.id}` };
-    const hasRoute =
-      !!app.settings.routing.profiles[definition.model] ||
-      !!app.settings.routing.worker;
-    if (!hasRoute)
+    let route;
+    try {
+      route = app.settings.resolveDefinition(definition);
+    } catch {
       return {
         ...base,
         status: "warning",
-        detail: `No model route configured for profile ${definition.model}`,
+        detail: `No model route configured for worker ${definition.id}`,
       };
+    }
+    const legacyProfile = !!app.settings.routing.profiles[definition.model];
     const probe = await measure(async () => {
-      const route = app.settings.resolve("worker", definition.model);
       const tasks = open.filter((task) => task.definition.id === definition.id);
       return {
         provider: route.provider,
         model: route.routerModel,
-        profile: !!app.settings.routing.profiles[definition.model],
         active: tasks.filter((task) => task.status === "active").length,
         queued: tasks.filter((task) => task.status !== "active").length,
       };
@@ -282,15 +282,15 @@ async function workerDefinitionChecks(app: App): Promise<SelfCheckItem[]> {
       return {
         ...base,
         status: "error",
-        detail: `Model route unavailable for profile ${definition.model}`,
+        detail: `Model route unavailable for worker ${definition.id}`,
         error: redacted(app, probe.error),
         latencyMs: probe.latencyMs,
       };
-    const { provider, model, profile, active, queued } = probe.value!;
+    const { provider, model, active, queued } = probe.value!;
     return {
       ...base,
       status: "ok",
-      detail: `${provider} / ${model} · ${profile ? "profile" : "default"} route · engine ${definition.agent_type ?? app.engineMode} · active ${active} · queued ${queued}`,
+      detail: `${provider} / ${model} · ${legacyProfile ? "legacy profile" : "definition"} route · engine ${definition.agent_type ?? app.engineMode} · active ${active} · queued ${queued}`,
       latencyMs: probe.latencyMs,
     };
   });

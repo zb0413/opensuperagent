@@ -13,8 +13,10 @@ export async function decideRoute(
     taskId?: string | null;
     threadId?: string | null;
     control?: { kind: "stop"; taskId: string } | null;
+    forceRouter?: boolean;
   },
 ): Promise<Exclude<RouteDecision, { kind: "ignore" }>> {
+  if (input.forceRouter) return { kind: "router" };
   if (input.control?.kind === "stop") {
     return { kind: "control", action: "stop", taskId: input.control.taskId };
   }

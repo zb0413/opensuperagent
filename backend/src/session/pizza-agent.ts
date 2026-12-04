@@ -9,6 +9,7 @@ import type { RouterTools } from "../router/tools.js";
 import type { WorkerControls } from "../worker/controls.js";
 import type { EventBus } from "../events/bus.js";
 import type { LlmConfig } from "../llm/types.js";
+import type { WorkerDefinitionSpec } from "../types.js";
 import { mergeModelParams, modelSamplingParams } from "../llm/sampling.js";
 import type { FacadeFactory, SessionFacadeHandle } from "./manager.js";
 import { TaggingStore, type EventAppendInput } from "./tagging-store.js";
@@ -124,12 +125,19 @@ export function createPizzaFacadeFactory(deps: {
   workerControls: WorkerControls;
   events: EventBus;
   resolveModel: (owner: "router" | "worker" | "watchdog", profile?: string) => LlmConfig;
+  resolveWorkerDefinition?: (def: WorkerDefinitionSpec) => LlmConfig;
   modelParams?: (owner: "router" | "worker" | "watchdog") => Partial<LlmConfig>;
   routerSystemPrompt?: () => string | Promise<string>;
   redact?: (message: string) => string;
   sandbox: SandboxConfig;
 }): FacadeFactory {
-  return async ({ session, cwd, systemPrompt, model: modelName }) => {
+  return async ({
+    session,
+    cwd,
+    systemPrompt,
+    model: modelName,
+    definition: inputDefinition,
+  }) => {
     const pizza = await loadPizza();
     const owner = session.owner;
     const isRouter = owner === "router";
@@ -140,7 +148,7 @@ export function createPizzaFacadeFactory(deps: {
       throw new Error(`Worker session ${owner} has no task`);
     }
     const workDir = cwd ?? task?.workspacePath ?? deps.paths.root;
-    const definition = task?.definition;
+    const definition = inputDefinition ?? task?.definition;
     if (definition) validateWorkerTools(definition);
     const allowShell = definition?.cli?.allowShell ?? false;
     const skills = task
@@ -165,7 +173,9 @@ export function createPizzaFacadeFactory(deps: {
     const resolveModel = () => {
       const owner = isWatchdog ? "watchdog" : isRouter ? "router" : "worker";
       const cfg = mergeModelParams(
-        deps.resolveModel(owner, modelName),
+        !isAgent && definition && deps.resolveWorkerDefinition
+          ? deps.resolveWorkerDefinition(definition)
+          : deps.resolveModel(owner, modelName),
         deps.modelParams?.(owner),
       );
       const modelId = isRouter || isWatchdog ? cfg.routerModel : cfg.workerModel;

@@ -62,8 +62,8 @@ const ConfigSchema = z.object({
       router: z.string().default("router-profile"),
     })
     .prefault({}),
-  // Provider definitions seeded into the database on startup. `id` is derived
-  // from `name`; model names in `models` are referenced by other sections.
+  // Provider definitions used directly at runtime. `id` is derived from
+  // `name`; model names in `models` are referenced by other sections.
   // Secret fields accept ${ENV_VAR} references expanded before validation.
   providers: z.array(ConfigProviderSchema).default([]),
   router: z
@@ -129,8 +129,7 @@ const ConfigSchema = z.object({
     })
     .prefault({}),
   sources: z.array(SourceSchema).default([{ source: "console" }]),
-  // Inbound channel settings seeded into the database on startup. Adapters
-  // already configured from the console are left untouched.
+  // Inbound channel settings used directly at runtime.
   connections: AdaptersSchema.optional(),
   // Only worker definition ids listed here are enabled. Empty means none.
   works: z.array(z.string()).default([]),
@@ -255,7 +254,7 @@ export function loadConfig(configPath?: string): AppConfig {
       : expanded;
   }
   // Role routes reference providers/models by name; expand their env refs too,
-  // otherwise modelSeedFromConfig cannot resolve them when seeding the database.
+  // so configured routes can be resolved at runtime.
   for (const section of ["router", "watchdog", "worker"] as const) {
     if (rawConfig[section] !== undefined) {
       rawConfig[section] = expandEnvReferences(rawConfig[section], section);

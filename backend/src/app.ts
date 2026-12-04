@@ -1,10 +1,5 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import {
-  modelSeedFromConfig,
-  roleModelParams,
-  type AppConfig,
-} from "./config.js";
+import { mkdirSync } from "node:fs";
+import { roleModelParams, type AppConfig } from "./config.js";
 import { DataPaths, DATA_SUBDIRS } from "./paths.js";
 import { InstanceLock } from "./instance-lock.js";
 import { Store } from "./storage/index.js";
@@ -13,7 +8,11 @@ import { DeliveryService } from "./delivery/index.js";
 import { ConsoleChannelIngress } from "./channels/index.js";
 import { ScheduledChannelIngress } from "./channels/scheduled.js";
 import { Scheduler, type ScheduledSubmitInput } from "./scheduler/index.js";
-import { WorkspaceManager, CommandRunner } from "./execution/index.js";
+import {
+  WorkspaceManager,
+  CommandRunner,
+  GoalWorkspaceService,
+} from "./execution/index.js";
 import {
   SessionManager,
   createAgentFacadeFactory,
@@ -26,11 +25,15 @@ import { WorkerControls, WorkerLoop } from "./worker/index.js";
 import { Supervisor } from "./supervisor/index.js";
 import { WatchdogLoop } from "./watchdog/index.js";
 import { EventBus } from "./events/bus.js";
-import { loadLlmConfig } from "./llm/index.js";
 import { SettingsStore } from "./settings/store.js";
 import { Adapters } from "./channels/adapters/index.js";
 import { FeishuConnection } from "./channels/feishu-connection.js";
-import type { AgentType, IngressInput, WorkerDefinitionSpec } from "./types.js";
+import type {
+  AgentType,
+  HandoffResult,
+  IngressInput,
+  WorkerDefinitionSpec,
+} from "./types.js";
 import { resolveAgentType, resolveRoleAgentType } from "./agent-type.js";
 import {
   createWorkerAllowlist,
@@ -41,17 +44,12 @@ import type { LlmConfig } from "./llm/types.js";
 import type { IngressResult } from "./ingress/index.js";
 import { createTaskForTrigger } from "./tasks/create.js";
 import { HttpError } from "./channels/http.js";
-import { resolveArtifactPath } from "./api/workspace-view.js";
+import { HandoffService } from "./handoff/index.js";
 
 export type ConsoleGoalResult = IngressResult & { taskId?: string };
 
-export interface HandoffTaskResult {
-  taskId: string;
-  triggerId: string;
-  created: boolean;
-}
-
-const MAX_HANDOFF_INLINE_BYTES = 32 * 1024;
+/** @deprecated Use HandoffResult; kept as an alias for API compatibility. */
+export type HandoffTaskResult = HandoffResult;
 
 function routeTargetIds(decision: IngressResult["decision"]): string[] {
   if (decision?.kind === "task") return [decision.taskId];
@@ -79,11 +77,13 @@ export class App {
   readonly scheduled: ScheduledChannelIngress;
   readonly scheduler: Scheduler;
   readonly workspaces: WorkspaceManager;
+  readonly goalWorkspaces: GoalWorkspaceService;
   readonly runner: CommandRunner;
   readonly sessions: SessionManager;
   readonly routerTools: RouterTools;
   readonly routerLoop: RouterLoop;
   readonly workerControls: WorkerControls;
+  readonly handoffService: HandoffService;
   readonly workerLoop: WorkerLoop;
   readonly watchdogLoop: WatchdogLoop;
   readonly supervisor: Supervisor;
@@ -142,6 +142,7 @@ export class App {
     this.settings = settings;
     this.adapters = new Adapters(this.settings, this.store);
     this.ingress = new Ingress(this.store, this.paths, config, (source) => {
+      if (source === "handoff") return true;
       if (source === "github" || source === "feishu" || source === "webhook")
         return this.settings.adapters[source].enabled;
       return config.sources.some((s) => s.source === source);
@@ -165,6 +166,11 @@ export class App {
     this.scheduled = new ScheduledChannelIngress(this.ingress);
     this.scheduler = new Scheduler(this.store, (input) => this.submitScheduled(input));
     this.workspaces = new WorkspaceManager(this.paths);
+    this.goalWorkspaces = new GoalWorkspaceService({
+      store: this.store,
+      paths: this.paths,
+      events: this.events,
+    });
     this.runner = new CommandRunner(this.store, this.paths, config);
 
     this.routerTools = new RouterTools(
@@ -180,14 +186,37 @@ export class App {
           kind: "stop",
           summary: `Task ${taskId} stopped`,
         });
+        void this.goalWorkspaces.finalize(taskId, "cancelled");
       },
       this.workerAllowed,
+      this.goalWorkspaces,
     );
     this.workerControls = new WorkerControls(
       this.store,
       this.delivery,
       this.events,
+      async ({ taskId, directive }) => {
+        await this.handoffService.requestHandoff({
+          sourceTaskId: taskId,
+          targetDefinition: directive.targetDefinition,
+          objective: directive.objective,
+          artifactIndex: directive.artifactIndex,
+          artifactTypes: directive.artifactTypes,
+          initiatedBy: "worker",
+        });
+      },
+      async ({ taskId, outcome }) => {
+        await this.goalWorkspaces.finalize(taskId, outcome);
+      },
     );
+    this.handoffService = new HandoffService({
+      store: this.store,
+      paths: this.paths,
+      events: this.events,
+      ingress: this.ingress,
+      isWorkerEnabled: this.workerAllowed,
+      enabledDefinitions: () => this.enabledDefinitions(),
+    });
 
     const deps = {
       store: this.store,
@@ -202,6 +231,7 @@ export class App {
         paths: this.paths,
         sandbox: config.execution.sandbox,
       resolveModel: (owner, profile) => this.settings.resolve(owner, profile),
+      resolveWorkerDefinition: (def) => this.settings.resolveDefinition(def),
       modelParams: (owner) => paramsByRole[owner],
       routerSystemPrompt: async () =>
         buildRouterSystemPrompt(config, await this.enabledDefinitions()),
@@ -263,29 +293,8 @@ export class App {
     opts?: { testFacadeFactory?: FacadeFactory; legacyLlm?: LlmConfig | null },
   ): Promise<App> {
     const store = await Store.open(config);
-    const legacy =
-      opts?.legacyLlm === undefined
-        ? loadLlmConfig(process.cwd(), config.instance.data_root)
-        : opts.legacyLlm;
-    const settings = await SettingsStore.open(store, legacy);
-    const app = new App(config, store, settings, opts);
-    if (config.connections && (await settings.seedConnections(config.connections)))
-      app.events.emit({
-        scope: "system",
-        kind: "settings",
-        summary: "Connections initialized from config",
-        payload: { source: "config" },
-      });
-    if (await settings.seedModels(modelSeedFromConfig(config)))
-      app.events.emit({
-        scope: "system",
-        kind: "settings",
-        summary: "Model providers and routes initialized from config",
-        payload: { source: "config", roles: ["router", "worker", "watchdog"] },
-      });
-    const definitions = await store.catalog.listActiveDefinitions();
-    await settings.seedDefinitionModels(definitions, config.worker.model);
-    return app;
+    const settings = await SettingsStore.open(config);
+    return new App(config, store, settings, opts);
   }
 
   async start(): Promise<void> {
@@ -319,6 +328,9 @@ export class App {
 
     const runs = await this.sessions.recoverIncomplete();
     if (runs > 0) console.log(`[recover] handled ${runs} incomplete runs`);
+
+    const goals = await this.goalWorkspaces.recoverPending();
+    if (goals > 0) console.log(`[recover] settled ${goals} goal workspaces`);
 
     for (const t of await this.store.triggers.listPending()) {
       await this.store.triggers.setStatus(t.id, "pending", "routed");
@@ -415,6 +427,8 @@ export class App {
   async createConsoleGoal(input: {
     text: string;
     actorId?: string;
+    /** Optional working directory; it is put under git and used as worktree source. */
+    workingDir?: string | null;
   }): Promise<ConsoleGoalResult> {
     const result = await this.submitConsole({ text: input.text, actorId: input.actorId });
     if (result.duplicate || result.decision?.kind !== "router") return result;
@@ -432,10 +446,12 @@ export class App {
         store: this.store,
         paths: this.paths,
         workspaces: this.workspaces,
+        goalWorkspaces: this.goalWorkspaces,
         ownerId: trigger.actorId ?? "owner",
         objective: input.text,
         definition,
         originTriggerId: trigger.id,
+        workingDir: input.workingDir ?? null,
       });
       if (trigger.threadId)
         await this.store.tasks.addSubscription(created.id, trigger.threadId, "executor");
@@ -462,116 +478,20 @@ export class App {
     return { ...result, taskId: task.id };
   }
 
-  /** Create a downstream Task from a completed requirements document, once per source Task. */
+  /** Route a handoff through the router; the downstream Task is created by RouterTools. */
   async createHandoffTask(input: {
     sourceTaskId: string;
     targetDefinition?: string;
     artifactIndex?: number;
     objective?: string;
   }): Promise<HandoffTaskResult> {
-    const source = await this.store.tasks.get(input.sourceTaskId);
-    if (!source) throw new HttpError(404, "Source task not found");
-    if (source.definition.id !== "requirements-analysis")
-      throw new HttpError(400, "Only requirements-analysis tasks can be handed off");
-    if (source.status !== "completed")
-      throw new HttpError(409, "Requirements task must be completed before handoff");
-
-    const handoffKey = `handoff:${source.id}`;
-    const prior = await this.store.toolActions.get(source.id, handoffKey);
-    if (prior) return { ...(prior.result as HandoffTaskResult), created: false };
-
-    const targetId = input.targetDefinition?.trim() || "coding";
-    if (!this.isWorkerEnabled(targetId))
-      throw new HttpError(409, `Worker "${targetId}" is not enabled by config.works`);
-    const definition = (await this.enabledDefinitions()).find((d) => d.id === targetId);
-    if (!definition) throw new HttpError(409, `Worker "${targetId}" is not available`);
-
-    const artifacts = source.result?.artifacts ?? [];
-    const artifactTypes = source.result?.artifactTypes ?? [];
-    let artifactIndex = input.artifactIndex ?? artifactTypes.indexOf("requirements-document");
-    if (artifactIndex < 0)
-      artifactIndex = artifacts.findIndex(
-        (path) => /requirements/i.test(path) && /\.md$/i.test(path),
-      );
-    if (artifactIndex < 0 || !artifacts[artifactIndex])
-      throw new HttpError(400, "Requirements document artifact is missing");
-
-    const documentPath = artifacts[artifactIndex]!;
-    const sourceAbsolute = resolveArtifactPath(source, documentPath);
-    if (!sourceAbsolute || !existsSync(sourceAbsolute))
-      throw new HttpError(400, "Requirements document file is missing in task workspace");
-
-    const origin = await this.store.triggers.get(source.originTriggerId);
-    const ingress = await this.submitConsole({
-      text: input.objective?.trim() || `Approved requirements from task ${source.id}`,
-      actorId: source.ownerId,
-      threadId: origin?.threadId ?? undefined,
+    return this.handoffService.requestHandoff({
+      sourceTaskId: input.sourceTaskId,
+      targetDefinition: input.targetDefinition,
+      artifactIndex: input.artifactIndex,
+      objective: input.objective,
+      initiatedBy: "api",
     });
-    if (ingress.duplicate) throw new HttpError(409, "Handoff trigger was duplicated");
-
-    const documentBytes = readFileSync(sourceAbsolute);
-    const inlineDocument = documentBytes.length <= MAX_HANDOFF_INLINE_BYTES;
-    const objective = [
-      "The user has approved the following requirements document.",
-      "First produce an ordered development task breakdown (goal, files/modules, acceptance criteria, dependencies, risks), then implement each task in order and report final status.",
-      "",
-      `# Confirmed requirements (source task: ${source.id})`,
-      "",
-      inlineDocument
-        ? documentBytes.toString("utf8")
-        : "The full document is copied to docs/handoff-requirements.md in this task's workspace.",
-    ].join("\n");
-
-    const child = await this.store.transaction(async () => {
-      const created = await createTaskForTrigger({
-        store: this.store,
-        paths: this.paths,
-        workspaces: this.workspaces,
-        ownerId: source.ownerId,
-        objective,
-        definition,
-        originTriggerId: ingress.trigger.id,
-      });
-      if (ingress.trigger.threadId)
-        await this.store.tasks.addSubscription(created.id, ingress.trigger.threadId, "executor");
-      const moved = await this.store.inbox.retarget(ingress.trigger.id, "router", created.id);
-      if (
-        moved === 0 &&
-        !(await this.store.inbox.findByTargetTrigger(created.id, ingress.trigger.id))
-      )
-        await this.store.inbox.insertOrGet({ target: created.id, triggerId: ingress.trigger.id });
-      return created;
-    });
-
-    const copiedPath = join(child.workspacePath, "docs", "handoff-requirements.md");
-    mkdirSync(dirname(copiedPath), { recursive: true });
-    copyFileSync(sourceAbsolute, copiedPath);
-
-    const result: HandoffTaskResult = {
-      taskId: child.id,
-      triggerId: ingress.trigger.id,
-      created: true,
-    };
-    await this.store.toolActions.recordOrGet({
-      sessionId: source.id,
-      toolCallId: handoffKey,
-      runId: `handoff:${source.id}`,
-      tool: "handoff",
-      result,
-    });
-    this.events.emit({
-      scope: source.id,
-      kind: "handoff",
-      summary: `Requirements handed off to ${targetId} task ${child.id}`,
-      payload: {
-        sourceTaskId: source.id,
-        targetTaskId: child.id,
-        triggerId: ingress.trigger.id,
-        definitionId: targetId,
-        artifactPath: documentPath,
-      },
-    });
-    return result;
   }
 
   async submitScheduled(input: ScheduledSubmitInput): Promise<IngressResult> {

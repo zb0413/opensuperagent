@@ -160,6 +160,10 @@ exports.Prisma.TaskScalarFieldEnum = {
   branch: 'branch',
   status: 'status',
   result: 'result',
+  sourceTaskId: 'sourceTaskId',
+  parentTaskId: 'parentTaskId',
+  traceId: 'traceId',
+  handoffTriggerId: 'handoffTriggerId',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 };

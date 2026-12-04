@@ -37,18 +37,24 @@ export type DeliveryStatus =
   | "unknown";
 export type SubmitOutcome = "completed" | "failed" | "needs_input";
 
-export type SourceKind = "console" | "feishu" | "github" | "webhook" | "system";
+export type SourceKind =
+  | "console"
+  | "feishu"
+  | "github"
+  | "webhook"
+  | "system"
+  | "handoff";
 export type AgentType = "pizza" | "pi";
 
 export interface WorkerDefinitionSpec {
   id: string;
   description: string;
   systemPrompt: string;
-  /** Model profile name; resolves through routing.profiles when configured. */
+  /** Concrete model id, expanded from environment variables at import time. */
   model: string;
-  /** Provider name (or derived id) used to initialize this profile's route. */
+  /** Provider name (or derived id) that serves `model`. */
   provider?: string;
-  /** Optional overrides applied when initializing this worker's model. */
+  /** Optional overrides applied to this worker's model route. */
   maxTokens?: number;
   contextWindow?: number;
   temperature?: number;
@@ -99,7 +105,19 @@ export interface ThreadEvent {
   createdAt: string;
 }
 
-export interface Task {
+/** Lineage fields shared by tasks in one handoff chain. */
+export interface TaskLineageFields {
+  /** Original task at the root of the trace chain; null for root tasks. */
+  sourceTaskId: string | null;
+  /** Direct upstream task that handed off to this task; null for root tasks. */
+  parentTaskId: string | null;
+  /** Unique id of the whole chain; defaults to the root task id. */
+  traceId: string;
+  /** Trigger that carried the handoff request into the router; null for root tasks. */
+  handoffTriggerId: string | null;
+}
+
+export interface Task extends TaskLineageFields {
   id: string;
   ownerId: string;
   objective: string;
@@ -113,12 +131,41 @@ export interface Task {
   updatedAt: string;
 }
 
+/** Optional handoff directive carried by a worker's _submit_result result. */
+export interface HandoffDirective {
+  targetDefinition?: string;
+  objective?: string;
+  artifactTypes?: string[];
+  artifactIndex?: number;
+}
+
 export interface TaskResult {
   outcome: SubmitOutcome;
   notice: string;
   summary: string;
   artifacts?: string[];
   artifactTypes?: string[];
+  handoff?: HandoffDirective;
+}
+
+export interface HandoffRequest {
+  sourceTaskId: string;
+  targetDefinition?: string;
+  objective?: string;
+  artifactIndex?: number;
+  artifactTypes?: string[];
+  initiatedBy: "api" | "worker";
+  traceId?: string;
+  parentTaskId?: string;
+}
+
+export interface HandoffResult {
+  triggerId: string;
+  traceId: string;
+  status: "routed";
+  sourceTaskId: string;
+  targetDefinition: string;
+  created: boolean;
 }
 
 export interface SessionRow {
@@ -207,6 +254,8 @@ export interface IngressInput {
   payload: unknown;
   /** Console may target a specific task. */
   taskId?: string | null;
+  /** Internal handoffs must reach the router even when the thread has open tasks. */
+  forceRouter?: boolean;
   steer?: boolean;
   /** Control command, e.g. stop. */
   control?: { kind: "stop"; taskId: string } | null;

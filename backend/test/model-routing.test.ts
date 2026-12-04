@@ -133,16 +133,11 @@ it(`Pizza: hot-swaps the next Worker model while a slow existing Worker keeps it
       await delay(10);
     }
     await eventually(() => held, 30_000);
-    const change = await fetch(api.url + "/api/settings/routing", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        router: { providerId: "probe", model: "router-model" },
-        worker: { providerId: "probe", model: "worker-b" },
-        profiles: {},
-      }),
+    await app.settings.saveRouting({
+      router: { providerId: "probe", model: "router-model" },
+      worker: { providerId: "probe", model: "worker-b" },
+      profiles: {},
     });
-    assert.equal(change.status, 200);
     assert.equal((await submit("second independent goal")).status, 201);
     for (
       let i = 0;

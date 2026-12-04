@@ -302,7 +302,18 @@ export function FlowCanvas({
         },
       );
     });
-    if (
+    const handoffTasks = data.tasks.filter((task) => task.parentTaskId);
+    if (handoffTasks.length > 0) {
+      handoffTasks.forEach((task, i) => {
+        const parent = data.tasks.find((t) => t.id === task.parentTaskId);
+        if (!parent) return;
+        edge(`handoff-${task.id}`, `worker-${parent.definition.id}`, `worker-${task.definition.id}`, {
+          label: i === 0 ? tr("flow.routerHandoff") : undefined,
+          animated: task.status === "pending" || task.status === "active",
+          style: { stroke: "#729c92", strokeDasharray: "5 5" },
+        });
+      });
+    } else if (
       definitions.some((d) => d.id === "requirements-analysis") &&
       definitions.some((d) => d.id === "coding")
     ) {

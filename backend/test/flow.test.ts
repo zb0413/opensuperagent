@@ -76,11 +76,26 @@ describe("fixture flow", () => {
 
       const result = await app.createHandoffTask({ sourceTaskId: taskId });
       assert.equal(result.created, true);
-      const child = (await app.store.tasks.get(result.taskId))!;
+      assert.equal(result.status, "routed");
+      const routed = await app.routerTools.startTask({
+        sessionId: "router",
+        toolCallId: "flow-handoff-dispatch",
+        runId: "flow-handoff-dispatch",
+        triggerIds: [result.triggerId],
+        definition: "coding",
+        objective: "continue handoff",
+      });
+      const child = (await app.store.tasks.get(routed.taskId))!;
       assert.equal(child.definition.id, "coding");
       assert.match(child.objective, /implement the flow handoff/);
+      assert.equal(child.parentTaskId, taskId);
+      assert.equal(child.traceId, result.traceId);
+      assert.equal(child.handoffTriggerId, result.triggerId);
       assert.ok(
         (await app.events.list(taskId)).some((event) => event.kind === "handoff"),
+      );
+      assert.ok(
+        (await app.events.list("router")).some((event) => event.kind === "handoff.routed"),
       );
     } finally {
       await h.close();

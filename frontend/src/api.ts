@@ -12,6 +12,8 @@ export interface WorkerDefinition {
   systemPrompt: string;
   model: string;
   provider?: string;
+  resolvedModel?: string;
+  resolvedProvider?: string;
   agent_type?: "pizza" | "pi";
   tools: string[];
   cli?: { allowShell: boolean };
@@ -22,6 +24,10 @@ export interface Task {
   objective: string;
   definition: WorkerDefinition;
   originTriggerId: string;
+  sourceTaskId: string | null;
+  parentTaskId: string | null;
+  traceId: string;
+  handoffTriggerId: string | null;
   workspacePath: string;
   branch: string | null;
   status: TaskStatus;
@@ -31,11 +37,49 @@ export interface Task {
     summary: string;
     artifacts?: string[];
     artifactTypes?: string[];
+    handoff?: {
+      targetDefinition?: string;
+      objective?: string;
+      artifactTypes?: string[];
+      artifactIndex?: number;
+    };
   } | null;
   createdAt: string;
   updatedAt: string;
   source: string;
   runCount: number;
+}
+export interface TaskPageParams {
+  q?: string;
+  status?: string;
+  source?: string;
+  worker?: string;
+  offset?: number;
+  limit?: number;
+  traceId?: string;
+}
+export interface TaskPage {
+  tasks: Task[];
+  total: number;
+  offset: number;
+  limit: number;
+  counts: Record<string, number>;
+}
+export interface TaskGraphNode {
+  id: string;
+  task: Task;
+  depth: number;
+}
+export interface TaskGraphEdge {
+  id: string;
+  source: string;
+  target: string;
+  kind: "parent" | "source";
+}
+export interface TaskGraphData {
+  nodes: TaskGraphNode[];
+  edges: TaskGraphEdge[];
+  focusId: string | null;
 }
 export interface JournalEvent {
   id: string;
@@ -109,6 +153,8 @@ export interface Overview {
     active: boolean;
     pending: number;
     lastRunAt: string | null;
+    messageCount: number;
+    lastMessageAt: string | null;
     agentType: string;
     stallAfterSec: number;
   };
@@ -156,6 +202,7 @@ export interface InboundMessage {
 }
 export interface TaskFlow {
   task: Task;
+  lineage: Task[];
   origin: InboundMessage | null;
   runs: Run[];
   routerRuns: Run[];
@@ -389,24 +436,6 @@ export const api = {
       body: JSON.stringify({ status }),
     }),
   settings: () => req<RuntimeSettings>("/api/settings"),
-  saveProvider: (
-    provider: Omit<ProviderConfig, "apiKeyConfigured"> & {
-      apiKey: string;
-    },
-  ) =>
-    req<RuntimeSettings>("/api/settings/providers", {
-      method: "PUT",
-      body: JSON.stringify(provider),
-    }),
-  deleteProvider: (id: string) =>
-    req<RuntimeSettings>(`/api/settings/providers/${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    }),
-  saveRouting: (routing: ModelRouting) =>
-    req<RuntimeSettings>("/api/settings/routing", {
-      method: "PUT",
-      body: JSON.stringify(routing),
-    }),
   providerModels: (id: string) =>
     req<{
       models: string[];
@@ -423,11 +452,6 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ model }),
     }),
-  saveAdapter: (id: string, config: Record<string, unknown>) =>
-    req<RuntimeSettings>(`/api/settings/adapters/${id}`, {
-      method: "PUT",
-      body: JSON.stringify(config),
-    }),
   testAdapter: (id: string) =>
     req<{
       ok: boolean;
@@ -440,7 +464,22 @@ export const api = {
       warning?: string;
     }>(`/api/settings/adapters/${id}/test`, { method: "POST", body: "{}" }),
   overview: () => req<Overview>("/api/overview"),
-  tasks: () => req<{ tasks: Task[] }>("/api/tasks"),
+  tasks: (traceId?: string) =>
+    req<{ tasks: Task[] }>(
+      `/api/tasks${traceId ? `?traceId=${encodeURIComponent(traceId)}` : ""}`,
+    ),
+  taskList: (params: TaskPageParams = {}) => {
+    const query = new URLSearchParams();
+    for (const key of ["q", "status", "source", "worker", "traceId"] as const)
+      if (params[key]) query.set(key, params[key]!);
+    if (params.offset !== undefined) query.set("offset", String(params.offset));
+    if (params.limit !== undefined) query.set("limit", String(params.limit));
+    const suffix = query.toString();
+    return req<TaskPage>(`/api/tasks${suffix ? `?${suffix}` : ""}`);
+  },
+  taskGraph: () => req<TaskGraphData>("/api/tasks/graph"),
+  taskGraphFor: (id: string) =>
+    req<TaskGraphData>(`/api/tasks/${encodeURIComponent(id)}/graph`),
   workspaceSnapshot: (id: string) =>
     req<WorkspaceSnapshot>(`/api/tasks/${encodeURIComponent(id)}/workspace`),
   workspaceFile: (
@@ -457,11 +496,13 @@ export const api = {
     req<TaskFlow>(`/api/tasks/${encodeURIComponent(id)}/flow`),
   skill: (name: string) =>
     req<SkillDetail>(`/api/skills/${encodeURIComponent(name)}`),
-  messages: (source = "", offset = 0) =>
+  messages: (source = "", offset = 0, query = "") =>
     req<{
       total: number;
       messages: InboundMessage[];
-    }>(`/api/messages?source=${encodeURIComponent(source)}&offset=${offset}`),
+    }>(
+      `/api/messages?source=${encodeURIComponent(source)}&offset=${offset}&query=${encodeURIComponent(query)}`,
+    ),
   feishuStatus: () =>
     req<FeishuConnectionStatus>("/api/settings/adapters/feishu/status"),
   reconnectFeishu: () =>
@@ -469,13 +510,31 @@ export const api = {
       method: "POST",
       body: "{}",
     }),
-  createTask: (text: string) =>
+  createTask: (text: string, workingDir?: string) =>
     req<IngressResult>("/api/tasks", {
       method: "POST",
-      body: JSON.stringify({ text }),
+      body: JSON.stringify(
+        workingDir?.trim()
+          ? { text, workingDir: workingDir.trim() }
+          : { text },
+      ),
     }),
-  handoff: (taskId: string, body?: { artifactIndex?: number; objective?: string }) =>
-    req<{ taskId: string; triggerId: string; created: boolean }>(
+  handoff: (
+    taskId: string,
+    body?: {
+      targetDefinition?: string;
+      artifactIndex?: number;
+      objective?: string;
+    },
+  ) =>
+    req<{
+      triggerId: string;
+      traceId: string;
+      status: "routed";
+      sourceTaskId: string;
+      targetDefinition: string;
+      created: boolean;
+    }>(
       `/api/tasks/${encodeURIComponent(taskId)}/handoff`,
       {
         method: "POST",

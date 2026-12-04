@@ -2,12 +2,7 @@ import { t as tr, useLocale } from "../i18n";
 import { useEffect, useState } from "react";
 import { api, type Overview, type InboundMessage } from "../api";
 import type { Selection } from "../components/Details";
-import {
-  ArrowUpRightIcon,
-  ArrowRightIcon,
-  ArrowsSplitIcon,
-  RobotIcon,
-} from "@phosphor-icons/react";
+import { ArrowUpRightIcon } from "@phosphor-icons/react";
 import { Button } from "../components/ui/button";
 import {
   PageHeading,
@@ -15,7 +10,8 @@ import {
   EmptyState,
   SourceIcon,
 } from "../components/shared";
-import { sourceName, sourceStatus, shortId, time } from "../lib/presentation";
+import { MessageList } from "../components/MessageList";
+import { sourceName, sourceStatus } from "../lib/presentation";
 export function ConnectionsPage({
   data,
   onSelect,
@@ -26,6 +22,7 @@ export function ConnectionsPage({
   onTask: (id: string) => void;
 }) {
   useLocale();
+  const sources = data.sources.filter((s) => s.id !== "watchdog");
   const [source, setSource] = useState("");
   const [messages, setMessages] = useState<InboundMessage[]>([]);
   const [total, setTotal] = useState(0);
@@ -64,7 +61,7 @@ export function ConnectionsPage({
         )}
       />
       <div className="connections-grid">
-        {data.sources.map((s) => (
+        {sources.map((s) => (
           <button
             className={`connection-card ${s.transport === "available" ? "available" : ""}`}
             key={s.id}
@@ -118,7 +115,7 @@ export function ConnectionsPage({
           >
             {tr("common.allSources")}{" "}
           </button>
-          {data.sources.map((s) => (
+          {sources.map((s) => (
             <button
               className={source === s.id ? "active" : ""}
               key={s.id}
@@ -140,53 +137,7 @@ export function ConnectionsPage({
             {tr("connections.emptyHint")}{" "}
           </EmptyState>
         ) : (
-          <div className="message-list">
-            {messages.map((m) => (
-              <div className="message-row" key={m.id}>
-                <span className={`message-avatar source-${m.source}`}>
-                  <SourceIcon source={m.source} size={20} />
-                </span>
-                <div className="message-body">
-                  <div className="message-meta">
-                    <b>{sourceName(m.source) ?? m.source}</b>
-                    <span>{m.actorId ?? tr("connections.externalSender")}</span>
-                    <time>{time(m.createdAt, true)}</time>
-                  </div>
-                  <p>{m.preview}</p>
-                  <div className="message-route">
-                    <code title={m.threadId ?? m.externalId}>
-                      {m.threadId ?? m.externalId}
-                    </code>
-                    <ArrowRightIcon size={13} />
-                    {!m.routes.length ? (
-                      <span className="tag">
-                        {m.status === "ignored" ? tr("connections.ignored") : tr("connections.unassigned")}
-                      </span>
-                    ) : (
-                      m.routes.map((route) =>
-                        route.target === "router" ? (
-                          <span className="tag orange" key={route.target}>
-                            <ArrowsSplitIcon size={12} />
-                            Router
-                          </span>
-                        ) : (
-                          <button
-                            className="tag clickable"
-                            key={route.target}
-                            onClick={() => onTask(route.target)}
-                          >
-                            <RobotIcon size={12} />
-                            Task #{shortId(route.target)}
-                            <ArrowUpRightIcon size={11} />
-                          </button>
-                        ),
-                      )
-                    )}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+          <MessageList messages={messages} onTask={onTask} />
         )}
         <div className="list-footer">
           {offset + (messages.length ? 1 : 0)}–{offset + messages.length} /{" "}

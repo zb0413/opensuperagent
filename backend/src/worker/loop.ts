@@ -97,6 +97,7 @@ export class WorkerLoop {
           agentType,
         ),
         model: task.definition.model,
+        definition: task.definition,
         agentType,
       });
 
