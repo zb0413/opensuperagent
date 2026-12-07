@@ -328,7 +328,7 @@ describe("goal workspaces", () => {
   it("rejects working directories with control characters", async () => {
     const h = await setup();
     try {
-      assert.throws(
+      await assert.rejects(
         () => h.service.validateWorkingDir("bad\u0000dir"),
         GoalWorkspaceError,
       );

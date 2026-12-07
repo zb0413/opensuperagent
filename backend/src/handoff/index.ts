@@ -32,7 +32,13 @@ export class HandoffService {
     const { store, events, ingress } = this.deps;
     const source = await store.tasks.get(input.sourceTaskId);
     if (!source) throw new HttpError(404, "Source task not found");
-    if (source.status !== "completed")
+    const relationKind =
+      input.relationKind ??
+      (input.autoDispatch === true && source.status === "failed"
+        ? "reassign"
+        : "handoff");
+    const canReassign = relationKind === "reassign" && source.status === "failed";
+    if (source.status !== "completed" && !canReassign)
       throw new HttpError(409, "Source task must be completed before handoff");
 
     const targetId = input.targetDefinition?.trim() || "coding";
@@ -98,8 +104,12 @@ export class HandoffService {
     const baseObjective =
       input.objective?.trim() ||
       `Approved handoff from ${source.definition.id} task ${source.id}`;
+    const reason = input.reason?.trim() || source.result?.summary;
     const objective = [
       baseObjective,
+      relationKind === "reassign"
+        ? `Reassign reason: ${reason || "not specified"}.`
+        : null,
       "",
       "Continue this work as the next stage of the same trace.",
       `Source task: ${source.id}; trace: ${traceId}; target worker: ${targetId}.`,
@@ -110,16 +120,20 @@ export class HandoffService {
         ? inlineDocumentContent ??
           "The full document is copied to docs/handoff-requirements.md in this task's workspace."
         : "(no artifact attached)",
-    ].join("\n");
+    ]
+      .filter((line): line is string => line !== null)
+      .join("\n");
 
     const origin = await store.triggers.get(source.originTriggerId);
+    const autoDispatch = input.autoDispatch === true;
+    const label = relationKind === "reassign" ? "Reassign" : "Handoff";
     const result = await ingress.accept({
       source: "handoff",
       externalId: `handoff:${source.id}:${targetId}:${traceId}`,
       threadId: origin?.threadId ?? undefined,
       actorId: source.ownerId,
       forceRouter: true,
-      preview: `Handoff ${source.definition.id} → ${targetId} (trace ${traceId})`,
+      preview: `${label} ${source.definition.id} → ${targetId} (trace ${traceId})`,
       payload: {
         text: objective,
         handoff: {
@@ -129,6 +143,10 @@ export class HandoffService {
           targetDefinition: targetId,
           artifactPath,
           artifactType: documentPath ? artifactTypes[artifactIndex] ?? "artifact" : null,
+          autoDispatch,
+          relationKind,
+          reason: reason ?? null,
+          sourceOutcome: input.sourceOutcome ?? source.result?.outcome ?? null,
         },
       },
     });
@@ -141,6 +159,7 @@ export class HandoffService {
       status: "routed",
       sourceTaskId: source.id,
       targetDefinition: targetId,
+      relationKind,
       created: !result.duplicate,
     };
     await store.toolActions.recordOrGet({
@@ -154,7 +173,7 @@ export class HandoffService {
     events.emit({
       scope: source.id,
       kind: "handoff",
-      summary: `Handoff to ${targetId} routed through router (trace ${traceId})`,
+      summary: `${label} to ${targetId} routed through router (trace ${traceId})`,
       payload: {
         sourceTaskId: source.id,
         targetTaskId: null,
@@ -165,18 +184,22 @@ export class HandoffService {
         artifactPath: documentPath ?? null,
         artifactSize,
         initiatedBy: input.initiatedBy,
+        relationKind,
+        autoDispatch,
       },
     });
     events.emit({
       scope: "router",
       kind: "handoff.routed",
-      summary: `Handoff trigger ${result.trigger.id} queued for ${targetId}`,
+      summary: `${label} trigger ${result.trigger.id} queued for ${targetId}`,
       payload: {
         triggerId: result.trigger.id,
         sourceTaskId: source.id,
         parentTaskId,
         traceId,
         targetDefinition: targetId,
+        relationKind,
+        autoDispatch,
       },
     });
 

@@ -1,8 +1,11 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
+import { promisify } from "node:util";
 
-const DEFAULT_TIMEOUT_MS = 20000;
+const execFileAsync = promisify(execFile);
+
+const DEFAULT_TIMEOUT_MS = 60000;
 
 /**
  * Identity used for every automated commit so git never depends on the
@@ -81,6 +84,49 @@ export function runGit(cwd: string, args: string[], opts?: GitRunOptions): strin
   return result.stdout;
 }
 
+/** Non-blocking variant of {@link tryRunGit} for async contexts. */
+export async function tryRunGitAsync(
+  cwd: string,
+  args: string[],
+  opts?: GitRunOptions,
+): Promise<GitRunResult> {
+  try {
+    const { stdout } = await execFileAsync("git", args, {
+      cwd,
+      encoding: "utf8",
+      timeout: opts?.timeout ?? DEFAULT_TIMEOUT_MS,
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    return { ok: true, stdout, stderr: "", code: 0 };
+  } catch (error) {
+    const err = error as {
+      stderr?: string | Buffer;
+      stdout?: string | Buffer;
+      code?: number | string | null;
+      message?: string;
+    };
+    return {
+      ok: false,
+      stdout: err.stdout ? String(err.stdout) : "",
+      stderr: err.stderr ? String(err.stderr) : (err.message ?? ""),
+      code: typeof err.code === "number" ? err.code : null,
+    };
+  }
+}
+
+/** Non-blocking variant of {@link runGit}. */
+export async function runGitAsync(
+  cwd: string,
+  args: string[],
+  opts?: GitRunOptions,
+): Promise<string> {
+  const result = await tryRunGitAsync(cwd, args, opts);
+  if (!result.ok) {
+    throw new GitCommandError(cwd, args, result.stderr, result.code);
+  }
+  return result.stdout;
+}
+
 function normalizePath(value: string): string {
   const resolved = resolve(value);
   try {
@@ -129,4 +175,31 @@ export function currentBranch(dir: string): string | null {
 export function isClean(dir: string): boolean {
   const result = tryRunGit(dir, ["status", "--porcelain"]);
   return result.ok && result.stdout.trim() === "";
+}
+
+/** Non-blocking variant of {@link isRepositoryRoot}. */
+export async function isRepositoryRootAsync(dir: string): Promise<boolean> {
+  const result = await tryRunGitAsync(dir, ["rev-parse", "--show-toplevel"]);
+  if (!result.ok) return false;
+  const top = result.stdout.trim();
+  return !!top && samePath(resolve(top), dir);
+}
+
+/** Non-blocking variant of {@link hasCommits}. */
+export async function hasCommitsAsync(dir: string): Promise<boolean> {
+  return (await tryRunGitAsync(dir, ["rev-parse", "--verify", "HEAD"])).ok;
+}
+
+/** Non-blocking variant of {@link isClean}. */
+export async function isCleanAsync(dir: string): Promise<boolean> {
+  const result = await tryRunGitAsync(dir, ["status", "--porcelain"]);
+  return result.ok && result.stdout.trim() === "";
+}
+
+/** Non-blocking variant of {@link currentBranch}. */
+export async function currentBranchAsync(dir: string): Promise<string | null> {
+  const result = await tryRunGitAsync(dir, ["rev-parse", "--abbrev-ref", "HEAD"]);
+  if (!result.ok) return null;
+  const name = result.stdout.trim();
+  return name && name !== "HEAD" ? name : null;
 }

@@ -216,3 +216,82 @@ it("forces handoff triggers to the router even when the thread has an open task"
     await h.close();
   }
 });
+
+it("auto-dispatches a triage reassign and records the task lineage", async () => {
+  const h = await temporaryApp();
+  try {
+    const trigger = (await h.app.submitConsole({ text: "investigate the repo" })).trigger;
+    const started = await h.app.routerTools.startTask({
+      sessionId: "router",
+      toolCallId: `start:${trigger.id}`,
+      runId: `start:${trigger.id}`,
+      triggerIds: [trigger.id],
+      definition: "triage",
+      objective: "investigate the repo",
+    });
+    const source = (await h.app.store.tasks.get(started.taskId))!;
+    const pending = await h.app.store.inbox.listPending("router");
+    await h.app.store.inbox.markDone([...pending.map((item) => item.id)]);
+
+    const submitted = await h.app.workerControls.submitResult({
+      taskId: source.id,
+      sessionId: source.id,
+      runId: "submit:triage",
+      toolCallId: "submit:triage-reassign",
+      outcome: "failed",
+      notice: "已改派",
+      summary: "需要调研",
+      handoff: {
+        targetDefinition: "research",
+        objective: "调查相关实现",
+        autoDispatch: true,
+        relationKind: "reassign",
+        reason: "需要仓库证据",
+      },
+    });
+    assert.equal(submitted.ok, true);
+    assert.equal((await h.app.store.tasks.get(source.id))!.status, "failed");
+
+    const handoffTrigger = await h.app.store.triggers.findByExternal(
+      "handoff",
+      `handoff:${source.id}:research:${source.id}`,
+    );
+    assert.ok(handoffTrigger);
+    const payload = readTriggerPayload(h.app.paths, handoffTrigger!);
+    const handoff = payload?.handoff as Record<string, unknown>;
+    assert.equal(handoff.autoDispatch, true);
+    assert.equal(handoff.relationKind, "reassign");
+    assert.equal(handoff.sourceOutcome, "failed");
+
+    assert.equal(await h.app.routerLoop.tick(), true);
+    const chain = await h.app.store.tasks.listByTraceId(source.traceId);
+    const child = chain.find((task) => task.handoffTriggerId === handoffTrigger!.id);
+    assert.ok(child);
+    assert.equal(child.definition.id, "research");
+    assert.equal(child.parentTaskId, source.id);
+    assert.equal(child.sourceTaskId, source.id);
+    assert.equal(child.traceId, source.traceId);
+    assert.equal(child.handoffTriggerId, handoffTrigger!.id);
+    assert.match(child.objective, /需要仓库证据/);
+
+    const journal = await h.app.events.list(child.id);
+    const dispatched = journal.find((event) => event.kind === "reassign.dispatched");
+    assert.ok(dispatched);
+    const dispatchedPayload = dispatched!.payload as Record<string, unknown>;
+    assert.equal(dispatchedPayload.sourceTaskId, source.id);
+    assert.equal(dispatchedPayload.targetTaskId, child.id);
+    assert.equal(dispatchedPayload.relationKind, "reassign");
+    assert.equal(
+      (await h.app.store.inbox.listPending("router")).some(
+        (item) => item.triggerId === handoffTrigger!.id,
+      ),
+      false,
+    );
+
+    assert.equal(await h.app.routerLoop.tick(), false);
+    const after = await h.app.store.tasks.listByTraceId(source.traceId);
+    assert.equal(after.filter((task) => task.definition.id === "research").length, 1);
+  } finally {
+    await h.close();
+  }
+});

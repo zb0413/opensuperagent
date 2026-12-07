@@ -192,6 +192,7 @@ export const en: Record<string, string> = {
   "common.disabled": "Disabled",
   "common.enable": "Enable",
   "common.enabled": "Enabled",
+  "common.failureReason": "Failure reason",
   "common.firstGoal": "Start your first goal",
   "common.inProgress": "In progress",
   "common.messageChannel": "Messaging channel",

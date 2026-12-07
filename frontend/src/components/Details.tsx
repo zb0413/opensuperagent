@@ -1,5 +1,11 @@
 import { t as tr, useLocale } from "../i18n";
-import { sourceName, sourceStatus, shortId, time } from "../lib/presentation";
+import {
+  sourceName,
+  sourceStatus,
+  shortId,
+  time,
+  taskFailureReason,
+} from "../lib/presentation";
 import { lazy, Suspense, useEffect, useState } from "react";
 import {
   ArrowRightIcon,
@@ -15,6 +21,7 @@ import {
   TerminalWindowIcon,
   LightningIcon,
   CheckCircleIcon,
+  XCircleIcon,
 } from "@phosphor-icons/react";
 import {
   api,
@@ -184,6 +191,7 @@ export function DetailPanel({
   const handoffDone = !!flow?.journal.some((event) => event.kind === "handoff");
   const taskId = task?.id;
   const taskStatus = task?.status;
+  const failureReason = task ? taskFailureReason(task) : "";
 
   useEffect(() => {
     if (!taskId || taskStatus !== "completed" || !requirementsPath) return;
@@ -284,6 +292,12 @@ export function DetailPanel({
                   {" "}{tr("common.count.runs")}{" "}
                 </div>
               </div>
+              {taskStatus === "failed" && !!failureReason && (
+                <div className="error-banner detail-failure" role="alert">
+                  <strong>{tr("common.failureReason")}:</strong>{" "}
+                  <span className="preserve-lines">{failureReason}</span>
+                </div>
+              )}
               <div className="tab-bar">
                 <button
                   className={tab === "flow" ? "active" : ""}
@@ -484,8 +498,16 @@ export function DetailPanel({
                   )}
                   {task.result && (
                     <div className="trace-step">
-                      <div className="trace-icon teal">
-                        <CheckCircleIcon />
+                      <div
+                        className={`trace-icon ${
+                          task.status === "failed" ? "failed" : "teal"
+                        }`}
+                      >
+                        {task.status === "failed" ? (
+                          <XCircleIcon />
+                        ) : (
+                          <CheckCircleIcon />
+                        )}
                       </div>
                       <div>
                         <h3>{tr("details.workerResult")}</h3>

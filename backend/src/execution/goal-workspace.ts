@@ -15,12 +15,12 @@ import type { Store } from "../storage/index.js";
 import type { Task } from "../types.js";
 import {
   GIT_IDENTITY,
-  currentBranch,
-  hasCommits,
-  isClean,
-  isRepositoryRoot,
-  runGit,
-  tryRunGit,
+  currentBranchAsync,
+  hasCommitsAsync,
+  isCleanAsync,
+  isRepositoryRootAsync,
+  runGitAsync,
+  tryRunGitAsync,
 } from "./git.js";
 
 export type GoalWorkspaceMode = "worktree" | "default";
@@ -86,6 +86,10 @@ export interface PreparedGoalWorkspace {
 const MAX_DEFERRALS = 3;
 const DEFERRAL_DELAY_MS = 10_000;
 
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 /**
  * Keeps every goal under git: the picked directory is turned into a repository,
  * the goal runs inside its own worktree, and successful goals are merged back.
@@ -105,8 +109,8 @@ export class GoalWorkspaceService {
     const inherited = await this.inherit(input);
     if (inherited) return inherited;
     const workingDir = input.workingDir?.trim();
-    if (!workingDir) return this.prepareDefault(input);
-    return this.prepareWorktree(input, workingDir);
+    if (!workingDir) return await this.prepareDefault(input);
+    return await this.prepareWorktree(input, workingDir);
   }
 
   /**
@@ -242,9 +246,9 @@ export class GoalWorkspaceService {
    * Validate a user supplied working directory before the goal is accepted:
    * the directory is created when missing and put under git right away.
    */
-  validateWorkingDir(candidate: string): string {
+  async validateWorkingDir(candidate: string): Promise<string> {
     const dir = this.resolveWorkingDir(candidate);
-    this.ensureRepository(dir);
+    await this.ensureRepository(dir);
     return dir;
   }
 
@@ -281,12 +285,19 @@ export class GoalWorkspaceService {
   }
 
   /** Default workspace: still managed by git, committed when the goal ends. */
-  private prepareDefault(
+  private async prepareDefault(
     input: PrepareGoalWorkspaceInput,
-  ): PreparedGoalWorkspace {
+  ): Promise<PreparedGoalWorkspace> {
     const dir = input.workspacePath;
     mkdirSync(dir, { recursive: true });
-    this.ensureRepository(dir);
+    // Git setup must never block goal creation; finalize retries when it fails.
+    let detail: string | undefined;
+    try {
+      await this.ensureRepository(dir);
+    } catch (error) {
+      detail = `git init failed: ${messageOf(error)}`;
+      console.warn(`[goal-workspace] ${detail} (${dir})`);
+    }
     const meta: GoalWorkspaceMeta = {
       version: 1,
       mode: "default",
@@ -297,27 +308,35 @@ export class GoalWorkspaceService {
       branch: null,
       baseRef: null,
       state: "pending",
+      ...(detail ? { detail } : {}),
     };
     this.writeMeta(input.taskId, meta);
     return { workspacePath: dir, branch: null, meta };
   }
 
   /** Explicit working directory: repository + dedicated worktree. */
-  private prepareWorktree(
+  private async prepareWorktree(
     input: PrepareGoalWorkspaceInput,
     workingDir: string,
-  ): PreparedGoalWorkspace {
+  ): Promise<PreparedGoalWorkspace> {
     const sourceDir = this.resolveWorkingDir(workingDir);
-    this.ensureRepository(sourceDir);
+    await this.ensureRepositoryWithHead(sourceDir);
     const branch = `goal/${input.taskId}`;
     const worktreePath = join(input.workspacePath, "repo");
     mkdirSync(input.workspacePath, { recursive: true });
     if (existsSync(worktreePath)) {
       rmSync(worktreePath, { recursive: true, force: true });
+      // Drop stale registrations so a previous run cannot block the new worktree.
+      await tryRunGitAsync(sourceDir, ["worktree", "prune"]);
     }
-    // Drop stale registrations so a previous run cannot block the new worktree.
-    tryRunGit(sourceDir, ["worktree", "prune"]);
-    runGit(sourceDir, ["worktree", "add", "-b", branch, worktreePath, "HEAD"]);
+    await runGitAsync(sourceDir, [
+      "worktree",
+      "add",
+      "-b",
+      branch,
+      worktreePath,
+      "HEAD",
+    ]);
     const meta: GoalWorkspaceMeta = {
       version: 1,
       mode: "worktree",
@@ -355,12 +374,22 @@ export class GoalWorkspaceService {
     return realpathSync.native(absolute);
   }
 
-  /** Make sure the directory is a git repository with at least one commit. */
-  private ensureRepository(dir: string): void {
-    if (!isRepositoryRoot(dir)) runGit(dir, ["init"]);
-    if (hasCommits(dir)) return;
-    runGit(dir, [...GIT_IDENTITY, "add", "-A"]);
-    runGit(dir, [
+  /**
+   * Make sure the directory is a git repository. Commits are created lazily
+   * (finalize or worktree creation) so goal creation stays cheap.
+   */
+  private async ensureRepository(dir: string): Promise<void> {
+    if (existsSync(join(dir, ".git"))) return;
+    if (await isRepositoryRootAsync(dir)) return;
+    await runGitAsync(dir, ["init"]);
+  }
+
+  /** Repository with at least one commit (required to add a worktree). */
+  private async ensureRepositoryWithHead(dir: string): Promise<void> {
+    await this.ensureRepository(dir);
+    if (await hasCommitsAsync(dir)) return;
+    await runGitAsync(dir, [...GIT_IDENTITY, "add", "-A"]);
+    await runGitAsync(dir, [
       ...GIT_IDENTITY,
       "commit",
       "--allow-empty",
@@ -370,12 +399,12 @@ export class GoalWorkspaceService {
   }
 
   /** Stage everything and commit; returns true when a commit was created. */
-  private commitAll(dir: string, message: string): boolean {
+  private async commitAll(dir: string, message: string): Promise<boolean> {
     if (!existsSync(dir)) return false;
-    runGit(dir, [...GIT_IDENTITY, "add", "-A"]);
-    const status = runGit(dir, ["status", "--porcelain"]);
+    await runGitAsync(dir, [...GIT_IDENTITY, "add", "-A"]);
+    const status = await runGitAsync(dir, ["status", "--porcelain"]);
     if (!status.trim()) return false;
-    runGit(dir, [...GIT_IDENTITY, "commit", "-m", message]);
+    await runGitAsync(dir, [...GIT_IDENTITY, "commit", "-m", message]);
     return true;
   }
 
@@ -384,21 +413,35 @@ export class GoalWorkspaceService {
     chain: Task[],
   ): Promise<void> {
     if (meta.mode === "default") {
-      const committed = this.commitAll(
-        meta.worktreePath,
-        `chore(goal): ${meta.rootTaskId}`,
-      );
-      this.markChain(chain, meta, {
-        state: "committed",
-        detail: committed ? "committed to the default workspace" : "no changes",
-      });
-      this.emit(
-        meta.rootTaskId,
-        "info",
-        committed
-          ? `Goal ${meta.rootTaskId} committed in ${meta.worktreePath}`
-          : `Goal ${meta.rootTaskId} finished without file changes`,
-      );
+      try {
+        await this.ensureRepository(meta.worktreePath);
+        const committed = await this.commitAll(
+          meta.worktreePath,
+          `chore(goal): ${meta.rootTaskId}`,
+        );
+        this.markChain(chain, meta, {
+          state: "committed",
+          detail: committed ? "committed to the default workspace" : "no changes",
+        });
+        this.emit(
+          meta.rootTaskId,
+          "info",
+          committed
+            ? `Goal ${meta.rootTaskId} committed in ${meta.worktreePath}`
+            : `Goal ${meta.rootTaskId} finished without file changes`,
+        );
+      } catch (error) {
+        // Keep state pending so recovery retries the commit on the next start.
+        this.markChain(chain, meta, {
+          state: "pending",
+          detail: `commit failed: ${messageOf(error)}`,
+        });
+        this.emit(
+          meta.rootTaskId,
+          "error",
+          `Goal ${meta.rootTaskId} could not be committed in ${meta.worktreePath}: ${messageOf(error)}`,
+        );
+      }
       return;
     }
 
@@ -418,9 +461,9 @@ export class GoalWorkspaceService {
     }
 
     await this.withSourceLock(sourceDir, async () => {
-      this.commitAll(meta.worktreePath, `chore(goal): ${meta.rootTaskId}`);
+      await this.commitAll(meta.worktreePath, `chore(goal): ${meta.rootTaskId}`);
 
-      if (!isClean(sourceDir)) {
+      if (!(await isCleanAsync(sourceDir))) {
         this.markChain(chain, meta, {
           state: "blocked",
           detail: "the source directory has uncommitted changes",
@@ -433,7 +476,7 @@ export class GoalWorkspaceService {
         return;
       }
 
-      const merged = tryRunGit(sourceDir, [
+      const merged = await tryRunGitAsync(sourceDir, [
         "merge",
         "--no-ff",
         "-m",
@@ -441,7 +484,7 @@ export class GoalWorkspaceService {
         branch,
       ]);
       if (!merged.ok) {
-        tryRunGit(sourceDir, ["merge", "--abort"]);
+        await tryRunGitAsync(sourceDir, ["merge", "--abort"]);
         this.markChain(chain, meta, {
           state: "conflict",
           detail: "merge conflict, manual resolution required",
@@ -461,7 +504,7 @@ export class GoalWorkspaceService {
       this.emit(
         meta.rootTaskId,
         "info",
-        `Goal ${meta.rootTaskId} merged into ${sourceDir} (branch ${branch}, target ${currentBranch(sourceDir) ?? "HEAD"})`,
+        `Goal ${meta.rootTaskId} merged into ${sourceDir} (branch ${branch}, target ${(await currentBranchAsync(sourceDir)) ?? "HEAD"})`,
       );
     });
   }

@@ -192,6 +192,7 @@ export const zh: Record<string, string> = {
   "common.disabled": "未启用",
   "common.enable": "启用",
   "common.enabled": "已启用",
+  "common.failureReason": "失败原因",
   "common.firstGoal": "发起第一个目标",
   "common.inProgress": "进行中",
   "common.messageChannel": "消息通道",

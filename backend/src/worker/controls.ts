@@ -11,6 +11,7 @@ import type {
 export interface HandoffCallbackInput {
   taskId: string;
   directive: HandoffDirective;
+  outcome: SubmitOutcome;
 }
 
 /** Called once a task reached a terminal outcome. */
@@ -161,9 +162,18 @@ export class WorkerControls {
       tool: "submit_result",
       result,
     });
-    if (input.outcome === "completed" && input.handoff && this.onHandoff) {
+    if (
+      input.handoff &&
+      (input.outcome === "completed" ||
+        (input.outcome === "failed" && input.handoff.autoDispatch === true)) &&
+      this.onHandoff
+    ) {
       try {
-        await this.onHandoff({ taskId: task.id, directive: input.handoff });
+        await this.onHandoff({
+          taskId: task.id,
+          directive: input.handoff,
+          outcome: input.outcome,
+        });
       } catch (error) {
         this.events.emit({
           scope: task.id,

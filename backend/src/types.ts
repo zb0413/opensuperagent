@@ -131,12 +131,19 @@ export interface Task extends TaskLineageFields {
   updatedAt: string;
 }
 
+export type HandoffRelationKind = "handoff" | "reassign";
+
 /** Optional handoff directive carried by a worker's _submit_result result. */
 export interface HandoffDirective {
   targetDefinition?: string;
   objective?: string;
   artifactTypes?: string[];
   artifactIndex?: number;
+  /** Router creates the downstream Task immediately, without an LLM routing turn. */
+  autoDispatch?: boolean;
+  /** Association recorded in the trace journal for the new Task. */
+  relationKind?: HandoffRelationKind;
+  reason?: string;
 }
 
 export interface TaskResult {
@@ -157,6 +164,10 @@ export interface HandoffRequest {
   initiatedBy: "api" | "worker";
   traceId?: string;
   parentTaskId?: string;
+  autoDispatch?: boolean;
+  relationKind?: HandoffRelationKind;
+  reason?: string;
+  sourceOutcome?: SubmitOutcome;
 }
 
 export interface HandoffResult {
@@ -165,6 +176,7 @@ export interface HandoffResult {
   status: "routed";
   sourceTaskId: string;
   targetDefinition: string;
+  relationKind?: HandoffRelationKind;
   created: boolean;
 }
 

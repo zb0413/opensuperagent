@@ -251,20 +251,23 @@ export class ScheduleState {
       date,
       timeZone: "UTC",
       occurrences: this.runOccurrences
-        .filter((item) => item.scheduledAt.slice(0, 10) === date)
+        .filter((item) => this.localDateOf(item.scheduledAt) === date)
         .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt))
         .map((item) => this.toCalendarOccurrence(item)),
     };
   }
 
   calendarWeek(date: string): CalendarWeekResponse {
-    const end = new Date(`${date}T00:00:00.000Z`);
+    const end = new Date(`${date}T00:00:00.000`);
     const days = Array.from({ length: 7 }, (_, index) => {
-      const day = new Date(end.getTime() - (6 - index) * 86_400_000)
-        .toISOString()
-        .slice(0, 10);
+      const dayDate = new Date(
+        end.getFullYear(),
+        end.getMonth(),
+        end.getDate() - (6 - index),
+      );
+      const day = dayDate.toLocaleDateString("en-CA");
       const items = this.runOccurrences.filter(
-        (item) => item.scheduledAt.slice(0, 10) === day,
+        (item) => this.localDateOf(item.scheduledAt) === day,
       );
       return {
         date: day,
@@ -288,12 +291,17 @@ export class ScheduleState {
       occurrenceId: `occurrence-e2e-${String(++this.occurrenceSeq).padStart(4, "0")}`,
       scheduleId,
       scheduleName,
-      scheduledAt: `${this.today}T${at}:00.000Z`,
+      scheduledAt: `${this.today}T${at}:00.000`,
       status,
       taskId,
       error,
       triggerId: taskId ? `trigger-seed-${this.occurrenceSeq}` : null,
     });
+  }
+
+  /** Calendar date of an occurrence in the runtime's local time zone. */
+  private localDateOf(scheduledAt: string): string {
+    return new Date(scheduledAt).toLocaleDateString("en-CA");
   }
 
   private toCalendarOccurrence(item: StoredOccurrence): CalendarDayOccurrence {

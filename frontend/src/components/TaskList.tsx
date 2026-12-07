@@ -3,7 +3,23 @@ import type { Task } from "../api";
 import { PlusIcon, RobotIcon, ArrowUpRightIcon } from "@phosphor-icons/react";
 import { Button } from "./ui/button";
 import { EmptyState, SourceIcon, Status } from "./shared";
-import { sourceName, shortId, time } from "../lib/presentation";
+import {
+  sourceName,
+  shortId,
+  time,
+  taskFailureReason,
+} from "../lib/presentation";
+function FailureReason({ reason }: { reason: string }) {
+  if (!reason) return null;
+  return (
+    <small className="task-failure" title={reason}>
+      <span className="task-failure-label">
+        {tr("common.failureReason")}:{" "}
+      </span>
+      {reason}
+    </small>
+  );
+}
 export function TaskList({
   tasks,
   onTask,
@@ -56,6 +72,7 @@ export function TaskList({
                 <span>·</span>
                 {sourceName(task.source) ?? task.source}
               </small>
+              <FailureReason reason={taskFailureReason(task)} />
             </div>
           </div>
           <span className="worker-label">

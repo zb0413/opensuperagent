@@ -1,5 +1,5 @@
 import { t as tr, getLocale, translate } from "../i18n";
-import type { TaskStatus, Source } from "../api";
+import type { TaskStatus, Source, Task } from "../api";
 export function sourceStatus(source: Source) {
   if (source.id === "feishu" && source.receiveMode === "websocket") {
     const states: Record<string, string> = {
@@ -57,6 +57,12 @@ export function time(value: string | null, full = false) {
 }
 export function shortId(id: string) {
   return id.replace("task_", "").slice(0, 8);
+}
+
+/** Failure details live in the task result; notice is only a short fallback. */
+export function taskFailureReason(task: Task): string {
+  if (task.status !== "failed") return "";
+  return (task.result?.summary || task.result?.notice || "").trim();
 }
 
 export function sourceName(id: string, locale = getLocale()) {

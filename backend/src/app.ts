@@ -195,13 +195,17 @@ export class App {
       this.store,
       this.delivery,
       this.events,
-      async ({ taskId, directive }) => {
+      async ({ taskId, directive, outcome }) => {
         await this.handoffService.requestHandoff({
           sourceTaskId: taskId,
           targetDefinition: directive.targetDefinition,
           objective: directive.objective,
           artifactIndex: directive.artifactIndex,
           artifactTypes: directive.artifactTypes,
+          autoDispatch: directive.autoDispatch,
+          relationKind: directive.relationKind,
+          reason: directive.reason,
+          sourceOutcome: outcome,
           initiatedBy: "worker",
         });
       },
@@ -250,6 +254,8 @@ export class App {
       config,
       this.paths,
       this.workerAllowed,
+      this.routerTools,
+      this.events,
     );
     this.workerLoop = new WorkerLoop(
       this.store,

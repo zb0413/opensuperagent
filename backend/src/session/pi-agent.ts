@@ -7,7 +7,7 @@ import type { RouterTools } from "../router/tools.js";
 import type { WorkerControls } from "../worker/controls.js";
 import type { EventBus } from "../events/bus.js";
 import type { LlmConfig } from "../llm/types.js";
-import type { WorkerDefinitionSpec } from "../types.js";
+import type { HandoffDirective, WorkerDefinitionSpec } from "../types.js";
 import { mergeModelParams, modelSamplingParams } from "../llm/sampling.js";
 import type { FacadeFactory, SessionFacadeHandle } from "./manager.js";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
@@ -291,6 +291,8 @@ export function createPiFacadeFactory(deps: {
               notice: args.notice as string,
               summary: args.summary as string,
               artifacts: args.artifacts as string[] | undefined,
+              artifactTypes: args.artifactTypes as string[] | undefined,
+              handoff: args.handoff as HandoffDirective | undefined,
             });
             if (result.ok) {
               yielded = true;

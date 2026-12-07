@@ -409,7 +409,7 @@ export class ApiServer {
           const requested = String(rawWorkingDir).trim();
           if (requested) {
             try {
-              workingDir = this.app.goalWorkspaces.validateWorkingDir(requested);
+              workingDir = await this.app.goalWorkspaces.validateWorkingDir(requested);
             } catch (error) {
               if (error instanceof GoalWorkspaceError)
                 return json(res, 400, { error: error.message });

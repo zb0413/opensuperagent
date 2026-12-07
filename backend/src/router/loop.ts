@@ -3,6 +3,9 @@ import type { DataPaths } from "../paths.js";
 import type { Store } from "../storage/index.js";
 import type { AppConfig } from "../config.js";
 import type { SessionManager } from "../session/manager.js";
+import type { EventBus } from "../events/bus.js";
+import type { InboxItem } from "../types.js";
+import type { RouterTools } from "./tools.js";
 import { buildRouterSystemPrompt, formatRouterBatch } from "./prompts.js";
 import {
   filterEnabledDefinitions,
@@ -20,22 +23,28 @@ export class RouterLoop {
     private readonly config: AppConfig,
     private readonly paths?: DataPaths,
     private readonly isWorkerEnabled: WorkerPredicate = () => true,
+    private readonly routerTools?: RouterTools,
+    private readonly events?: EventBus,
   ) {}
 
   async tick(): Promise<boolean> {
     if (this.running) return false;
     if (!(await this.sessions.isIdle("router"))) return false;
 
-    const pending = await this.store.inbox.listPending("router");
-    const session = await this.sessions.ensureSession("router");
-    if (
-      pending.length === 0 &&
-      !(await this.store.runs.findActive(session.id))
-    )
-      return false;
-
     this.running = true;
     try {
+      const pending = await this.store.inbox.listPending("router");
+      const autoDispatched = await this.dispatchAutomaticHandoffs(pending);
+      const remaining = autoDispatched
+        ? await this.store.inbox.listPending("router")
+        : pending;
+      const session = await this.sessions.ensureSession("router");
+      if (
+        remaining.length === 0 &&
+        !(await this.store.runs.findActive(session.id))
+      )
+        return autoDispatched > 0;
+
       const defs = filterEnabledDefinitions(
         this.isWorkerEnabled,
         await this.store.catalog.listActiveDefinitions(),
@@ -104,5 +113,79 @@ export class RouterLoop {
     } finally {
       this.running = false;
     }
+  }
+
+  /** Deterministically dispatch worker handoffs that requested autoDispatch. */
+  private async dispatchAutomaticHandoffs(items: InboxItem[]): Promise<number> {
+    if (!this.routerTools) return 0;
+    let dispatched = 0;
+    for (const item of items) {
+      const trigger = await this.store.triggers.get(item.triggerId);
+      if (!trigger) continue;
+      const payload = this.paths ? readTriggerPayload(this.paths, trigger) : null;
+      const raw = payload?.handoff;
+      if (!raw || typeof raw !== "object") continue;
+      const handoff = raw as Record<string, unknown>;
+      if (handoff.autoDispatch !== true) continue;
+      const definition =
+        typeof handoff.targetDefinition === "string"
+          ? handoff.targetDefinition.trim()
+          : "";
+      if (!definition) continue;
+
+      const toolCallId = `auto-dispatch:${trigger.id}`;
+      try {
+        const prior = await this.store.toolActions.get("router", toolCallId);
+        const created = prior
+          ? (prior.result as { taskId: string; created: boolean })
+          : await this.routerTools.startTask({
+              sessionId: "router",
+              toolCallId,
+              runId: `auto-dispatch:${trigger.id}`,
+              triggerIds: [trigger.id],
+              definition,
+              objective:
+                typeof payload?.text === "string" ? payload.text : trigger.preview,
+              sourceTaskId:
+                typeof handoff.sourceTaskId === "string" && handoff.sourceTaskId
+                  ? handoff.sourceTaskId
+                  : null,
+              parentTaskId:
+                typeof handoff.parentTaskId === "string" && handoff.parentTaskId
+                  ? handoff.parentTaskId
+                  : null,
+              traceId:
+                typeof handoff.traceId === "string" && handoff.traceId
+                  ? handoff.traceId
+                  : undefined,
+              handoffTriggerId: trigger.id,
+            });
+        await this.store.inbox.markDone([item.id]);
+        this.events?.emit({
+          scope: created.taskId,
+          kind: "reassign.dispatched",
+          summary: `Automatically reassigned ${trigger.id} to ${definition}`,
+          payload: {
+            triggerId: trigger.id,
+            sourceTaskId: handoff.sourceTaskId ?? null,
+            parentTaskId: handoff.parentTaskId ?? null,
+            traceId: handoff.traceId ?? null,
+            targetTaskId: created.taskId,
+            targetDefinition: definition,
+            relationKind: handoff.relationKind ?? "reassign",
+            created: created.created,
+          },
+        });
+        dispatched++;
+      } catch (error) {
+        this.events?.emit({
+          scope: "router",
+          kind: "error",
+          summary: `Automatic reassignment failed: ${error instanceof Error ? error.message : String(error)}`,
+          payload: { triggerId: trigger.id, targetDefinition: definition },
+        });
+      }
+    }
+    return dispatched;
   }
 }

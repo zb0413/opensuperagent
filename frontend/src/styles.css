@@ -911,6 +911,17 @@ h1 {
   margin-top: 7px;
   white-space: nowrap;
 }
+.task-objective .task-failure {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  margin-top: 4px;
+  color: #b9483e;
+}
+.task-failure-label {
+  color: #9a655c;
+}
 .worker-label {
   display: inline-flex;
   align-items: center;
@@ -1643,6 +1654,12 @@ dd {
   gap: 10px;
   margin-bottom: 20px;
 }
+.detail-failure {
+  align-items: flex-start;
+  margin-top: 16px;
+  max-height: 180px;
+  overflow-y: auto;
+}
 .self-check-panel {
   display: flex;
   flex-direction: column;
@@ -1994,6 +2011,10 @@ dd {
 .trace-icon.teal {
   background: #eaf3e3;
   color: #657657;
+}
+.trace-icon.failed {
+  background: #fff1ec;
+  color: #b9483e;
 }
 .trace-icon.gold {
   background: #faf4df;
