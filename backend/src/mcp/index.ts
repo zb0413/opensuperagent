@@ -1,0 +1,29 @@
+export {
+  McpServersSchema,
+  McpServerSchema,
+  McpTransportSchema,
+  MCP_SERVER_NAME_PATTERN,
+  MCP_TOOL_NAME_PATTERN,
+  type McpServerConfig,
+  type McpTransportConfig,
+} from "./schema.js";
+export {
+  createMcpRegistry,
+  registryFromConfig,
+  type McpRegistry,
+} from "./registry.js";
+export {
+  McpClientManager,
+  type McpConnectionStatus,
+  type McpLogger,
+  type McpServerView,
+  type McpTransportView,
+} from "./client-manager.js";
+export {
+  MCP_TOOL_PREFIX,
+  buildMcpToolDescriptors,
+  isMcpToolName,
+  parseMcpToolName,
+  type McpToolDescriptor,
+  type RawMcpTool,
+} from "./tool-bridge.js";

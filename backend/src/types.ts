@@ -1,5 +1,7 @@
 /** Shared domain types. All of these are persisted in state.sqlite. */
 
+import type { McpServerConfig, McpTransportConfig } from "./mcp/schema.js";
+
 export type TriggerStatus = "pending" | "routed" | "ignored";
 export type TaskStatus =
   | "pending"
@@ -46,6 +48,20 @@ export type SourceKind =
   | "handoff";
 export type AgentType = "pizza" | "pi";
 
+/** A locally spawned (stdio) or remote (HTTP/SSE) MCP server. */
+export type McpTransport = McpTransportConfig;
+export type McpServerSpec = McpServerConfig;
+
+/** A team pack loaded from <teams_dir>/<id>/team.yml. */
+export interface TeamSpec {
+  id: string;
+  description: string;
+  triage: string;
+  workers: string[];
+  /** Absolute path of the team pack; filled by the loader, not by team.yml. */
+  root?: string;
+}
+
 export interface WorkerDefinitionSpec {
   id: string;
   description: string;
@@ -62,11 +78,17 @@ export interface WorkerDefinitionSpec {
   samplingParams?: Record<string, string | number | boolean>;
   /** Execution backend; falls back to supervisor.agent_type, then "pizza". */
   agent_type?: AgentType;
+  /** Per-Run model-call budget; overrides config.worker.max_calls when set. */
+  max_calls?: number;
   /** Allowed native CLI commands; cli and task commands are always registered. */
   tools: string[];
   /** Policy for Pizza's native CLI; underscore commands share one tool. */
   cli?: { allowShell: boolean };
   skills: string[];
+  /** Names of globally registered MCP servers this Worker may use. */
+  mcpServers?: string[];
+  /** Per-server tool allowlist; a missing server key means all discovered tools. */
+  mcpTools?: Record<string, string[]>;
 }
 
 export interface Trigger {
@@ -131,7 +153,7 @@ export interface Task extends TaskLineageFields {
   updatedAt: string;
 }
 
-export type HandoffRelationKind = "handoff" | "reassign";
+export type HandoffRelationKind = "handoff" | "reassign" | "continue";
 
 /** Optional handoff directive carried by a worker's _submit_result result. */
 export interface HandoffDirective {
@@ -143,7 +165,26 @@ export interface HandoffDirective {
   autoDispatch?: boolean;
   /** Association recorded in the trace journal for the new Task. */
   relationKind?: HandoffRelationKind;
+  /** Original Task whose artifacts and worker must be carried into the new Task. */
+  continueFromTaskId?: string;
   reason?: string;
+}
+
+export type TaskQuestionType = "single" | "multi" | "text";
+
+/** A structured question a worker asks the user via `needs_input`. */
+export interface TaskQuestion {
+  id: string;
+  type: TaskQuestionType;
+  prompt: string;
+  options?: string[];
+  required?: boolean;
+  placeholder?: string;
+}
+
+export interface TaskAnswer {
+  id: string;
+  value: string | string[];
 }
 
 export interface TaskResult {
@@ -153,6 +194,8 @@ export interface TaskResult {
   artifacts?: string[];
   artifactTypes?: string[];
   handoff?: HandoffDirective;
+  questions?: TaskQuestion[];
+  answers?: TaskAnswer[];
 }
 
 export interface HandoffRequest {
@@ -166,6 +209,8 @@ export interface HandoffRequest {
   parentTaskId?: string;
   autoDispatch?: boolean;
   relationKind?: HandoffRelationKind;
+  /** Original Task for a `continue` relation; overrides directive-supplied routing. */
+  continueFromTaskId?: string;
   reason?: string;
   sourceOutcome?: SubmitOutcome;
 }

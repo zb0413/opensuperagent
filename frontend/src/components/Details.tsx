@@ -191,10 +191,13 @@ export function DetailPanel({
   const handoffDone = !!flow?.journal.some((event) => event.kind === "handoff");
   const taskId = task?.id;
   const taskStatus = task?.status;
+  const canHandoff =
+    taskStatus === "completed" ||
+    (taskStatus === "waiting" && !!task?.result?.handoff);
   const failureReason = task ? taskFailureReason(task) : "";
 
   useEffect(() => {
-    if (!taskId || taskStatus !== "completed" || !requirementsPath) return;
+    if (!taskId || !canHandoff || !requirementsPath) return;
     let disposed = false;
     void api
       .workspaceFile(taskId, requirementsPath, "artifact")
@@ -213,7 +216,7 @@ export function DetailPanel({
     return () => {
       disposed = true;
     };
-  }, [taskId, taskStatus, requirementsPath]);
+  }, [taskId, canHandoff, requirementsPath]);
 
   async function handoff() {
     if (!task || busy) return;
@@ -518,7 +521,7 @@ export function DetailPanel({
                           </code>
                         ))}
                         {task.definition.id === "requirements-analysis" &&
-                          task.status === "completed" &&
+                          canHandoff &&
                           requirementsDoc &&
                           requirementsDoc.path === requirementsPath && (
                             <div className="handoff-panel">
@@ -622,6 +625,7 @@ export function DetailPanel({
                 <EventFeed
                   events={flow.journal}
                   onTask={(id) => onSelect({ kind: "task", id })}
+                  showToolDetails
                 />
               )}
               {tab === "graph" && (
@@ -903,7 +907,8 @@ export function DetailPanel({
                   onClick={async () => {
                     setBusy(true);
                     try {
-                      await api.createTask(
+                      await api.continueTask(
+                        task.id,
                         tr("details.continueTask", {
                           v0: task.id,
                           v1: task.objective,

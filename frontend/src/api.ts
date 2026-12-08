@@ -18,7 +18,52 @@ export interface WorkerDefinition {
   tools: string[];
   cli?: { allowShell: boolean };
   skills: string[];
+  mcpServers?: string[];
+  mcpTools?: Record<string, string[]>;
 }
+export interface McpToolView {
+  server: string;
+  name: string;
+  exposedName: string;
+  description?: string;
+  inputSchema: Record<string, unknown>;
+}
+export type McpTransportView =
+  | {
+      type: "stdio";
+      command: string;
+      args?: string[];
+      cwd?: string;
+      hasEnv: boolean;
+    }
+  | {
+      type: "http" | "sse";
+      url: string;
+      hasHeaders: boolean;
+    };
+export interface McpServerView {
+  name: string;
+  description?: string;
+  enabled: boolean;
+  status: "pending" | "connected" | "failed" | "disabled";
+  transport: McpTransportView;
+  tools: McpToolView[];
+  error?: string;
+}
+export interface TaskQuestion {
+  id: string;
+  type: "single" | "multi" | "text";
+  prompt: string;
+  options?: string[];
+  required?: boolean;
+  placeholder?: string;
+}
+
+export interface TaskAnswer {
+  id: string;
+  value: string | string[];
+}
+
 export interface Task {
   id: string;
   objective: string;
@@ -43,6 +88,8 @@ export interface Task {
       artifactTypes?: string[];
       artifactIndex?: number;
     };
+    questions?: TaskQuestion[];
+    answers?: TaskAnswer[];
   } | null;
   createdAt: string;
   updatedAt: string;
@@ -136,11 +183,32 @@ export interface RouterTrace extends Omit<Run, "actions"> {
   actions: (Run["actions"][number] & { args: Record<string, unknown> | null; replyText: string | null })[];
   journal: JournalEvent[];
 }
+export type RuntimeComponentKind = "watchdog" | "router" | "handoff" | "delivery";
+
+export interface RuntimeComponentStats {
+  active: boolean;
+  pending: number;
+  processed: number;
+  messageCount: number;
+  lastMessageAt: string | null;
+}
+
+export interface MessageRouteView {
+  target: string;
+  status: string;
+  runId: string | null;
+  kind?: "router" | "task" | "worker" | "status";
+  label?: string;
+  workerId?: string;
+}
+
 export interface Overview {
   tasks: Task[];
   definitions: WorkerDefinition[];
+  mcpServers?: McpServerView[];
   skills: Skill[];
   sources: Source[];
+  runtimeComponents: Record<RuntimeComponentKind, RuntimeComponentStats>;
   router: {
     model: string;
     instructions: string;
@@ -194,11 +262,7 @@ export interface InboundMessage {
   actorId: string | null;
   externalId: string;
   createdAt: string;
-  routes: {
-    target: string;
-    status: string;
-    runId: string | null;
-  }[];
+  routes: MessageRouteView[];
 }
 export interface TaskFlow {
   task: Task;
@@ -228,7 +292,6 @@ export interface TaskFlow {
 export interface IngressResult {
   trigger: { id: string };
   duplicate?: boolean;
-  taskId?: string;
 }
 
 export interface WorkspaceChangeView {
@@ -309,6 +372,29 @@ export interface ScheduleView {
   nextRunAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface MemoryView {
+  id: string;
+  workspaceKey: string;
+  key: string;
+  title: string;
+  content: string;
+  source: string;
+  sessionId: string | null;
+  runId: string | null;
+  importance: number;
+  useCount: number;
+  lastUsedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MemoryInput {
+  key: string;
+  title: string;
+  content: string;
+  importance: number;
 }
 
 export type ScheduleOccurrenceStatus =
@@ -436,6 +522,7 @@ export const api = {
       body: JSON.stringify({ status }),
     }),
   settings: () => req<RuntimeSettings>("/api/settings"),
+  mcpServers: () => req<{ servers: McpServerView[] }>("/api/mcp/servers"),
   providerModels: (id: string) =>
     req<{
       models: string[];
@@ -519,6 +606,11 @@ export const api = {
           : { text },
       ),
     }),
+  continueTask: (taskId: string, objective?: string) =>
+    req<IngressResult>(`/api/tasks/${encodeURIComponent(taskId)}/continue`, {
+      method: "POST",
+      body: JSON.stringify(objective ? { objective } : {}),
+    }),
   handoff: (
     taskId: string,
     body?: {
@@ -546,6 +638,14 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ text }),
     }),
+  answer: (id: string, answers: TaskAnswer[]) =>
+    req<{ task: Task; updated: boolean }>(
+      `/api/tasks/${encodeURIComponent(id)}/answers`,
+      {
+        method: "POST",
+        body: JSON.stringify({ answers }),
+      },
+    ),
   message: (id: string, text: string, steer = false) =>
     req(`/api/tasks/${id}/messages`, {
       method: "POST",
@@ -594,6 +694,21 @@ export const api = {
     ),
   deleteSchedule: (id: string) =>
     req<{ ok: boolean }>(`/api/schedules/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  memories: () => req<{ memories: MemoryView[] }>("/api/memories"),
+  createMemory: (input: MemoryInput) =>
+    req<{ memory: MemoryView }>("/api/memories", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  updateMemory: (id: string, input: MemoryInput) =>
+    req<{ memory: MemoryView }>(`/api/memories/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: JSON.stringify(input),
+    }),
+  deleteMemory: (id: string) =>
+    req<{ ok: boolean }>(`/api/memories/${encodeURIComponent(id)}`, {
       method: "DELETE",
     }),
   calendarDay: (date: string, timeZone: string) =>

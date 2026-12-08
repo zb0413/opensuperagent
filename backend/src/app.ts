@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import { roleModelParams, type AppConfig } from "./config.js";
+import { agentMaxCalls, roleModelParams, type AppConfig } from "./config.js";
 import { DataPaths, DATA_SUBDIRS } from "./paths.js";
 import { InstanceLock } from "./instance-lock.js";
 import { Store } from "./storage/index.js";
@@ -22,6 +22,7 @@ import {
 import { buildRouterSystemPrompt } from "./router/prompts.js";
 import { RouterTools, RouterLoop } from "./router/index.js";
 import { WorkerControls, WorkerLoop } from "./worker/index.js";
+import { validateWorkerTools } from "./worker/definition.js";
 import { Supervisor } from "./supervisor/index.js";
 import { WatchdogLoop } from "./watchdog/index.js";
 import { EventBus } from "./events/bus.js";
@@ -30,10 +31,15 @@ import { Adapters } from "./channels/adapters/index.js";
 import { FeishuConnection } from "./channels/feishu-connection.js";
 import type {
   AgentType,
+  HandoffRelationKind,
   HandoffResult,
   IngressInput,
+  Task,
+  TaskAnswer,
+  TaskQuestion,
   WorkerDefinitionSpec,
 } from "./types.js";
+import { HttpError } from "./channels/http.js";
 import { resolveAgentType, resolveRoleAgentType } from "./agent-type.js";
 import {
   createWorkerAllowlist,
@@ -42,14 +48,36 @@ import {
 } from "./worker/allowlist.js";
 import type { LlmConfig } from "./llm/types.js";
 import type { IngressResult } from "./ingress/index.js";
-import { createTaskForTrigger } from "./tasks/create.js";
-import { HttpError } from "./channels/http.js";
 import { HandoffService } from "./handoff/index.js";
-
-export type ConsoleGoalResult = IngressResult & { taskId?: string };
+import { collectTeamWorkerIds } from "./team/index.js";
+import { AgentMemoryService } from "./memory/service.js";
+import {
+  McpClientManager,
+  registryFromConfig,
+  type McpRegistry,
+} from "./mcp/index.js";
 
 /** @deprecated Use HandoffResult; kept as an alias for API compatibility. */
 export type HandoffTaskResult = HandoffResult;
+
+const ANSWERS_MARKER = "## 用户确认的答案（来自等待任务页面）";
+
+function applyAnswersToObjective(
+  objective: string,
+  questions: TaskQuestion[],
+  answers: TaskAnswer[],
+): string {
+  const base = objective.split(ANSWERS_MARKER)[0]!.trimEnd();
+  const byId = new Map(questions.map((question) => [question.id, question]));
+  const lines = answers.map((answer) => {
+    const question = byId.get(answer.id);
+    const value = Array.isArray(answer.value)
+      ? answer.value.join("、")
+      : String(answer.value);
+    return `- ${question?.prompt ?? answer.id}：${value}`;
+  });
+  return `${base}\n\n${ANSWERS_MARKER}\n${lines.join("\n") || "(无)"}`;
+}
 
 function routeTargetIds(decision: IngressResult["decision"]): string[] {
   if (decision?.kind === "task") return [decision.taskId];
@@ -90,6 +118,9 @@ export class App {
   readonly settings: SettingsStore;
   readonly adapters: Adapters;
   readonly feishuConnection: FeishuConnection;
+  readonly mcpRegistry: McpRegistry;
+  readonly mcp: McpClientManager;
+  readonly memory: AgentMemoryService;
   private readonly hasTestFacade: boolean;
   private readonly workerAllowed: WorkerPredicate;
   get engineMode(): "pizza" | "pi" {
@@ -111,7 +142,7 @@ export class App {
     return this.hasTestFacade || this.settings.ready ? "llm" : "unconfigured";
   }
 
-  /** Worker definitions enabled by the `works` config list. */
+  /** Worker definitions enabled by the union of all team workers. */
   async enabledDefinitions(): Promise<WorkerDefinitionSpec[]> {
     return filterEnabledDefinitions(
       this.workerAllowed,
@@ -136,7 +167,9 @@ export class App {
   ) {
     this.paths = new DataPaths(config.instance.data_root);
     this.lock = new InstanceLock(this.paths.instanceLock);
-    this.workerAllowed = createWorkerAllowlist(config.works);
+    this.workerAllowed = createWorkerAllowlist(collectTeamWorkerIds(config.teams));
+    this.mcpRegistry = registryFromConfig(config);
+    this.mcp = new McpClientManager(this.mcpRegistry.enabled());
     this.events = new EventBus(this.store);
     this.hasTestFacade = !!opts?.testFacadeFactory;
     this.settings = settings;
@@ -190,6 +223,7 @@ export class App {
       },
       this.workerAllowed,
       this.goalWorkspaces,
+      config.teams,
     );
     this.workerControls = new WorkerControls(
       this.store,
@@ -204,6 +238,7 @@ export class App {
           artifactTypes: directive.artifactTypes,
           autoDispatch: directive.autoDispatch,
           relationKind: directive.relationKind,
+          continueFromTaskId: directive.continueFromTaskId,
           reason: directive.reason,
           sourceOutcome: outcome,
           initiatedBy: "worker",
@@ -220,13 +255,20 @@ export class App {
       ingress: this.ingress,
       isWorkerEnabled: this.workerAllowed,
       enabledDefinitions: () => this.enabledDefinitions(),
+      onConfirmed: (taskId) => this.goalWorkspaces.finalize(taskId, "completed"),
     });
 
+    this.memory = new AgentMemoryService(
+      this.store.agentMemories,
+      (message) => this.settings.redact(message),
+    );
     const deps = {
       store: this.store,
       routerTools: this.routerTools,
       workerControls: this.workerControls,
       events: this.events,
+      memory: this.memory,
+      mcp: this.mcp,
     };
     const paramsByRole = roleModelParams(config);
     const agentFactory = createAgentFacadeFactory(
@@ -237,6 +279,7 @@ export class App {
       resolveModel: (owner, profile) => this.settings.resolve(owner, profile),
       resolveWorkerDefinition: (def) => this.settings.resolveDefinition(def),
       modelParams: (owner) => paramsByRole[owner],
+      maxCalls: (owner, definition) => agentMaxCalls(config, owner, definition),
       routerSystemPrompt: async () =>
         buildRouterSystemPrompt(config, await this.enabledDefinitions()),
         redact: (message) => this.settings.redact(message),
@@ -267,6 +310,7 @@ export class App {
       (message) => this.settings.redact(message),
       config.supervisor.agent_type,
       this.workerAllowed,
+      this.mcp,
     );
     this.watchdogLoop = new WatchdogLoop(
       this.store,
@@ -316,16 +360,30 @@ export class App {
         [...agentTypes].map((agentType) => ensureAgentRuntime(agentType)),
       );
     }
+    await this.mcp.initialize();
+    for (const definition of await this.enabledDefinitions()) {
+      try {
+        validateWorkerTools(definition, {
+          registeredMcpServers: this.mcp.registeredNames(),
+        });
+      } catch (error) {
+        console.warn(
+          `[mcp] worker ${definition.id}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
     ensureDataDirs(this.paths.root);
     this.lock.acquire();
 
     const knownDefinitions = new Set(
       (await this.store.catalog.listActiveDefinitions()).map((definition) => definition.id),
     );
-    const unknownWorks = this.config.works.filter((id) => !knownDefinitions.has(id));
-    if (unknownWorks.length > 0) {
+    const unknownWorkers = collectTeamWorkerIds(this.config.teams).filter(
+      (id) => !knownDefinitions.has(id),
+    );
+    if (unknownWorkers.length > 0) {
       console.warn(
-        `[works] unknown or inactive worker definitions: ${unknownWorks.join(", ")}`,
+        `[teams] unknown or inactive worker definitions: ${unknownWorkers.join(", ")}`,
       );
     }
 
@@ -384,6 +442,7 @@ export class App {
     this.scheduler.stop();
     this.supervisor.stop();
     await this.sessions.closeAll();
+    await this.mcp.close();
     await Promise.allSettled([...this.pendingPumps]);
     this.lock.release();
     await this.store.close();
@@ -396,6 +455,7 @@ export class App {
     threadId?: string | null;
     steer?: boolean;
     stopTaskId?: string;
+    continueFromTaskId?: string;
   }): Promise<IngressResult> {
     const result = await this.console.submit(input);
     if (input.steer) {
@@ -429,59 +489,25 @@ export class App {
     return result;
   }
 
-  /** Accept a console goal and create its visible Task before returning. */
-  async createConsoleGoal(input: {
-    text: string;
-    actorId?: string;
-    /** Optional working directory; it is put under git and used as worktree source. */
-    workingDir?: string | null;
-  }): Promise<ConsoleGoalResult> {
-    const result = await this.submitConsole({ text: input.text, actorId: input.actorId });
-    if (result.duplicate || result.decision?.kind !== "router") return result;
-
-    const trigger = await this.store.triggers.get(result.trigger.id);
-    if (!trigger) return result;
-
-    const definitions = await this.enabledDefinitions();
-    if (definitions.length === 0)
-      throw new HttpError(409, "No worker definition is enabled by config.works");
-    const definition = definitions.find((d) => d.id === "triage") ?? definitions[0]!;
-
-    const task = await this.store.transaction(async () => {
-      const created = await createTaskForTrigger({
-        store: this.store,
-        paths: this.paths,
-        workspaces: this.workspaces,
-        goalWorkspaces: this.goalWorkspaces,
-        ownerId: trigger.actorId ?? "owner",
-        objective: input.text,
-        definition,
-        originTriggerId: trigger.id,
-        workingDir: input.workingDir ?? null,
-      });
-      if (trigger.threadId)
-        await this.store.tasks.addSubscription(created.id, trigger.threadId, "executor");
-      const moved = await this.store.inbox.retarget(trigger.id, "router", created.id);
-      if (
-        moved === 0 &&
-        !(await this.store.inbox.findByTargetTrigger(created.id, trigger.id))
-      )
-        throw new HttpError(409, "Router inbox item is missing for this goal");
-      return created;
+  /**
+   * Start a follow-up request for a terminal Task. The source id travels in the
+   * trigger payload so routing can keep the lineage and force the same worker;
+   * the user-facing objective still goes through the normal Router path.
+   */
+  async continueTask(input: {
+    sourceTaskId: string;
+    objective?: string;
+  }): Promise<IngressResult> {
+    const source = await this.store.tasks.get(input.sourceTaskId);
+    if (!source) throw new HttpError(404, "Task not found");
+    if (!this.store.tasks.isTerminal(source.status))
+      throw new HttpError(409, "Task must be terminal before it can be continued");
+    const objective =
+      input.objective?.trim() || `Continue Task ${source.id}: ${source.objective}`;
+    return this.submitConsole({
+      text: objective,
+      continueFromTaskId: source.id,
     });
-
-    this.events.emit({
-      scope: task.id,
-      kind: "ingress",
-      summary: input.text.slice(0, 120),
-      payload: {
-        triggerId: trigger.id,
-        decision: result.decision,
-        duplicate: false,
-        taskCreated: true,
-      },
-    });
-    return { ...result, taskId: task.id };
   }
 
   /** Route a handoff through the router; the downstream Task is created by RouterTools. */
@@ -490,14 +516,69 @@ export class App {
     targetDefinition?: string;
     artifactIndex?: number;
     objective?: string;
+    relationKind?: HandoffRelationKind;
+    continueFromTaskId?: string;
   }): Promise<HandoffTaskResult> {
     return this.handoffService.requestHandoff({
       sourceTaskId: input.sourceTaskId,
       targetDefinition: input.targetDefinition,
       artifactIndex: input.artifactIndex,
       objective: input.objective,
+      relationKind: input.relationKind,
+      continueFromTaskId: input.continueFromTaskId,
       initiatedBy: "api",
     });
+  }
+
+  /** Collect structured answers from the waiting page and update the requirement. */
+  async submitTaskAnswers(input: {
+    taskId: string;
+    answers: TaskAnswer[];
+  }): Promise<{ task: Task; updated: boolean }> {
+    const task = await this.store.tasks.get(input.taskId);
+    if (!task) throw new HttpError(404, "Task not found");
+    if (task.status !== "waiting")
+      throw new HttpError(409, "Task is not waiting for input");
+    const questions = task.result?.questions ?? [];
+    if (!questions.length)
+      throw new HttpError(409, "Task has no structured questions");
+    const answers = input.answers ?? [];
+    for (const question of questions) {
+      const answer = answers.find((item) => item.id === question.id);
+      const value = answer?.value;
+      const empty =
+        value === undefined ||
+        (Array.isArray(value) ? value.length === 0 : !String(value).trim());
+      if (question.required && empty)
+        throw new HttpError(400, `Answer required for ${question.id}`);
+      if (value === undefined) continue;
+      if (question.type === "single") {
+        if (Array.isArray(value))
+          throw new HttpError(400, `${question.id} must be a single value`);
+        if (question.options?.length && !question.options.includes(String(value)))
+          throw new HttpError(400, `Invalid option for ${question.id}`);
+      } else if (question.type === "multi") {
+        if (!Array.isArray(value))
+          throw new HttpError(400, `${question.id} must be a list`);
+        if (
+          question.options?.length &&
+          value.some((item) => !question.options!.includes(String(item)))
+        )
+          throw new HttpError(400, `Invalid option for ${question.id}`);
+      } else if (Array.isArray(value)) {
+        throw new HttpError(400, `${question.id} must be text`);
+      }
+    }
+    const objective = applyAnswersToObjective(task.objective, questions, answers);
+    const updated = await this.store.tasks.saveAnswers(task.id, answers, objective);
+    if (!updated) throw new HttpError(409, "Task is no longer waiting");
+    this.events.emit({
+      scope: task.id,
+      kind: "answers.submitted",
+      summary: `User answers collected for ${answers.length} question(s)`,
+      payload: { answers, objective },
+    });
+    return { task: updated, updated: true };
   }
 
   async submitScheduled(input: ScheduledSubmitInput): Promise<IngressResult> {

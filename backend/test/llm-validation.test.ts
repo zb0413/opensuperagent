@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { pizzaHarness, submitResultCall } from "./helpers/pizza.js";
 import { currentClient } from "../src/storage/client.js";
 
+const memoryTools = new Set(["memory_save", "memory_recall", "memory_delete"]);
+
 it("Pizza rejects malformed submissions before side effects and accepts a valid retry", async () => {
   const valid = {
     outcome: "completed",
@@ -55,13 +57,18 @@ it("dispatches _submit_result help and flags through CLI without granting ordina
     assert.equal(await currentClient().toolAction.count(), 1,
       "only the Router's existing start_task receipt may exist before valid submission");
     return { calls: [{ name: "cli", args: { command: commands[round++] } }] };
-  }, (config) => config.works.push("result-only"));
+  }, (config) => config.teams[0]!.workers.push("result-only"));
   try {
     const base = (await h.app.store.catalog.getDefinition("coding"))!;
     await h.app.store.catalog.upsertDefinition({ ...base, id: "result-only", tools: [], cli: { allowShell: false } });
     const id = await h.task("result-only");
     await h.app.workerLoop.tick(id);
-    assert.deepEqual(h.requests[0].tools.map((tool: any) => tool.function.name), ["cli"]);
+    assert.deepEqual(
+      h.requests[0].tools
+        .map((tool: any) => tool.function.name)
+        .filter((name: string) => !memoryTools.has(name)),
+      ["cli"],
+    );
     assert.equal((await h.app.store.tasks.get(id))!.status, "completed");
     assert.deepEqual((await h.app.store.tasks.get(id))!.result?.artifacts, ["report.txt", "other file.txt"]);
     assert.equal(round, 3);

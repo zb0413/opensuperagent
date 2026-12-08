@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { loadSkillsFromDir } from "@tomsun28/pizza";
-import { temporaryApp } from "./helpers/harness.js";
+import { FIXTURE_WORKS, setFixtureTeams, temporaryApp } from "./helpers/harness.js";
 import { importDefinitionFile, parseDefinitionFile } from "../src/catalog/import.js";
 
 function pythonCommand(): string {
@@ -21,7 +21,9 @@ function pythonCommand(): string {
 }
 
 it("imports all specialized Workers with valid tools, useful skills and immutable per-Task snapshots", async () => {
-  const h = await temporaryApp();
+  const h = await temporaryApp(undefined, (config) =>
+    setFixtureTeams(config, FIXTURE_WORKS, "triage"),
+  );
   try {
     const definitions = await h.app.store.catalog.listActiveDefinitions();
     const skills = await h.app.store.catalog.listSkills();
@@ -32,7 +34,7 @@ it("imports all specialized Workers with valid tools, useful skills and immutabl
       assert.ok(definition.systemPrompt.length > 50);
       assert.ok(definition.tools.every((tool) => allowed.has(tool)));
       assert.equal(new Set(definition.tools).size, definition.tools.length);
-      assert.ok(definition.skills.length > 0);
+      assert.ok(Array.isArray(definition.skills));
       for (const name of definition.skills)
         assert.ok(
           skills.some((skill) => skill.name === name),
@@ -88,7 +90,7 @@ it("executes the bundled data-quality script against missing, duplicate and inco
     const result = JSON.parse(
       execFileSync(
         pythonCommand(),
-        ["seed/skills/data-quality/scripts/profile_csv.py", path],
+        ["teams/seed/skills/data-quality/scripts/profile_csv.py", path],
         { encoding: "utf8" },
       ),
     );

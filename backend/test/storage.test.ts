@@ -36,10 +36,60 @@ describe("storage + routing", () => {
     }
   });
 
+  it("persists workspace-scoped agent memories", async () => {
+    const h = await temporaryStore();
+    try {
+      const first = await h.store.agentMemories.save({
+        workspaceKey: "workspace-a",
+        key: "deploy.port",
+        title: "Deploy port",
+        content: "Port 8080",
+        source: "test",
+        importance: 7,
+      });
+      const updated = await h.store.agentMemories.save({
+        workspaceKey: "workspace-a",
+        key: "deploy.port",
+        title: "Deploy port",
+        content: "Port 9090",
+        source: "test",
+        importance: 8,
+      });
+      assert.equal(updated.id, first.id);
+      assert.equal(updated.content, "Port 9090");
+      assert.equal(updated.useCount, 0);
+      assert.equal(
+        await h.store.agentMemories.getByKey("workspace-b", "deploy.port"),
+        null,
+      );
+
+      await h.store.agentMemories.touch([first.id]);
+      assert.equal(
+        (await h.store.agentMemories.getByKey("workspace-a", "deploy.port"))?.useCount,
+        1,
+      );
+
+      assert.equal(
+        await h.store.agentMemories.deleteByKey("workspace-b", "deploy.port"),
+        false,
+      );
+      assert.equal(
+        await h.store.agentMemories.deleteByKey("workspace-a", "deploy.port"),
+        true,
+      );
+      assert.equal(
+        await h.store.agentMemories.getById("workspace-a", first.id),
+        null,
+      );
+    } finally {
+      await h.close();
+    }
+  });
+
   it("rejects obsolete tools on catalog definitions", async () => {
     const h = await temporaryStore();
     try {
-      await importSeed(h.store, join(root, "seed"));
+      await importSeed(h.store, join(root, "teams", "seed"));
       const base = (await h.store.catalog.getDefinition("coding"))!;
       const legacy = {
         ...base,
@@ -58,7 +108,7 @@ describe("storage + routing", () => {
   it("migrates and imports seed", async () => {
     const h = await temporaryStore();
     try {
-      const imported = await importSeed(h.store, join(root, "seed"));
+      const imported = await importSeed(h.store, join(root, "teams", "seed"));
       assert.ok(imported.definitions.includes("coding"));
       const coding = await h.store.catalog.getDefinition("coding");
       assert.equal(coding?.id, "coding");
@@ -70,7 +120,7 @@ describe("storage + routing", () => {
   it("routes every open subscription on a shared thread", async () => {
     const h = await temporaryStore();
     try {
-      await importSeed(h.store, join(root, "seed"));
+      await importSeed(h.store, join(root, "teams", "seed"));
       const def = (await h.store.catalog.getDefinition("coding"))!;
       const makeTask = (name: string, status: "active" | "completed") =>
         h.store.tasks.insert({
@@ -109,7 +159,7 @@ describe("storage + routing", () => {
   it("defaults the first subscription to executor and later ones to observer", async () => {
     const h = await temporaryStore();
     try {
-      await importSeed(h.store, join(root, "seed"));
+      await importSeed(h.store, join(root, "teams", "seed"));
       const def = (await h.store.catalog.getDefinition("coding"))!;
       const makeTask = (name: string) =>
         h.store.tasks.insert({
@@ -171,7 +221,7 @@ describe("storage + routing", () => {
   it("routes unique subscription to task", async () => {
     const h = await temporaryStore();
     try {
-      await importSeed(h.store, join(root, "seed"));
+      await importSeed(h.store, join(root, "teams", "seed"));
       const def = (await h.store.catalog.getDefinition("coding"))!;
       const trigger = await h.store.triggers.insert({
         source: "console",

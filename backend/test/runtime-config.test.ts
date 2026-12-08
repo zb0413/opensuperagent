@@ -44,18 +44,16 @@ it("resolves the default agent type and migrates the former auto selector", () =
   }
 });
 
-it("defaults works to an empty list and parses configured worker ids", () => {
-  const dir = mkdtempSync(join(tmpdir(), "osa-runtime-works-"));
+it("defaults teams_dir to teams and validates configured paths", () => {
+  const dir = mkdtempSync(join(tmpdir(), "osa-runtime-teams-"));
   const file = join(dir, "config.json");
   try {
     writeFileSync(file, JSON.stringify({}));
-    assert.deepEqual(loadConfig(file).works, []);
-    writeFileSync(file, JSON.stringify({ works: [] }));
-    assert.deepEqual(loadConfig(file).works, []);
-    writeFileSync(file, JSON.stringify({ works: ["coding", "qa"] }));
-    assert.deepEqual(loadConfig(file).works, ["coding", "qa"]);
-    writeFileSync(file, JSON.stringify({ works: "coding" }));
-    assert.throws(() => loadConfig(file), /works/);
+    assert.equal(loadConfig(file).teams_dir, "teams");
+    writeFileSync(file, JSON.stringify({ teams_dir: "custom-teams" }));
+    assert.equal(loadConfig(file).teams_dir, "custom-teams");
+    writeFileSync(file, JSON.stringify({ teams_dir: 123 }));
+    assert.throws(() => loadConfig(file), /teams_dir/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

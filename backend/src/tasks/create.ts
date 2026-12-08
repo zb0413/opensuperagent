@@ -6,6 +6,11 @@ import type { WorkspaceManager } from "../execution/workspace.js";
 import type { DataPaths } from "../paths.js";
 import type { Store } from "../storage/index.js";
 import type { Task, WorkerDefinitionSpec } from "../types.js";
+import {
+  copyWorkspaceArtifacts,
+  renderArtifactManifest,
+  scanWorkspaceArtifacts,
+} from "./artifacts.js";
 
 export interface CreateTaskForTriggerInput {
   store: Store;
@@ -25,6 +30,8 @@ export interface CreateTaskForTriggerInput {
   handoffArtifactPath?: string | null;
   /** User supplied working directory for the goal; empty means the default one. */
   workingDir?: string | null;
+  /** Task whose completed work products must be copied into this workspace. */
+  copyArtifactsFrom?: string | null;
 }
 
 /** Create a fully initialized pending Task, shared by the Router and the console goal path. */
@@ -46,10 +53,25 @@ export async function createTaskForTrigger(
     handoffTriggerId,
     handoffArtifactPath,
     workingDir,
+    copyArtifactsFrom,
   } = input;
+  const sourceTask = copyArtifactsFrom
+    ? await store.tasks.get(copyArtifactsFrom)
+    : null;
+  let artifactManifest = "";
+  if (sourceTask) {
+    const scan = scanWorkspaceArtifacts(
+      sourceTask.workspacePath,
+      sourceTask.result?.artifacts ?? [],
+    );
+    artifactManifest = renderArtifactManifest(scan.paths, scan.truncated);
+  }
+  const effectiveObjective = artifactManifest
+    ? `${objective}\n\n${artifactManifest}`
+    : objective;
   const task = await store.tasks.insert({
     ownerId,
-    objective,
+    objective: effectiveObjective,
     definition,
     originTriggerId,
     workspacePath: "pending",
@@ -80,6 +102,7 @@ export async function createTaskForTrigger(
     mkdirSync(dirname(copied), { recursive: true });
     copyFileSync(handoffArtifactPath, copied);
   }
+  if (sourceTask) copyWorkspaceArtifacts(sourceTask, effectiveWorkspace);
   mkdirSync(paths.taskSkills(task.id), { recursive: true });
   await snapshotSkillsForTask(store, definition.skills, paths.taskSkills(task.id));
   await store.tasks.updateWorkspacePath(task.id, effectiveWorkspace, branch);

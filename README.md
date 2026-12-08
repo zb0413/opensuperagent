@@ -52,9 +52,37 @@ Worker 定义同时支持 YAML 与 JSON；当同名文件并存（如 `backend.y
 
 执行引擎通过 `agent_type` 选择，支持 `pizza`（默认）与 `pi`（内嵌 Pi Agent SDK）。`supervisor.agent_type` 是全局默认值；Router、Watchdog 可分别在 `router.agent_type`、`watchdog.agent_type` 覆盖，Worker 定义也可声明自己的 `agent_type` 覆盖全局值（角色值 → 全局值 → `pizza`）。Pi 模式下，定义中的 `tools` 映射为 Pi 的文件工具，`skills` 由 Pi 技能机制加载，`cli.allowShell` 决定是否启用 `bash`/`powershell`，结果通过结构化 `_submit_result` 工具提交。旧配置中的 `agent.engine` 仅在新字段缺省时生效。切换引擎后需重启进程。
 
+MCP 服务采用「全局注册 + Worker 引用」：`backend/config.yaml` 的 `mcpServers` 集中声明服务，支持 `stdio`（本地命令）与 `http`/`sse`（远程端点）两种传输；Worker 定义通过 `mcpServers: [服务名]` 引用，并可用 `mcpTools: { 服务名: [工具名] }` 限定可用工具（省略则允许该服务全部工具）。发现的工具以 `mcp__<服务名>__<工具名>` 命名，pizza 与 pi 两种运行时均可直接调用；连接失败只影响对应服务，其他工具照常工作。密钥请用 `${ENV_VAR}` 引用，控制台「系统设置 → MCP 服务」只读展示注册状态与工具清单，修改配置后需重启进程。示例：
+
+```yaml
+mcpServers:
+  - name: filesystem
+    transport:
+      type: stdio
+      command: npx
+      args: ["-y", "@modelcontextprotocol/server-filesystem", "/workspace"]
+  - name: remote-tools
+    transport:
+      type: http
+      url: https://mcp.example.com/mcp
+      headers:
+        Authorization: "Bearer ${MCP_REMOTE_TOKEN}"
+```
+
+```yaml
+# worker 定义
+mcpServers: [filesystem]
+mcpTools:
+  filesystem: [_read]
+```
+
 Worker 的文件读写、编辑、技能访问与 shell 命令默认在 [AgentOS](https://github.com/rivet-dev/agentos) 进程内 VM 中执行，不再直接操作宿主进程。`backend/config.yaml` 的 `execution.sandbox` 控制该行为：`provider: agentos` 为默认值，`failClosed: true` 表示 VM 创建失败时会话直接报错，不回退到本地 shell。`workspaceMount`（默认 `/workspace`）以可写方式挂载当前任务工作区，`skillsMount`（默认 `/skills`）以只读方式挂载任务技能快照，`vmRoot`、`commandTimeoutMs` 与 `envAllowlist` 分别控制 VM 家目录、命令超时和传入 VM 的环境变量白名单。任务结束或会话关闭时会释放对应 VM。Router 与 Watchdog 当前没有 Worker 工具，不会启动 VM。AgentOS 需要对应平台的原生 sidecar；0.4.x 仅发布 linux-x64-gnu / linux-arm64-gnu / darwin-x64 / darwin-arm64，Windows 需通过 WSL 运行或自行构建并指定 `AGENTOS_SIDECAR_BIN`。若自动安装不可用，也可设置 `AGENTOS_SIDECAR_BIN` 指向 sidecar 可执行文件。`OPENSUPERAGENT_AGENTOS_TEST_MODE=1` 仅用于测试替身，生产环境设置会直接报错。
 
 模型可在实例配置中声明：顶层 `providers` 定义 provider 列表（name / protocol / baseUrl / apiKey / models / maxTokens / contextWindow / temperature / topP / samplingParams，密钥推荐用 `${ENV_VAR}` 引用），其中 `name` 标识 provider，`models` 中的名字供其他模块引用；`router` / `watchdog` / `worker` 用 `provider`（provider 的 name 或派生 id）+ `model` 定位模型；省略 `provider` 时按模型名在所有 provider 中查找。`temperature`（0–2）、`topP`（0–1）与 `samplingParams`（额外请求字段，如 `top_k`、`repetition_penalty`）组合为模型采样参数，`samplingParams` 中的同名项优先。`router.model_params`、`watchdog.model_params`、`worker.model_params` 可分别覆盖 provider 级参数（相同字段结构），仅显式填写的字段生效。启动时仅把尚未配置的 provider 与模型路由写入数据库，控制台已配置的保持不变；Watchdog 未指定模型时回退 Router 模型。也可继续在 Web 控制台的「系统设置 → 模型与 Provider」中配置。修改后需重启进程。
+
+`router.max_calls`（默认 16）和 `worker.max_calls`（默认 40）限制单个 Run 内的模型调用次数，必须是正整数；Watchdog 与 Router 共用该上限。Worker 定义（definitions 下的 YAML）可用 `max_calls` 覆盖全局 worker 预算，仅对该定义的任务生效，非法值会在导入时拒绝。这是防止 Agent 循环的**内部预算**，不是服务商的 API 限流：它不会改变请求频率，也不能解决 HTTP 429（限流错误会显示为 `Model rate limited (429)`）。触发 `Model call budget exceeded (N)` 时应缩小任务范围或适当调大该值，修改后需重启进程。
+
+预算耗尽时系统会把工作区中已完成的文件登记为成果物并写入任务结果，任务进入 `failed` 终态但成果仍可从工作区读取。点击「继续这个目标」会通过 `/api/tasks/:id/continue` 创建续接任务：新旧任务共用 `sourceTaskId / parentTaskId / traceId` 链路，triage 只做中转（目标 worker 由系统按原任务强制回填），新任务工作区会复制原任务成果物并在目标提示中要求接着做而不是重新开始。
 
 存储默认使用 SQLite，数据库文件位于 `<data_root>/state.sqlite`。切换到 PostgreSQL 时，在配置文件中设置：
 

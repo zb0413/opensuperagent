@@ -1,11 +1,12 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { resolveAgentType } from "../src/agent-type.js";
 import { RESULT_SCHEMA, validateResult } from "../src/worker/commands.js";
+import { AgentMemoryService } from "../src/memory/service.js";
 import { piHarness } from "./helpers/pi.js";
-import { temporaryStore } from "./helpers/harness.js";
+import { setFixtureTeams, temporaryStore } from "./helpers/harness.js";
 
 describe("Pi agent type", () => {
   it("resolves worker overrides over the supervisor default", () => {
@@ -72,6 +73,82 @@ describe("Pi agent type", () => {
       assert.equal(
         (await h.app.store.agentReceipts.get(incomplete[0]?.id ?? ""))?.status ?? "completed",
         "completed",
+      );
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("exposes memory tools and injects workspace memories into prompts", async () => {
+    const h = await piHarness();
+    try {
+      const id = await h.task();
+      const task = (await h.app.store.tasks.get(id))!;
+      await new AgentMemoryService(h.app.store.agentMemories).save({
+        workspaceKey: task.workspacePath,
+        key: "pi.memory",
+        title: "Pi memory",
+        content: "Pi workspace remembers the staging URL",
+        source: "test",
+        importance: 8,
+      });
+
+      await h.app.workerLoop.tick(id);
+      assert.ok(h.requests.length >= 1);
+      const toolNames = h.requests[0].tools.map(
+        (tool: any) => tool.function?.name,
+      );
+      assert.ok(toolNames.includes("memory_save"));
+      assert.ok(toolNames.includes("memory_recall"));
+      assert.ok(toolNames.includes("memory_delete"));
+      assert.match(
+        JSON.stringify(h.requests[0].messages),
+        /Pi workspace remembers the staging URL/,
+      );
+      assert.match(
+        JSON.stringify(h.requests[0].messages),
+        /Workspace memory/,
+      );
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("honors the configured per-Run model-call budget", async () => {
+    const h = await piHarness((config) => {
+      setFixtureTeams(config, ["coding"]);
+      config.worker.max_calls = 1;
+    });
+    try {
+      const id = await h.task();
+      await assert.rejects(
+        h.app.workerLoop.tick(id),
+        /Model call budget exceeded \(1\)/,
+      );
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("keeps already submitted work when the budget is exhausted after result submission", async () => {
+    const h = await piHarness((config) => {
+      setFixtureTeams(config, ["coding"]);
+      config.worker.max_calls = 1;
+    });
+    try {
+      const id = await h.task();
+      const task = (await h.app.store.tasks.get(id))!;
+      writeFileSync(
+        join(task.workspacePath, "pi-findings.md"),
+        "Pi work completed before budget exhaustion",
+      );
+      await assert.rejects(h.app.workerLoop.tick(id), /budget exceeded/);
+      const settled = (await h.app.store.tasks.get(id))!;
+      assert.equal(settled.status, "completed");
+      assert.ok(settled.result);
+      assert.equal(
+        readFileSync(join(settled.workspacePath, "pi-findings.md"), "utf8"),
+        "Pi work completed before budget exhaustion",
       );
     } finally {
       await h.close();

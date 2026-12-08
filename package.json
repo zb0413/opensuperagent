@@ -50,6 +50,7 @@
     "@earendil-works/pi-ai": "^1.5.2",
     "@earendil-works/pi-coding-agent": "^1.5.2",
     "@larksuiteoapi/node-sdk": "^1.76.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@prisma/client": "^6.5.0",
     "@rivet-dev/agentos-core": "^0.4.9",
     "@tomsun28/pizza": "0.5.2",

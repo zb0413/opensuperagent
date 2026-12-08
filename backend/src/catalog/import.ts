@@ -11,7 +11,7 @@ import { join, relative, dirname, extname, basename } from "node:path";
 import { parse as parseYaml } from "yaml";
 import type { Store } from "../storage/index.js";
 import type { WorkerDefinitionSpec } from "../types.js";
-import { validateWorkerTools } from "../worker/definition.js";
+import { validateWorkerMaxCalls, validateWorkerTools } from "../worker/definition.js";
 import { expandEnvReferences } from "../env.js";
 
 export function parseSkillFrontmatter(content: string): {
@@ -54,7 +54,9 @@ export function parseDefinitionFile(filePath: string): WorkerDefinitionSpec {
   const raw = readFileSync(filePath, "utf8");
   const parsed = (isYamlDefinition(filePath) ? parseYaml(raw) : JSON.parse(raw)) as WorkerDefinitionSpec;
   if (!parsed || typeof parsed !== "object") throw new Error(`Invalid worker definition: ${filePath}`);
-  return expandEnvReferences(parsed, filePath) as WorkerDefinitionSpec;
+  const expanded = expandEnvReferences(parsed, filePath) as WorkerDefinitionSpec;
+  validateWorkerMaxCalls(expanded);
+  return expanded;
 }
 
 export async function importDefinitionFile(
@@ -64,6 +66,7 @@ export async function importDefinitionFile(
   const spec = parseDefinitionFile(filePath);
   if (!spec.id || !spec.systemPrompt || !Array.isArray(spec.tools))
     throw new Error(`Invalid worker definition: ${filePath}`);
+  if (!Array.isArray(spec.skills)) spec.skills = [];
   validateWorkerTools(spec);
   await store.catalog.upsertDefinition(spec, true);
   return spec;
@@ -99,14 +102,22 @@ export async function importSkillDir(store: Store, skillDir: string): Promise<st
   return name;
 }
 
+export interface SeedImportDirs {
+  /** Absolute directory containing definition files; defaults to <seedRoot>/definitions. */
+  definitionsDir?: string;
+  /** Absolute directory containing skill directories; defaults to <seedRoot>/skills. */
+  skillsDir?: string;
+}
+
 export async function importSeed(
   store: Store,
   seedRoot: string,
+  dirs: SeedImportDirs = {},
 ): Promise<{ definitions: string[]; skills: string[] }> {
   const definitions: string[] = [];
   const skills: string[] = [];
 
-  const defDir = join(seedRoot, "definitions");
+  const defDir = dirs.definitionsDir ?? join(seedRoot, "definitions");
   if (existsSync(defDir)) {
     const candidates = readdirSync(defDir).filter(isDefinitionFile);
     const byBase = new Map<string, string>();
@@ -125,7 +136,7 @@ export async function importSeed(
     }
   }
 
-  const skillsDir = join(seedRoot, "skills");
+  const skillsDir = dirs.skillsDir ?? join(seedRoot, "skills");
   if (existsSync(skillsDir)) {
     for (const name of readdirSync(skillsDir)) {
       const dir = join(skillsDir, name);

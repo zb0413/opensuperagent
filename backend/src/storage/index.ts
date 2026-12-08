@@ -15,6 +15,7 @@ import { AgentReceiptRepo } from "./repos/agent-receipts.js";
 import { ChannelRouteRepo } from "./repos/channel-routes.js";
 import { JournalRepo } from "./repos/journal.js";
 import { ScheduleRepo, ScheduleOccurrenceRepo } from "./repos/schedules.js";
+import { AgentMemoryRepo } from "./repos/agent-memories.js";
 
 export { migrate, type PrismaLikeClient };
 
@@ -34,6 +35,7 @@ export class Store {
   readonly journal: JournalRepo;
   readonly schedules: ScheduleRepo;
   readonly scheduleOccurrences: ScheduleOccurrenceRepo;
+  readonly agentMemories: AgentMemoryRepo;
 
   constructor(readonly db: PrismaLikeClient) {
     this.triggers = new TriggerRepo();
@@ -51,6 +53,7 @@ export class Store {
     this.journal = new JournalRepo(db);
     this.schedules = new ScheduleRepo();
     this.scheduleOccurrences = new ScheduleOccurrenceRepo();
+    this.agentMemories = new AgentMemoryRepo();
   }
 
   static async open(config: AppConfig): Promise<Store> {

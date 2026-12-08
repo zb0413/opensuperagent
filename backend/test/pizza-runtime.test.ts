@@ -1,8 +1,12 @@
 import { it } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { pizzaHarness, submitResultCall } from "./helpers/pizza.js";
+import { setFixtureTeams } from "./helpers/harness.js";
 import { currentClient } from "../src/storage/client.js";
+import { AgentMemoryService } from "../src/memory/service.js";
 
 it("uses the actual Pizza SDK with persistent run receipts and complete tool telemetry", async () => {
   let calls = 0;
@@ -270,6 +274,70 @@ it("keeps pre-existing server operations in scheduling rather than delegating th
   }
 });
 
+it("persists memory tool calls and injects workspace memories", async () => {
+  let calls = 0;
+  const h = await pizzaHarness(() => {
+    calls += 1;
+    if (calls === 1)
+      return {
+        calls: [
+          {
+            name: "memory_save",
+            id: "memory-save",
+            args: {
+              key: "pizza.memory",
+              title: "Pizza memory",
+              content: "Deployment uses port 8080",
+              importance: 8,
+            },
+          },
+        ],
+      };
+    return {
+      calls: [
+        submitResultCall(
+          {
+            outcome: "completed",
+            notice: "Memory saved",
+            summary: "Memory tool verified",
+          },
+          "memory-finish",
+        ),
+      ],
+    };
+  });
+  try {
+    const id = await h.task();
+    const task = (await h.app.store.tasks.get(id))!;
+    const memory = new AgentMemoryService(h.app.store.agentMemories);
+    await memory.save({
+      workspaceKey: task.workspacePath,
+      key: "seed.memory",
+      title: "Seed memory",
+      content: "Seeded workspace fact",
+      source: "test",
+      importance: 7,
+    });
+
+    await h.app.workerLoop.tick(id);
+    const names = h.requests[0].tools.map((t: any) => t.function.name);
+    assert.ok(names.includes("memory_save"));
+    assert.equal(
+      (
+        await h.app.store.agentMemories.getByKey(
+          memory.resolveWorkspaceKey(task.workspacePath),
+          "pizza.memory",
+        )
+      )?.content,
+      "Deployment uses port 8080",
+    );
+    assert.match(JSON.stringify(h.requests[0].messages), /Seeded workspace fact/);
+    assert.match(JSON.stringify(h.requests[0].messages), /Workspace memory/);
+  } finally {
+    await h.close();
+  }
+});
+
 it("rejects invalid native CLI arguments before writes and only exposes native CLI", async () => {
   let calls = 0;
   const h = await pizzaHarness(() =>
@@ -281,7 +349,14 @@ it("rejects invalid native CLI arguments before writes and only exposes native C
     const id = await h.task("docs");
     await h.app.workerLoop.tick(id);
     const names = h.requests[0].tools.map((t: any) => t.function.name);
-    assert.deepEqual(names, ["cli"]);
+    assert.deepEqual(
+      names.filter(
+        (name: string) =>
+          !["memory_save", "memory_recall", "memory_delete"].includes(name),
+      ),
+      ["cli"],
+    );
+    assert.ok(names.includes("memory_save"));
     const { existsSync } = await import("node:fs");
     assert.equal(existsSync(h.app.paths.workspace(id) + "/bad.txt"), false);
     assert.equal((await h.app.store.runs.listIncomplete()).length, 0);
@@ -347,6 +422,69 @@ it("resets the per-Run call budget after an exhausted Pizza turn", async () => {
     await h.app.workerLoop.tick(id);
     assert.ok(h.requests.length > sent);
     assert.equal((await h.app.store.runs.listIncomplete()).length, 0);
+  } finally {
+    await h.close();
+  }
+});
+
+it("honors the configured per-Run model-call budget", async () => {
+  let round = 0;
+  const h = await pizzaHarness(
+    () => ({
+      calls: [
+        { name: "cli", args: { command: `_read missing-${++round}.txt` } },
+      ],
+    }),
+    (config) => {
+      setFixtureTeams(config, ["coding"]);
+      config.worker.max_calls = 2;
+    },
+  );
+  try {
+    const id = await h.task();
+    await assert.rejects(
+      h.app.workerLoop.tick(id),
+      /Model call budget exceeded \(2\)/,
+    );
+    assert.equal(h.requests.length, 2);
+  } finally {
+    await h.close();
+  }
+});
+
+it("persists completed work as artifacts when the budget is exhausted", async () => {
+  let round = 0;
+  const h = await pizzaHarness(
+    () => ({
+      calls: [
+        { name: "cli", args: { command: `_read missing-${++round}.txt` } },
+      ],
+    }),
+    (config) => {
+      setFixtureTeams(config, ["coding"]);
+      config.worker.max_calls = 1;
+    },
+  );
+  try {
+    const id = await h.task();
+    const task = (await h.app.store.tasks.get(id))!;
+    mkdirSync(join(task.workspacePath, "docs"), { recursive: true });
+    writeFileSync(
+      join(task.workspacePath, "docs", "partial-findings.md"),
+      "completed before budget exhaustion",
+    );
+    await assert.rejects(h.app.workerLoop.tick(id), /budget exceeded/);
+    const settled = (await h.app.store.tasks.get(id))!;
+    assert.equal(settled.status, "failed");
+    assert.ok(settled.result?.artifacts?.includes("docs/partial-findings.md"));
+    assert.match(settled.result!.summary, /模型调用预算已用尽/);
+    assert.equal(
+      readFileSync(
+        join(settled.workspacePath, "docs", "partial-findings.md"),
+        "utf8",
+      ),
+      "completed before budget exhaustion",
+    );
   } finally {
     await h.close();
   }

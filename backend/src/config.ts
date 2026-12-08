@@ -1,6 +1,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
+import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 import {
@@ -13,9 +14,19 @@ import {
   type Provider,
 } from "./settings/store.js";
 import { expandEnvReferences, splitEnvList } from "./env.js";
+import { McpServersSchema } from "./mcp/schema.js";
+import { loadTeams } from "./team/index.js";
+import type { TeamSpec, WorkerDefinitionSpec } from "./types.js";
 export type { ModelParams } from "./settings/store.js";
 
 export const DEFAULT_DATA_ROOT = "~/.opensuperagent";
+/** Backend package root; relative `teams_dir` paths resolve against it. */
+export const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+/** Per-Run model-call budget. Watchdog shares the Router budget. */
+export const DEFAULT_ROUTER_MAX_CALLS = 16;
+export const DEFAULT_WORKER_MAX_CALLS = 40;
+export type AgentOwner = "router" | "worker" | "watchdog";
 
 export function defaultConfigDir(): string {
   return join(homedir(), ".opensuperagent");
@@ -76,8 +87,14 @@ const ConfigSchema = z.object({
       model: z.string().optional(),
       // Role-level overrides merged over the provider's model parameters.
       model_params: ModelParamsSchema.prefault({}),
+      // Internal per-Run model-call budget (not an API rate limit).
+      max_calls: z.number().int().positive().default(DEFAULT_ROUTER_MAX_CALLS),
     })
-    .default({ instructions: "", model_params: {} }),
+    .default({
+      instructions: "",
+      model_params: {},
+      max_calls: DEFAULT_ROUTER_MAX_CALLS,
+    }),
   watchdog: z
     .object({
       agent_type: z.enum(["pizza", "pi"]).optional(),
@@ -91,6 +108,8 @@ const ConfigSchema = z.object({
       provider: z.string().optional(),
       model: z.string().optional(),
       model_params: ModelParamsSchema.prefault({}),
+      // Internal per-Run model-call budget (not an API rate limit).
+      max_calls: z.number().int().positive().default(DEFAULT_WORKER_MAX_CALLS),
     })
     .prefault({}),
   execution: z
@@ -131,8 +150,22 @@ const ConfigSchema = z.object({
   sources: z.array(SourceSchema).default([{ source: "console" }]),
   // Inbound channel settings used directly at runtime.
   connections: AdaptersSchema.optional(),
-  // Only worker definition ids listed here are enabled. Empty means none.
-  works: z.array(z.string()).default([]),
+  // Global MCP server registry. Worker definitions reference these by name.
+  // Secrets in env/headers accept ${ENV_VAR} references expanded below.
+  mcpServers: McpServersSchema.default([]),
+  // Team packs loaded by `init` / `serve`. Each sub-directory of teams_dir
+  // may provide a team.yml (id, description, triage, workers) together with
+  // definitions/ and skills/. Relative paths resolve against the backend
+  // package directory; absolute paths are used as-is.
+  teams_dir: z.string().min(1).default("teams"),
+  // Populated from team.yml files at loadConfig time; not read from YAML.
+  teams: z.array(z.object({
+    id: z.string().min(1),
+    description: z.string().min(1),
+    triage: z.string().min(1),
+    workers: z.array(z.string().min(1)).min(1),
+    root: z.string().optional(),
+  })).default([]),
   agent: z
     .object({
       // Legacy selector kept for compatibility; supervisor.agent_type is authoritative.
@@ -165,6 +198,20 @@ export function roleModelParams(config: AppConfig): {
     watchdog: config.watchdog.model_params,
     worker: config.worker.model_params,
   };
+}
+
+/**
+ * Resolve the internal per-Run model-call budget; Watchdog uses Router's.
+ * A worker definition may override the global worker budget for its own tasks.
+ */
+export function agentMaxCalls(
+  config: AppConfig,
+  owner: AgentOwner,
+  definition?: WorkerDefinitionSpec,
+): number {
+  if (owner === "worker" && definition?.max_calls !== undefined)
+    return definition.max_calls;
+  return owner === "worker" ? config.worker.max_calls : config.router.max_calls;
 }
 
 export function modelSeedFromConfig(config: AppConfig): {
@@ -253,6 +300,14 @@ export function loadConfig(configPath?: string): AppConfig {
         })
       : expanded;
   }
+  // MCP credentials and commands may contain ${ENV_VAR} references.
+  if (rawConfig.mcpServers !== undefined) {
+    rawConfig.mcpServers = expandEnvReferences(rawConfig.mcpServers, "mcpServers");
+  }
+  // Team directory path accepts ${ENV_VAR} / ${ENV_VAR:-fallback} references.
+  if (rawConfig.teams_dir !== undefined) {
+    rawConfig.teams_dir = expandEnvReferences(rawConfig.teams_dir, "teams_dir");
+  }
   // Role routes reference providers/models by name; expand their env refs too,
   // so configured routes can be resolved at runtime.
   for (const section of ["router", "watchdog", "worker"] as const) {
@@ -296,6 +351,10 @@ export function loadConfig(configPath?: string): AppConfig {
     }
     parsed.database.provider = provider;
   }
+  if (process.env.OPENSUPERAGENT_TEAMS_DIR) {
+    parsed.teams_dir = process.env.OPENSUPERAGENT_TEAMS_DIR;
+  }
+  parsed.teams = loadTeams(resolve(PACKAGE_ROOT, parsed.teams_dir)) as TeamSpec[];
 
   // Relative data_root resolves against the config file's directory so a
   // config in ~/.opensuperagent never depends on the launch directory.

@@ -31,6 +31,8 @@ database:
 
 router:
   instructions: ""
+  # Internal per-Run model-call budget, not an API rate limit; default 16.
+  # max_calls: 16                          # positive integer
   # Optional overrides; fall back to supervisor.agent_type / console routing.
   # agent_type: pizza                      # pizza | pi
   # provider: DeepSeek                     # provider name (or derived id)
@@ -42,6 +44,7 @@ router:
   #   samplingParams: { top_k: 20 }
 
 # Optional Watchdog overrides. Model falls back to the Router route when unset.
+# Watchdog shares router.max_calls as its per-Run model-call budget.
 # watchdog:
 #   agent_type: pizza                      # pizza | pi
 #   provider: DeepSeek
@@ -51,6 +54,9 @@ router:
 
 # Optional default Worker model route (worker definitions may override by profile).
 # worker:
+#   # Internal per-Run model-call budget, not an API rate limit; default 40.
+#   # A worker definition may override this value with its own `max_calls:`.
+#   max_calls: 40                         # positive integer
 #   provider: DeepSeek
 #   model: deepseek-flash                  # a name from that provider's models list
 #   model_params:
@@ -115,17 +121,37 @@ sources:
 #     callbackUrl: https://example.com/hooks/opensuperagent
 #     outboundSecret: "${WEBHOOK_OUTBOUND_SECRET}"
 
-# Worker whitelist. Only the definition ids listed here are started.
-# An empty list disables every worker.
-works:
-  - backend
-  - coding
-  - data
-  - docs
-  - frontend
-  - ops
-  - qa
-  - requirements-analysis
-  - research
-  - review
-  - triage
+# Global MCP server registry. Worker definitions reference servers by name and
+# may optionally restrict which discovered tools they can call:
+#   mcpServers: [filesystem]
+#   mcpTools:
+#     filesystem: [_read]        # omit a server key to allow all its tools
+# Tools are exposed to models as mcp__<server>__<tool>.
+# stdio servers run on the host process (not inside the AgentOS VM).
+# Use ${ENV_VAR} for tokens — never write plaintext secrets in this file.
+# mcpServers:
+#   - name: filesystem
+#     description: Local filesystem tools
+#     enabled: true
+#     transport:
+#       type: stdio
+#       command: npx
+#       args: ["-y", "@modelcontextprotocol/server-filesystem", "/workspace"]
+#       # cwd: /path/to/server
+#       # env:
+#       #   API_TOKEN: "${MCP_FILESYSTEM_TOKEN}"
+#   - name: remote-tools
+#     description: Remote HTTP MCP endpoint (Streamable HTTP)
+#     transport:
+#       type: http                  # http | sse
+#       url: https://mcp.example.com/mcp
+#       headers:
+#         Authorization: "Bearer ${MCP_REMOTE_TOKEN}"
+
+# Team packs used to load worker definitions and skills at init/serve.
+# Each subdirectory of teams_dir may provide a team.yml with:
+#   id, description, triage, workers
+# Definitions are read from <team>/definitions and skills from <team>/skills.
+# Paths are relative to the backend/ directory; absolute paths also work.
+# Override with OPENSUPERAGENT_TEAMS_DIR (or a ${VAR:-fallback} reference).
+teams_dir: teams

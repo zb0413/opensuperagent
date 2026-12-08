@@ -22,7 +22,9 @@ export function ConnectionsPage({
   onTask: (id: string) => void;
 }) {
   useLocale();
-  const sources = data.sources.filter((s) => s.id !== "watchdog");
+  const sources = data.sources.filter(
+    (s) => s.id !== "watchdog" && s.id !== "handoff",
+  );
   const [source, setSource] = useState("");
   const [messages, setMessages] = useState<InboundMessage[]>([]);
   const [total, setTotal] = useState(0);

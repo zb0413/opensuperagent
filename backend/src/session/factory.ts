@@ -1,5 +1,7 @@
-import type { SandboxConfig } from "../config.js";
+import type { AgentOwner, SandboxConfig } from "../config.js";
 import type { LlmConfig } from "../llm/types.js";
+import type { AgentMemoryService } from "../memory/service.js";
+import type { McpClientManager } from "../mcp/index.js";
 import type { AgentType, WorkerDefinitionSpec } from "../types.js";
 import type { FacadeFactory } from "./manager.js";
 import {
@@ -17,8 +19,13 @@ export interface AgentFactoryDeps {
   resolveModel: (owner: "router" | "worker" | "watchdog", profile?: string) => LlmConfig;
   resolveWorkerDefinition?: (def: WorkerDefinitionSpec) => LlmConfig;
   modelParams?: (owner: "router" | "worker" | "watchdog") => Partial<LlmConfig>;
+  /** Internal per-Run model-call budget; Watchdog shares the Router budget. */
+  maxCalls?: (owner: AgentOwner, definition?: WorkerDefinitionSpec) => number;
   routerSystemPrompt?: Parameters<typeof createPizzaFacadeFactory>[0]["routerSystemPrompt"];
   redact?: Parameters<typeof createPizzaFacadeFactory>[0]["redact"];
+  memory: AgentMemoryService;
+  /** Shared MCP connections; optional so existing/test factories stay unchanged. */
+  mcp?: McpClientManager;
   sandbox: SandboxConfig;
 }
 

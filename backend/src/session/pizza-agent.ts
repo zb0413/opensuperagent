@@ -2,7 +2,12 @@ import { mkdirSync } from "node:fs";
 import type { CliToolDetails, CliToolInput, ToolDefinition, ToolsOptionEntry } from "@tomsun28/pizza";
 import type { EventEmitter } from "node:events";
 import { dirname, join } from "node:path";
-import type { SandboxConfig } from "../config.js";
+import {
+  DEFAULT_ROUTER_MAX_CALLS,
+  DEFAULT_WORKER_MAX_CALLS,
+  type AgentOwner,
+  type SandboxConfig,
+} from "../config.js";
 import type { Store } from "../storage/index.js";
 import type { DataPaths } from "../paths.js";
 import type { RouterTools } from "../router/tools.js";
@@ -21,6 +26,15 @@ import {
 import { submitResultCommand } from "../worker/commands.js";
 import { validateWorkerTools } from "../worker/definition.js";
 import { validateToolArguments } from "../llm/tool-validation.js";
+import type { AgentMemoryService } from "../memory/service.js";
+import type { McpClientManager } from "../mcp/index.js";
+import {
+  MEMORY_CHAT_TOOLS,
+  executeMemoryTool,
+  isMemoryTool,
+  sanitizeMemoryToolArgs,
+  sanitizeMemoryToolResult,
+} from "../memory/tools.js";
 import { workerCliGuard } from "./native-worker-tools.js";
 import {
   createAgentOsCliCommands,
@@ -56,9 +70,6 @@ type EventStoreLike = {
   head_sequence?: number;
   [key: string]: unknown;
 };
-
-const ROUTER_MAX_CALLS = 16;
-const WORKER_MAX_CALLS = 40;
 
 // Pizza releases its advisory lock file but leaves its four process
 // listeners registered. Remove those exact callbacks when the facade closes.
@@ -127,8 +138,11 @@ export function createPizzaFacadeFactory(deps: {
   resolveModel: (owner: "router" | "worker" | "watchdog", profile?: string) => LlmConfig;
   resolveWorkerDefinition?: (def: WorkerDefinitionSpec) => LlmConfig;
   modelParams?: (owner: "router" | "worker" | "watchdog") => Partial<LlmConfig>;
+  maxCalls?: (owner: AgentOwner, definition?: WorkerDefinitionSpec) => number;
   routerSystemPrompt?: () => string | Promise<string>;
   redact?: (message: string) => string;
+  memory: AgentMemoryService;
+  mcp?: McpClientManager;
   sandbox: SandboxConfig;
 }): FacadeFactory {
   return async ({
@@ -149,7 +163,10 @@ export function createPizzaFacadeFactory(deps: {
     }
     const workDir = cwd ?? task?.workspacePath ?? deps.paths.root;
     const definition = inputDefinition ?? task?.definition;
-    if (definition) validateWorkerTools(definition);
+    if (definition)
+      validateWorkerTools(definition, {
+        registeredMcpServers: deps.mcp?.registeredNames(),
+      });
     const allowShell = definition?.cli?.allowShell ?? false;
     const skills = task
       ? pizza.loadSkillsFromDir({ dir: deps.paths.taskSkills(owner), source: "task" })
@@ -208,11 +225,14 @@ export function createPizzaFacadeFactory(deps: {
     };
     const model = resolveModel();
     const redact = (message: string) => deps.redact?.(message) ?? message;
-    const chatTools = isRouter
-      ? ROUTER_CHAT_TOOLS
-      : isWatchdog
-        ? WATCHDOG_CHAT_TOOLS
-        : [];
+    const chatTools = [
+      ...(isRouter
+        ? ROUTER_CHAT_TOOLS
+        : isWatchdog
+          ? WATCHDOG_CHAT_TOOLS
+          : []),
+      ...MEMORY_CHAT_TOOLS,
+    ];
 
     let activeRunId = "";
     let yielded = false;
@@ -221,7 +241,9 @@ export function createPizzaFacadeFactory(deps: {
     let aborted = false;
     let llmCalls = 0;
     let overBudget = false;
-    const maxCalls = isAgent ? ROUTER_MAX_CALLS : WORKER_MAX_CALLS;
+    const maxCalls = isAgent
+      ? (deps.maxCalls?.("router") ?? DEFAULT_ROUTER_MAX_CALLS)
+      : (deps.maxCalls?.("worker", definition) ?? DEFAULT_WORKER_MAX_CALLS);
     const controlTools: ToolDefinition[] = chatTools.map((tool) => ({
       name: tool.function.name,
       label: tool.function.name,
@@ -229,6 +251,16 @@ export function createPizzaFacadeFactory(deps: {
       parameters: pizza.Type.Unsafe(tool.function.parameters),
       async execute(toolCallId, params) {
         const args = (params ?? {}) as Record<string, unknown>;
+        if (isMemoryTool(tool.function.name)) {
+          return await executeMemoryTool({
+            name: tool.function.name,
+            args,
+            service: deps.memory,
+            workspaceKey: workDir,
+            sessionId: session.id,
+            runId: activeRunId,
+          });
+        }
         const result = await executeRouterTool({
           tools: deps.routerTools,
           store: deps.store,
@@ -244,6 +276,25 @@ export function createPizzaFacadeFactory(deps: {
         };
       },
     }));
+    const mcpTools: ToolDefinition[] = deps.mcp
+      ? deps.mcp.toolsFor(definition).map((tool) => ({
+          name: tool.exposedName,
+          label: tool.exposedName,
+          description: `[MCP:${tool.server}] ${tool.description ?? tool.name}`,
+          parameters: pizza.Type.Unsafe(tool.inputSchema),
+          async execute(_toolCallId, params) {
+            const text = await deps.mcp!.callTool(
+              tool.exposedName,
+              (params ?? {}) as Record<string, unknown>,
+            );
+            return {
+              details: { server: tool.server, tool: tool.name, result: text },
+              content: [{ type: "text", text }],
+            };
+          },
+        }))
+      : [];
+
     const agentOsCommands = sandbox && operations
       ? createAgentOsCliCommands({
           operations,
@@ -319,7 +370,9 @@ export function createPizzaFacadeFactory(deps: {
       };
     }
     controlTools.forEach((tool) => guardTool(tool));
+    mcpTools.forEach((tool) => guardTool(tool));
 
+    let dynamicSystemPrompt = systemPrompt ?? "";
     const created = await createSessionWithCleanup(pizza, {
       cwd: workDir,
       agentDir,
@@ -331,6 +384,7 @@ export function createPizzaFacadeFactory(deps: {
       settingsManager: pizza.SettingsManager.inMemory({}),
       resourceLoaderOptions: {
         systemPrompt: systemPrompt ?? "",
+        systemPromptOverride: (base) => dynamicSystemPrompt || base,
         noExtensions: true,
         noBuiltinExtensions: true,
         noSkills: true,
@@ -344,7 +398,7 @@ export function createPizzaFacadeFactory(deps: {
       thinkingLevel: "off",
       tools,
       shell: allowShell && operations ? { operations: operations.bash } : undefined,
-      customTools: controlTools,
+      customTools: [...controlTools, ...mcpTools],
       safeModeDefault: false,
       approvalUi: false,
       isMainAgent: false,
@@ -409,32 +463,37 @@ export function createPizzaFacadeFactory(deps: {
             });
           break;
         }
-        case "TOOL_EXECUTION_START":
+        case "TOOL_EXECUTION_START": {
+          const toolName = String(payload.tool_name ?? "tool");
           deps.events.emit({
             scope: owner,
             kind: "tool",
-            summary: String(payload.tool_name ?? "tool"),
+            summary: toolName,
             payload: {
               runId: activeRunId,
               toolCallId: payload.tool_call_id,
-              args: payload.arguments,
+              args: sanitizeMemoryToolArgs(toolName, payload.arguments),
             },
           });
           break;
-        case "TOOL_EXECUTION_END":
+        }
+        case "TOOL_EXECUTION_END": {
+          const toolName = String(payload.tool_name ?? "tool");
+          const logged = sanitizeMemoryToolResult(toolName, toolResult(payload));
           deps.events.emit({
             scope: owner,
             kind: "tool_result",
-            summary: `${String(payload.tool_name ?? "tool")} → ${redact(summarize(toolResult(payload)))}`,
+            summary: `${toolName} → ${redact(summarize(logged))}`,
             payload: {
               runId: activeRunId,
               toolCallId: payload.tool_call_id,
               isError: !!payload.is_error,
-              details: payload.details,
-              result: toolResult(payload),
+              details: isMemoryTool(toolName) ? undefined : payload.details,
+              result: logged,
             },
           });
           break;
+        }
         case "AGENT_ERROR":
           deps.events.emit({
             scope: owner,
@@ -467,8 +526,19 @@ export function createPizzaFacadeFactory(deps: {
         // Snapshot credentials and model once per Run, including reused sessions.
         const runModel = resolveModel();
         facade.setModel(runModel, "off");
-        if (isRouter && deps.routerSystemPrompt)
-          facade.systemPrompt = await deps.routerSystemPrompt();
+        const basePrompt =
+          isRouter && deps.routerSystemPrompt
+            ? await deps.routerSystemPrompt()
+            : (systemPrompt ?? "");
+        const memoryBlock = await deps.memory.buildPromptBlock({
+          workspaceKey: workDir,
+        });
+        dynamicSystemPrompt = memoryBlock
+          ? `${basePrompt}\n\n${memoryBlock}`.trim()
+          : basePrompt;
+        if (!facade.resourceLoader)
+          throw new Error("Pizza resource loader is unavailable");
+        await facade.resourceLoader.reload();
         activeRunId = active.id;
         tagging.beginRun(active.id);
         deps.events.emit({

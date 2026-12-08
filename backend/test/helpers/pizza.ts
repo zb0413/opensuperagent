@@ -5,7 +5,13 @@ import type { ServerResponse } from "node:http";
 import { App } from "../../src/app.js";
 import { loadConfig } from "../../src/config.js";
 import { importSeed } from "../../src/catalog/index.js";
-import { httpServer, jsonBody, removeTempDir } from "./harness.js";
+import {
+  FIXTURE_WORKS,
+  httpServer,
+  jsonBody,
+  removeTempDir,
+  setFixtureTeams,
+} from "./harness.js";
 
 process.env.OPENSUPERAGENT_AGENTOS_TEST_MODE = "1";
 
@@ -59,6 +65,7 @@ export async function pizzaHarness(
   const dir = mkdtempSync(join(tmpdir(), "osa-pizza-test-"));
   const config = loadConfig(resolve("config.example.yaml"));
   config.instance.data_root = dir;
+  setFixtureTeams(config, FIXTURE_WORKS);
   configure?.(config);
   config.providers = [
     {
@@ -77,7 +84,7 @@ export async function pizzaHarness(
   config.worker.model = "worker-a";
   const create = async () => await App.create(config);
   const app = await create();
-  await importSeed(app.store, resolve("seed"));
+  await importSeed(app.store, resolve("teams/seed"));
   const task = async (definition = "coding", objective = "Pizza verification") => {
     const trigger = (await app.submitConsole({ text: objective })).trigger;
     return (await app.routerTools.startTask({

@@ -3,6 +3,7 @@ import type { Prisma } from "../../generated/prisma-sqlite/index.js";
 import type {
   SubscriptionRole,
   Task,
+  TaskAnswer,
   TaskResult,
   TaskStatus,
   WorkerDefinitionSpec,
@@ -153,6 +154,22 @@ export class TaskRepo {
       data: { status: to, result: JSON.stringify(result), updatedAt: nowIso() },
     });
     return res.count > 0;
+  }
+
+  /** Persist structured answers and the requirement text they produce. */
+  async saveAnswers(
+    id: string,
+    answers: TaskAnswer[],
+    objective: string,
+  ): Promise<Task | null> {
+    const task = await this.get(id);
+    if (!task || task.status !== "waiting" || !task.result) return null;
+    const result: TaskResult = { ...task.result, answers };
+    const res = await currentClient().task.updateMany({
+      where: { id, status: "waiting" },
+      data: { objective, result: JSON.stringify(result), updatedAt: nowIso() },
+    });
+    return res.count > 0 ? { ...task, objective, result } : null;
   }
 
   async list(filter?: { status?: TaskStatus }): Promise<Task[]> {

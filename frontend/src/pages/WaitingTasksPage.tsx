@@ -7,7 +7,13 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
-import { api, type Overview, type TaskFlow } from "../api";
+import {
+  api,
+  type Overview,
+  type TaskAnswer,
+  type TaskFlow,
+  type TaskQuestion,
+} from "../api";
 import {
   ArrowUpRightIcon,
   CaretRightIcon,
@@ -89,7 +95,11 @@ export function WaitingTasksPage({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState("");
+  const [answers, setAnswers] = useState<Record<string, string | string[]>>({});
+  const [submittingAnswers, setSubmittingAnswers] = useState(false);
+  const [answersSubmitted, setAnswersSubmitted] = useState(false);
   const [sending, setSending] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [flow, setFlow] = useState<TaskFlow | null>(null);
   const [loadedId, setLoadedId] = useState("");
   const [error, setError] = useState("");
@@ -100,6 +110,12 @@ export function WaitingTasksPage({
       ? selectedId
       : (waitingTasks[0]?.id ?? null);
   const selected = waitingTasks.find((task) => task.id === activeId) ?? null;
+  const questions: TaskQuestion[] = selected?.result?.questions ?? [];
+  const hasQuestions = questions.length > 0;
+  const answersReady =
+    !hasQuestions ||
+    answersSubmitted ||
+    (selected?.result?.answers?.length ?? 0) > 0;
   const visibleFlow = flow?.task.id === activeId ? flow : null;
   const loading = !!activeId && loadedId !== activeId;
   const timeline = visibleFlow ? buildTimeline(visibleFlow) : [];
@@ -156,6 +172,52 @@ export function WaitingTasksPage({
     }
   }
 
+  async function submitAnswers() {
+    if (!activeId || submittingAnswers || !questions.length) return;
+    const missing = questions.find(
+      (question) =>
+        question.required &&
+        !(Array.isArray(answers[question.id])
+          ? (answers[question.id] as string[]).length
+          : String(answers[question.id] ?? "").trim()),
+    );
+    if (missing) {
+      notify(tr("waiting.answerRequired", { v0: missing.prompt }), true);
+      return;
+    }
+    const payload: TaskAnswer[] = questions
+      .map((question) => ({ id: question.id, value: answers[question.id] }))
+      .filter((answer): answer is TaskAnswer => answer.value !== undefined);
+    setSubmittingAnswers(true);
+    try {
+      await api.answer(activeId, payload);
+      setAnswersSubmitted(true);
+      notify(tr("waiting.answersSaved"));
+      setFlow(await api.flow(activeId));
+      await refresh();
+    } catch (e) {
+      notify(e instanceof Error ? e.message : String(e), true);
+    } finally {
+      setSubmittingAnswers(false);
+    }
+  }
+
+  async function confirm() {
+    if (!activeId || confirming || sending || !answersReady) return;
+    setConfirming(true);
+    try {
+      const result = await api.handoff(activeId);
+      notify(
+        result.created ? tr("waiting.forwarded") : tr("waiting.alreadyForwarded"),
+      );
+      await refresh();
+    } catch (e) {
+      notify(e instanceof Error ? e.message : String(e), true);
+    } finally {
+      setConfirming(false);
+    }
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (
       event.key === "Enter" &&
@@ -206,6 +268,8 @@ export function WaitingTasksPage({
                 onClick={() => {
                   setSelectedId(task.id);
                   setDraft("");
+                  setAnswers({});
+                  setAnswersSubmitted((task.result?.answers?.length ?? 0) > 0);
                 }}
               >
                 <span className="aichat-session-top">
@@ -263,6 +327,93 @@ export function WaitingTasksPage({
                 <div className="waiting-question">
                   <h3>{tr("waiting.askTitle")}</h3>
                   <p>{selected.result?.notice || tr("waiting.askFallback")}</p>
+                  {hasQuestions && (
+                    <div className="waiting-questions">
+                      {questions.map((question) => (
+                        <div className="waiting-question-item" key={question.id}>
+                          <strong>
+                            {question.prompt}
+                            {question.required && (
+                              <span className="waiting-required"> *</span>
+                            )}
+                          </strong>
+                          {question.type === "single" && (
+                            <div className="waiting-options">
+                              {(question.options ?? []).map((option) => (
+                                <label className="waiting-option" key={option}>
+                                  <input
+                                    type="radio"
+                                    name={`question-${question.id}`}
+                                    checked={answers[question.id] === option}
+                                    onChange={() =>
+                                      setAnswers((current) => ({
+                                        ...current,
+                                        [question.id]: option,
+                                      }))
+                                    }
+                                  />
+                                  <span>{option}</span>
+                                </label>
+                              ))}
+                            </div>
+                          )}
+                          {question.type === "multi" && (
+                            <div className="waiting-options">
+                              {(question.options ?? []).map((option) => (
+                                <label className="waiting-option" key={option}>
+                                  <input
+                                    type="checkbox"
+                                    checked={((answers[question.id] as string[]) ?? []).includes(option)}
+                                    onChange={(event) => {
+                                      const current = (answers[question.id] as string[]) ?? [];
+                                      setAnswers((all) => ({
+                                        ...all,
+                                        [question.id]: event.target.checked
+                                          ? [...current, option]
+                                          : current.filter((item) => item !== option),
+                                      }));
+                                    }}
+                                  />
+                                  <span>{option}</span>
+                                </label>
+                              ))}
+                            </div>
+                          )}
+                          {question.type === "text" && (
+                            <textarea
+                              value={String(answers[question.id] ?? "")}
+                              onChange={(event) =>
+                                setAnswers((current) => ({
+                                  ...current,
+                                  [question.id]: event.target.value,
+                                }))
+                              }
+                              placeholder={
+                                question.placeholder ?? tr("waiting.answerPlaceholder")
+                              }
+                              rows={2}
+                              aria-label={question.prompt}
+                            />
+                          )}
+                        </div>
+                      ))}
+                      <div className="waiting-answers-actions">
+                        <Button
+                          disabled={submittingAnswers || answersSubmitted}
+                          onClick={() => void submitAnswers()}
+                        >
+                          {submittingAnswers ? (
+                            <CircleNotchIcon className="spin" />
+                          ) : (
+                            <PaperPlaneTiltIcon />
+                          )}
+                          {answersSubmitted
+                            ? tr("waiting.answersSaved")
+                            : tr("waiting.submitAnswers")}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                   <span className="inline-meta">
                     <SourceIcon source={selected.source} size={15} />
                     {sourceName(selected.source)}
@@ -276,6 +427,28 @@ export function WaitingTasksPage({
                     {time(selected.updatedAt, true)}
                   </span>
                 </div>
+                {selected.result?.handoff && (
+                  <div className="waiting-confirm">
+                    <p className="muted">
+                      {answersReady
+                        ? tr("waiting.confirmHint")
+                        : tr("waiting.confirmAfterAnswers")}
+                    </p>
+                    <Button
+                      disabled={confirming || sending || !answersReady}
+                      onClick={() => void confirm()}
+                    >
+                      {confirming ? (
+                        <CircleNotchIcon className="spin" />
+                      ) : (
+                        <ArrowUpRightIcon />
+                      )}
+                      {confirming
+                        ? tr("waiting.confirming")
+                        : tr("waiting.confirm")}
+                    </Button>
+                  </div>
+                )}
                 {error && (
                   <div className="error-banner" role="alert">
                     {error}
@@ -325,27 +498,29 @@ export function WaitingTasksPage({
                   );
                 })}
               </div>
-              <form className="aichat-composer" onSubmit={(event) => void send(event)}>
-                <textarea
-                  value={draft}
-                  onChange={(event) => setDraft(event.target.value)}
-                  onKeyDown={onKeyDown}
-                  placeholder={tr("waiting.replyPlaceholder")}
-                  aria-label={tr("waiting.reply")}
-                  rows={3}
-                />
-                <div className="aichat-composer-foot">
-                  <span>{tr("aichat.sendHint")}</span>
-                  <Button type="submit" disabled={sending || !draft.trim()}>
-                    {sending ? (
-                      <CircleNotchIcon className="spin" />
-                    ) : (
-                      <PaperPlaneTiltIcon />
-                    )}
-                    {sending ? tr("aichat.sending") : tr("waiting.reply")}
-                  </Button>
-                </div>
-              </form>
+              {!hasQuestions && (
+                <form className="aichat-composer" onSubmit={(event) => void send(event)}>
+                  <textarea
+                    value={draft}
+                    onChange={(event) => setDraft(event.target.value)}
+                    onKeyDown={onKeyDown}
+                    placeholder={tr("waiting.replyPlaceholder")}
+                    aria-label={tr("waiting.reply")}
+                    rows={3}
+                  />
+                  <div className="aichat-composer-foot">
+                    <span>{tr("aichat.sendHint")}</span>
+                    <Button type="submit" disabled={sending || !draft.trim()}>
+                      {sending ? (
+                        <CircleNotchIcon className="spin" />
+                      ) : (
+                        <PaperPlaneTiltIcon />
+                      )}
+                      {sending ? tr("aichat.sending") : tr("waiting.reply")}
+                    </Button>
+                  </div>
+                </form>
+              )}
             </>
           )}
         </section>

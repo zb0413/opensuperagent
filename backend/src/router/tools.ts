@@ -6,7 +6,14 @@ import type { GoalWorkspaceService } from "../execution/goal-workspace.js";
 import type { WorkspaceManager } from "../execution/workspace.js";
 import { createTaskForTrigger } from "../tasks/create.js";
 import { readTriggerPayload } from "../ingress/text.js";
-import type { Task, WorkerDefinitionSpec } from "../types.js";
+import { isPendingToolAction } from "../storage/repos/tool-actions.js";
+import type { Task, TeamSpec, ToolAction, WorkerDefinitionSpec } from "../types.js";
+
+const STALE_CLAIM_MS = 60_000;
+const CLAIM_WAIT_INTERVAL_MS = 50;
+const CLAIM_WAIT_TIMEOUT_MS = 60_000;
+
+type StartTaskResult = { taskId: string; created: boolean };
 
 /** Router side-effecting tools, idempotent via tool_actions. */
 export class RouterTools {
@@ -21,6 +28,7 @@ export class RouterTools {
     ) => void | Promise<void>,
     private readonly isWorkerEnabled: WorkerPredicate = () => true,
     private readonly goalWorkspaces?: GoalWorkspaceService,
+    private readonly teams: readonly TeamSpec[] = [],
   ) {}
 
   async listTasks(): Promise<Task[]> {
@@ -40,112 +48,216 @@ export class RouterTools {
     toolCallId: string;
     runId: string;
     triggerIds: string[];
-    definition: string;
+    /** Team id; when supplied, definition defaults to that team's triage. */
+    team?: string;
+    definition?: string;
     objective: string;
     ownerId?: string;
     sourceTaskId?: string | null;
     parentTaskId?: string | null;
     traceId?: string;
     handoffTriggerId?: string | null;
-  }): Promise<{ taskId: string; created: boolean }> {
-    const existing = await this.store.toolActions.get(input.sessionId, input.toolCallId);
-    if (existing) return existing.result as { taskId: string; created: boolean };
+    /** Task whose completed artifacts must be copied into the new workspace. */
+    copyArtifactsFrom?: string;
+  }): Promise<StartTaskResult> {
+    // Claim the tool call before any expensive work. The unique key on
+    // tool_actions serializes concurrent callers even across processes.
+    const claim = await this.claimStartTask(input);
+    if (!claim.created) {
+      const result = claim.action.result as StartTaskResult | undefined;
+      if (result && typeof result.taskId === "string") return result;
+      return this.waitForClaimedTask(input);
+    }
 
-    for (const tid of input.triggerIds) {
-      const prior = await this.findTaskForTrigger(tid);
-      if (prior) {
-        const result = { taskId: prior.id, created: false };
-        await this.store.toolActions.recordOrGet({
-          sessionId: input.sessionId,
-          toolCallId: input.toolCallId,
-          runId: input.runId,
-          tool: "start_task",
-          result,
+    try {
+      for (const tid of input.triggerIds) {
+        const prior = await this.findTaskForTrigger(tid);
+        if (prior) {
+          const result: StartTaskResult = { taskId: prior.id, created: false };
+          await this.store.toolActions.settle(
+            input.sessionId,
+            input.toolCallId,
+            result,
+          );
+          return result;
+        }
+      }
+
+      const team = input.team
+        ? this.teams.find((candidate) => candidate.id === input.team)
+        : undefined;
+      if (input.team && !team)
+        throw new Error(`Unknown team: ${input.team}`);
+      const definitionId = input.definition ?? team?.triage;
+      if (!definitionId)
+        throw new Error("start_task requires a definition or a team");
+      if (team && !team.workers.includes(definitionId))
+        throw new Error(
+          `Worker "${definitionId}" is not a member of team "${team.id}"`,
+        );
+
+      const def = await this.store.catalog.getDefinition(definitionId);
+      const activeDefs = await this.store.catalog.listActiveDefinitions();
+      if (!def || !activeDefs.some((d) => d.id === definitionId)) {
+        throw new Error(`Unknown or inactive worker definition: ${definitionId}`);
+      }
+      if (!this.isWorkerEnabled(definitionId)) {
+        throw new Error(
+          `Worker definition not enabled by team workers: ${definitionId}`,
+        );
+      }
+      // Snapshot the team scope into the triage definition so its second-level
+      // dispatch only considers members of the selected team.
+      const scopedDef: WorkerDefinitionSpec =
+        team && definitionId === team.triage
+          ? {
+              ...def,
+              systemPrompt: `${def.systemPrompt}\n\nTeam scope (id=${team.id}): only dispatch to these workers: ${team.workers.filter((id) => id !== team.triage).join(", ")}. Never dispatch outside this team.`,
+            }
+          : def;
+
+      const primaryTriggerId = input.triggerIds[0];
+      if (!primaryTriggerId) throw new Error("start_task requires at least one triggerId");
+      const primary = (await this.store.triggers.get(primaryTriggerId))!;
+
+      const payload = readTriggerPayload(this.paths, primary);
+      const handoff =
+        payload?.handoff && typeof payload.handoff === "object"
+          ? (payload.handoff as Record<string, unknown>)
+          : null;
+      const lineage = {
+        sourceTaskId:
+          input.sourceTaskId ??
+          (typeof handoff?.sourceTaskId === "string" ? handoff.sourceTaskId : null),
+        parentTaskId:
+          input.parentTaskId ??
+          (typeof handoff?.parentTaskId === "string" ? handoff.parentTaskId : null),
+        traceId:
+          input.traceId ??
+          (typeof handoff?.traceId === "string" ? handoff.traceId : undefined),
+        handoffTriggerId:
+          input.handoffTriggerId ?? (handoff ? primary.id : null),
+        handoffArtifactPath:
+          handoff && typeof handoff.artifactPath === "string"
+            ? handoff.artifactPath
+            : null,
+        copyArtifactsFrom:
+          input.copyArtifactsFrom ??
+          (handoff && typeof handoff.continueFromTaskId === "string"
+            ? handoff.continueFromTaskId
+            : handoff && typeof handoff.copyArtifactsFrom === "string"
+              ? handoff.copyArtifactsFrom
+              : null),
+      };
+
+      const conversation = !handoff && primary.threadId
+        ? await this.store.tasks.findOpenByThread(primary.threadId)
+        : [];
+      const previous = conversation.length === 1 ? conversation[0] : undefined;
+      if (previous && primary.createdAt <= previous.createdAt) {
+        await this.store.transaction(async () => {
+          for (const triggerId of input.triggerIds)
+            await this.store.inbox.insertOrGet({ target: previous.id, triggerId });
         });
+        const result: StartTaskResult = { taskId: previous.id, created: false };
+        await this.store.toolActions.settle(
+          input.sessionId,
+          input.toolCallId,
+          result,
+        );
         return result;
       }
-    }
 
-    const def = await this.store.catalog.getDefinition(input.definition);
-    const activeDefs = await this.store.catalog.listActiveDefinitions();
-    if (!def || !activeDefs.some((d) => d.id === input.definition)) {
-      throw new Error(`Unknown or inactive worker definition: ${input.definition}`);
-    }
-    if (!this.isWorkerEnabled(input.definition)) {
-      throw new Error(`Worker definition disabled by config.works: ${input.definition}`);
-    }
-
-    const primaryTriggerId = input.triggerIds[0];
-    if (!primaryTriggerId) throw new Error("start_task requires at least one triggerId");
-    const primary = (await this.store.triggers.get(primaryTriggerId))!;
-
-    const payload = readTriggerPayload(this.paths, primary);
-    const handoff =
-      payload?.handoff && typeof payload.handoff === "object"
-        ? (payload.handoff as Record<string, unknown>)
-        : null;
-    const lineage = {
-      sourceTaskId:
-        input.sourceTaskId ??
-        (typeof handoff?.sourceTaskId === "string" ? handoff.sourceTaskId : null),
-      parentTaskId:
-        input.parentTaskId ??
-        (typeof handoff?.parentTaskId === "string" ? handoff.parentTaskId : null),
-      traceId:
-        input.traceId ??
-        (typeof handoff?.traceId === "string" ? handoff.traceId : undefined),
-      handoffTriggerId:
-        input.handoffTriggerId ?? (handoff ? primary.id : null),
-      handoffArtifactPath:
-        handoff && typeof handoff.artifactPath === "string"
-          ? handoff.artifactPath
-          : null,
-    };
-
-    const conversation = !handoff && primary.threadId
-      ? await this.store.tasks.findOpenByThread(primary.threadId)
-      : [];
-    const previous = conversation.length === 1 ? conversation[0] : undefined;
-    if (previous && primary.createdAt <= previous.createdAt) {
-      await this.store.transaction(async () => {
-        for (const triggerId of input.triggerIds)
-          await this.store.inbox.insertOrGet({ target: previous.id, triggerId });
-        await this.store.toolActions.recordOrGet({
-          sessionId: input.sessionId,
-          toolCallId: input.toolCallId,
-          runId: input.runId,
-          tool: "start_task",
-          result: { taskId: previous.id, created: false },
+      const objective =
+        handoff && typeof payload?.text === "string" ? payload.text : input.objective;
+      const result = await this.store.transaction(async () => {
+        const task = await this.createTaskRecord({
+          ownerId: input.ownerId ?? primary.actorId ?? "owner",
+          objective,
+          definition: scopedDef,
+          originTriggerId: primaryTriggerId,
+          ...lineage,
         });
+        if (primary.threadId)
+          await this.store.tasks.addSubscription(task.id, primary.threadId, "executor");
+        for (const tid of input.triggerIds)
+          await this.store.inbox.insertOrGet({ target: task.id, triggerId: tid });
+        return { taskId: task.id, created: true } satisfies StartTaskResult;
       });
-      return { taskId: previous.id, created: false };
+
+      await this.store.toolActions.settle(
+        input.sessionId,
+        input.toolCallId,
+        result,
+      );
+      return result;
+    } catch (error) {
+      await this.store.toolActions
+        .release(input.sessionId, input.toolCallId)
+        .catch(() => {});
+      throw error;
     }
+  }
 
-    const objective =
-      handoff && typeof payload?.text === "string" ? payload.text : input.objective;
-    const result = await this.store.transaction(async () => {
-      const task = await this.createTaskRecord({
-        ownerId: input.ownerId ?? primary.actorId ?? "owner",
-        objective,
-        definition: def,
-        originTriggerId: primaryTriggerId,
-        ...lineage,
-      });
-      if (primary.threadId)
-        await this.store.tasks.addSubscription(task.id, primary.threadId, "executor");
-      for (const tid of input.triggerIds)
-        await this.store.inbox.insertOrGet({ target: task.id, triggerId: tid });
-      return { taskId: task.id, created: true };
-    });
-
-    await this.store.toolActions.recordOrGet({
+  private async claimStartTask(input: {
+    sessionId: string;
+    toolCallId: string;
+    runId: string;
+  }): Promise<{ action: ToolAction; created: boolean }> {
+    const claimInput = {
       sessionId: input.sessionId,
       toolCallId: input.toolCallId,
       runId: input.runId,
       tool: "start_task",
-      result,
-    });
-    return result;
+    };
+    let claim = await this.store.toolActions.claim(claimInput);
+    if (!claim.created && isPendingToolAction(claim.action)) {
+      const age = Date.now() - Date.parse(claim.action.createdAt);
+      if (Number.isFinite(age) && age > STALE_CLAIM_MS) {
+        await this.store.toolActions.release(input.sessionId, input.toolCallId);
+        claim = await this.store.toolActions.claim(claimInput);
+      }
+    }
+    return claim;
+  }
+
+  private async waitForClaimedTask(input: {
+    sessionId: string;
+    toolCallId: string;
+    triggerIds: string[];
+  }): Promise<StartTaskResult> {
+    const deadline = Date.now() + CLAIM_WAIT_TIMEOUT_MS;
+    while (true) {
+      const action = await this.store.toolActions.get(
+        input.sessionId,
+        input.toolCallId,
+      );
+      if (!action) {
+        throw new Error(`start_task claim ${input.toolCallId} was released`);
+      }
+      if (!isPendingToolAction(action)) {
+        const result = action.result as StartTaskResult | undefined;
+        if (result && typeof result.taskId === "string") return result;
+        throw new Error(`Invalid start_task result for ${input.toolCallId}`);
+      }
+
+      for (const tid of input.triggerIds) {
+        const prior = await this.findTaskForTrigger(tid);
+        if (prior) {
+          const result: StartTaskResult = { taskId: prior.id, created: false };
+          await this.store.toolActions.settle(
+            input.sessionId,
+            input.toolCallId,
+            result,
+          );
+          return result;
+        }
+      }
+      if (Date.now() >= deadline) {
+        throw new Error(`Timed out waiting for start_task ${input.toolCallId}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, CLAIM_WAIT_INTERVAL_MS));
+    }
   }
 
   async sendToTask(input: {
@@ -281,6 +393,7 @@ export class RouterTools {
     traceId?: string;
     handoffTriggerId?: string | null;
     handoffArtifactPath?: string | null;
+    copyArtifactsFrom?: string | null;
   }): Promise<Task> {
     return createTaskForTrigger({
       store: this.store,

@@ -38,7 +38,7 @@ async function main() {
   config.router.instructions =
     "Three independent catalog validation requests arrive together. Create one separate Task for each input using its explicitly named Worker. Preserve every concrete acceptance check. Do not answer instead of dispatching. Do not merge inputs.";
   const app = await App.create(config, { legacyLlm: null });
-  await importSeed(app.store, resolve("seed"));
+  await importSeed(app.store, resolve("teams/seed"));
   for (const [id, llm, model] of [
     ["router", router, router.routerModel],
     ["worker", worker, worker.workerModel],

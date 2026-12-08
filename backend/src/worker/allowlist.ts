@@ -3,7 +3,7 @@ import type { WorkerDefinitionSpec } from "../types.js";
 /** Predicate that reports whether a worker definition id is enabled. */
 export type WorkerPredicate = (id: string) => boolean;
 
-/** Build an O(1) lookup predicate from the configured `works` list. */
+/** Build an O(1) lookup predicate from an enabled worker id list. */
 export function createWorkerAllowlist(works: readonly string[]): WorkerPredicate {
   const allowed = new Set(works);
   return (id) => allowed.has(id);

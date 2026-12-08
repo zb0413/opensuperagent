@@ -6,6 +6,9 @@ import { pizzaHarness, submitResultCall } from "./helpers/pizza.js";
 import { currentClient } from "../src/storage/client.js";
 
 const cli = (command: string) => ({ name: "cli", args: { command } });
+const memoryTools = new Set(["memory_save", "memory_recall", "memory_delete"]);
+const modelToolNames = (tools: { function: { name: string } }[]) =>
+  tools.map((tool) => tool.function.name).filter((name) => !memoryTools.has(name));
 const results = async (h: Awaited<ReturnType<typeof pizzaHarness>>, id: string) =>
   (await h.app.events.list(id)).filter((event) => event.kind === "tool_result");
 
@@ -17,7 +20,7 @@ it("exposes only Pizza's native CLI schema for all snapshotted Worker command li
       await h.app.store.catalog.upsertDefinition({ ...definition, tools: [] });
       await h.app.workerLoop.tick(id);
       const sent = h.requests.at(-1).tools;
-      assert.deepEqual(sent.map((tool: any) => tool.function.name).sort(), ["cli"]);
+      assert.deepEqual(modelToolNames(sent).sort(), ["cli"]);
       const schema = sent[0].function.parameters;
       assert.deepEqual(schema.required, ["command"]);
       assert.deepEqual(Object.keys(schema.properties).sort(), ["command", "timeout"]);
@@ -221,8 +224,8 @@ it("uses the command allowlist while CLI remains the only model tool", async () 
     writeFileSync(join(h.app.paths.workspace(id), "native.txt"), "first\nsecond\nthird\n");
     await h.app.workerLoop.tick(id);
     assert.deepEqual((await h.app.store.tasks.get(id))!.definition.tools, ["_read"]);
-    const [tool] = h.requests[0].tools;
-    assert.equal(h.requests[0].tools.length, 1);
+    const tool = h.requests[0].tools.find((entry: any) => entry.function.name === "cli");
+    assert.equal(modelToolNames(h.requests[0].tools).length, 1);
     assert.equal(tool.function.name, "cli");
     assert.match(tool.function.description, /_read, _submit_result/);
     assert.doesNotMatch(tool.function.description, /_write|_edit|_skill/);
@@ -249,7 +252,7 @@ it("always registers _submit_result even when no ordinary command is permitted",
     await h.app.store.catalog.upsertDefinition({ ...base, tools: [], cli: { allowShell: false } });
     const id = await h.task("coding");
     await h.app.workerLoop.tick(id);
-    assert.deepEqual(h.requests[0].tools.map((tool: any) => tool.function.name), ["cli"]);
+    assert.deepEqual(modelToolNames(h.requests[0].tools), ["cli"]);
     assert.equal((await h.app.store.tasks.get(id))!.status, "completed");
   } finally { await h.close(); }
 });

@@ -270,3 +270,24 @@ model ScheduleOccurrence {
   @@index([scheduledAt, status], map: "schedule_occurrences_scheduled_status")
   @@map("schedule_occurrences")
 }
+
+model AgentMemory {
+  id          String  @id
+  workspaceKey String @map("workspace_key")
+  key         String  @map("memory_key")
+  title       String
+  content     String
+  source      String
+  sessionId   String? @map("session_id")
+  runId       String? @map("run_id")
+  importance  Int     @default(5)
+  useCount    Int     @default(0) @map("use_count")
+  lastUsedAt  String? @map("last_used_at")
+  createdAt   String  @map("created_at")
+  updatedAt   String  @map("updated_at")
+
+  @@unique([workspaceKey, key], map: "agent_memories_workspace_key")
+  @@index([workspaceKey, updatedAt(sort: Desc)], map: "agent_memories_workspace_updated")
+  @@index([workspaceKey, importance, updatedAt(sort: Desc)], map: "agent_memories_workspace_rank")
+  @@map("agent_memories")
+}

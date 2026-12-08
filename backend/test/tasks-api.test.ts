@@ -7,7 +7,7 @@ import { ApiServer } from "../src/api/server.js";
 import { App } from "../src/app.js";
 import { importSeed } from "../src/catalog/index.js";
 import { loadConfig } from "../src/config.js";
-import { removeTempDir } from "./helpers/harness.js";
+import { removeTempDir, setFixtureTeams } from "./helpers/harness.js";
 
 async function dispatchHandoff(app: App, triggerId: string) {
   return app.routerTools.startTask({
@@ -27,7 +27,7 @@ async function goalHarness(configure?: (config: ReturnType<typeof loadConfig>) =
   config.console.listen = "127.0.0.1:0";
   configure?.(config);
   const app = await App.create(config, { legacyLlm: null });
-  await importSeed(app.store, resolve("seed"));
+  await importSeed(app.store, resolve("teams/seed"));
   const api = new ApiServer(app);
   await api.start();
   return {
@@ -76,7 +76,7 @@ async function sseReader(response: Response) {
   };
 }
 
-it("creates a visible pending task for a new goal even without a configured LLM", async () => {
+it("queues a new goal for the router without creating a task", async () => {
   const h = await goalHarness();
   try {
     assert.equal(h.app.agentMode, "unconfigured");
@@ -85,64 +85,92 @@ it("creates a visible pending task for a new goal even without a configured LLM"
       text: "Write a regression test",
     });
     assert.equal(response.status, 201);
-    const body = (await response.json()) as { taskId?: string };
-    assert.ok(body.taskId);
+    const body = (await response.json()) as {
+      trigger: { id: string };
+      taskId?: string;
+      decision?: { kind: string };
+    };
+    assert.ok(body.trigger.id);
+    assert.equal(body.taskId, undefined);
+    assert.deepEqual(body.decision, { kind: "router" });
 
-    const tasks = await h.app.store.tasks.list();
-    assert.equal(tasks.length, 1);
-    assert.equal(tasks[0]!.id, body.taskId);
-    assert.equal(tasks[0]!.objective, "Write a regression test");
-    assert.equal(tasks[0]!.status, "pending");
-    assert.equal(tasks[0]!.definition.id, "triage");
-    assert.notEqual(tasks[0]!.workspacePath, "pending");
+    assert.equal((await h.app.store.tasks.list()).length, 0);
+    const routerInbox = await h.app.store.inbox.listPending("router");
+    assert.equal(routerInbox.length, 1);
+    assert.equal(routerInbox[0]!.triggerId, body.trigger.id);
 
-    assert.equal((await h.app.store.inbox.listPending("router")).length, 0);
-    assert.equal((await h.app.store.inbox.listPending(body.taskId!)).length, 1);
+    const journal = await h.app.events.list("router");
+    const ingress = journal.find((event) => event.kind === "ingress");
+    assert.ok(ingress);
+    assert.deepEqual((ingress.payload as { decision?: unknown }).decision, {
+      kind: "router",
+    });
+    assert.ok(
+      !journal.some(
+        (event) =>
+          (event.payload as { taskCreated?: boolean } | null)?.taskCreated === true,
+      ),
+    );
 
     await h.app.pump();
-    assert.equal((await h.app.store.tasks.get(body.taskId!))!.status, "pending");
+    assert.equal((await h.app.store.tasks.list()).length, 0);
   } finally {
     await h.close();
   }
 });
 
-it("reuses the synchronous task when the router starts the same trigger later", async () => {
-  const h = await goalHarness();
+it("lets the router create a task from a queued goal", async () => {
+  const h = await goalHarness((config) => {
+    setFixtureTeams(config, ["coding"]);
+  });
   try {
-    const response = await h.request("/api/tasks", { text: "Reuse this goal" });
+    const response = await h.request("/api/tasks", { text: "Route this goal" });
     assert.equal(response.status, 201);
-    const { taskId, trigger } = (await response.json()) as {
-      taskId: string;
-      trigger: { id: string };
-    };
+    const { trigger } = (await response.json()) as { trigger: { id: string } };
+    assert.equal((await h.app.store.tasks.list()).length, 0);
 
     const started = await h.app.routerTools.startTask({
       sessionId: "router",
-      toolCallId: "deferred-start",
+      toolCallId: "route-goal",
       runId: "test",
       triggerIds: [trigger.id],
       definition: "coding",
-      objective: "Reuse this goal",
+      objective: "Route this goal",
     });
-    assert.deepEqual(started, { taskId, created: false });
+    assert.equal(started.created, true);
+    const task = (await h.app.store.tasks.get(started.taskId))!;
+    assert.equal(task.definition.id, "coding");
+    assert.equal(task.originTriggerId, trigger.id);
+    assert.equal((await h.app.store.inbox.listPending(task.id)).length, 1);
+
+    const again = await h.app.routerTools.startTask({
+      sessionId: "router",
+      toolCallId: "route-goal",
+      runId: "test",
+      triggerIds: [trigger.id],
+      definition: "coding",
+      objective: "Route this goal",
+    });
+    assert.deepEqual(again, started);
     assert.equal((await h.app.store.tasks.list()).length, 1);
   } finally {
     await h.close();
   }
 });
 
-it("rejects empty goals and reports when no worker definition is enabled", async () => {
+it("rejects empty goals and still queues goals when no worker is enabled", async () => {
   const h = await goalHarness((config) => {
-    config.works = [];
+    config.teams = [];
   });
   try {
     const empty = await h.request("/api/tasks", { text: "   " });
     assert.equal(empty.status, 400);
     assert.deepEqual(await empty.json(), { error: "text required" });
 
-    const unavailable = await h.request("/api/tasks", { text: "Blocked goal" });
-    assert.equal(unavailable.status, 409);
+    const queued = await h.request("/api/tasks", { text: "Blocked goal" });
+    assert.equal(queued.status, 201);
     assert.equal((await h.app.store.tasks.list()).length, 0);
+    assert.equal((await h.app.store.inbox.listPending("router")).length, 1);
   } finally {
     await h.close();
   }
@@ -258,6 +286,57 @@ it("hands off an approved requirements document to a coding task once", async ()
   }
 });
 
+it("forwards a waiting requirement task only after the user confirms", async () => {
+  const h = await goalHarness();
+  try {
+    const trigger = (await h.app.submitConsole({ text: "confirm then forward" })).trigger;
+    const { taskId } = await h.app.routerTools.startTask({
+      sessionId: "router",
+      runId: "confirm-forward",
+      toolCallId: "start-requirements",
+      triggerIds: [trigger.id],
+      definition: "requirements-analysis",
+      objective: "confirm then forward",
+    });
+    const source = (await h.app.store.tasks.get(taskId))!;
+    writeFileSync(join(source.workspacePath, "requirements.md"), "# Requirements\n- build a thing\n");
+
+    await h.app.store.tasks.complete(taskId, ["pending", "active", "waiting"], "waiting", {
+      outcome: "needs_input",
+      notice: "Please confirm to forward",
+      summary: "Ready",
+      artifacts: ["requirements.md"],
+      artifactTypes: ["requirements-document"],
+    });
+    const awaiting = await h.request(`/api/tasks/${taskId}/handoff`, {});
+    assert.equal(awaiting.status, 409);
+
+    await h.app.store.tasks.complete(taskId, ["waiting"], "waiting", {
+      outcome: "needs_input",
+      notice: "Please confirm to forward",
+      summary: "Ready",
+      artifacts: ["requirements.md"],
+      artifactTypes: ["requirements-document"],
+      handoff: {
+        targetDefinition: "coding",
+        objective: "Implement confirmed requirements",
+        artifactTypes: ["requirements-document"],
+        relationKind: "handoff",
+      },
+    });
+    const confirmed = await h.request(`/api/tasks/${taskId}/handoff`, {});
+    assert.equal(confirmed.status, 201);
+    const body = (await confirmed.json()) as { triggerId: string; targetDefinition: string };
+    assert.equal(body.targetDefinition, "coding");
+    assert.equal((await h.app.store.tasks.get(taskId))!.status, "completed");
+
+    const repeated = await h.request(`/api/tasks/${taskId}/handoff`, {});
+    assert.equal(repeated.status, 200);
+  } finally {
+    await h.close();
+  }
+});
+
 it("rejects handoff without a document artifact or when coding is disabled", async () => {
   const h = await goalHarness();
   try {
@@ -283,7 +362,7 @@ it("rejects handoff without a document artifact or when coding is disabled", asy
   }
 
   const disabled = await goalHarness((config) => {
-    config.works = ["requirements-analysis"];
+    setFixtureTeams(config, ["requirements-analysis"]);
   });
   try {
     const trigger = (await disabled.app.submitConsole({ text: "document needs" })).trigger;
@@ -592,8 +671,10 @@ it("returns the full relation graph and a focused upstream/downstream graph", as
   }
 });
 
-it("accepts a working directory and puts it under git with a worktree", async () => {
-  const h = await goalHarness();
+it("validates a working directory without binding it to a task before routing", async () => {
+  const h = await goalHarness((config) => {
+    setFixtureTeams(config, ["coding"]);
+  });
   try {
     const workdir = join(h.dir, "project-x");
     const response = await h.request("/api/tasks", {
@@ -601,33 +682,48 @@ it("accepts a working directory and puts it under git with a worktree", async ()
       workingDir: workdir,
     });
     assert.equal(response.status, 201);
-    const body = (await response.json()) as { taskId: string };
-    const task = (await h.app.store.tasks.get(body.taskId))!;
-
+    const { trigger } = (await response.json()) as { trigger: { id: string } };
     assert.ok(existsSync(join(workdir, ".git")));
-    assert.equal(task.branch, `goal/${body.taskId}`);
-    assert.equal(task.workspacePath, join(h.dir, "workspaces", body.taskId, "repo"));
-    assert.ok(existsSync(join(task.workspacePath, ".git")));
+    assert.equal((await h.app.store.tasks.list()).length, 0);
 
-    const meta = h.app.goalWorkspaces.readMeta(body.taskId);
-    assert.equal(meta?.mode, "worktree");
-    assert.equal(meta?.state, "pending");
+    const started = await h.app.routerTools.startTask({
+      sessionId: "router",
+      toolCallId: "goal-with-workdir",
+      runId: "test",
+      triggerIds: [trigger.id],
+      definition: "coding",
+      objective: "Goal in a workdir",
+    });
+    const task = (await h.app.store.tasks.get(started.taskId))!;
+    assert.equal(task.branch, null);
+    assert.equal(task.workspacePath, join(h.dir, "workspaces", started.taskId));
+    assert.equal(h.app.goalWorkspaces.readMeta(started.taskId)?.mode, "default");
   } finally {
     await h.close();
   }
 });
 
 it("keeps goals without a working directory in a git managed default workspace", async () => {
-  const h = await goalHarness();
+  const h = await goalHarness((config) => {
+    setFixtureTeams(config, ["coding"]);
+  });
   try {
     const response = await h.request("/api/tasks", { text: "Default goal" });
     assert.equal(response.status, 201);
-    const body = (await response.json()) as { taskId: string };
-    const task = (await h.app.store.tasks.get(body.taskId))!;
+    const { trigger } = (await response.json()) as { trigger: { id: string } };
+    const started = await h.app.routerTools.startTask({
+      sessionId: "router",
+      toolCallId: "default-goal",
+      runId: "test",
+      triggerIds: [trigger.id],
+      definition: "coding",
+      objective: "Default goal",
+    });
+    const task = (await h.app.store.tasks.get(started.taskId))!;
 
-    assert.equal(task.workspacePath, join(h.dir, "workspaces", body.taskId));
+    assert.equal(task.workspacePath, join(h.dir, "workspaces", started.taskId));
     assert.ok(existsSync(join(task.workspacePath, ".git")));
-    assert.equal(h.app.goalWorkspaces.readMeta(body.taskId)?.mode, "default");
+    assert.equal(h.app.goalWorkspaces.readMeta(started.taskId)?.mode, "default");
   } finally {
     await h.close();
   }
@@ -642,6 +738,54 @@ it("rejects an invalid working directory without creating a task", async () => {
     });
     assert.equal(response.status, 400);
     assert.equal((await h.app.store.tasks.list()).length, 0);
+  } finally {
+    await h.close();
+  }
+});
+
+it("continues only terminal tasks through the dedicated API", async () => {
+  const h = await goalHarness();
+  try {
+    const missing = await h.request("/api/tasks/does-not-exist/continue", {});
+    assert.equal(missing.status, 404);
+
+    const trigger = (await h.app.submitConsole({ text: "goal to continue" })).trigger;
+    const started = await h.app.routerTools.startTask({
+      sessionId: "router",
+      toolCallId: "continuation-source",
+      runId: "test",
+      triggerIds: [trigger.id],
+      definition: "coding",
+      objective: "goal to continue",
+    });
+    const open = await h.request(
+      `/api/tasks/${started.taskId}/continue`,
+      { objective: "continue" },
+    );
+    assert.equal(open.status, 409);
+
+    await h.app.store.tasks.complete(started.taskId, ["pending"], "completed", {
+      outcome: "completed",
+      notice: "done",
+      summary: "done",
+    });
+    const accepted = await h.request(
+      `/api/tasks/${started.taskId}/continue`,
+      { objective: "continue from the result" },
+    );
+    assert.equal(accepted.status, 201);
+    const body = (await accepted.json()) as {
+      trigger: { source: string };
+      decision: unknown;
+    };
+    assert.equal(body.trigger.source, "console");
+    const payload = JSON.parse(
+      readFileSync(
+        join(h.dir, "blobs", (await h.app.store.triggers.get(body.trigger.id))!.payloadRef),
+        "utf8",
+      ),
+    ) as { continueFromTaskId?: string };
+    assert.equal(payload.continueFromTaskId, started.taskId);
   } finally {
     await h.close();
   }

@@ -13,6 +13,8 @@ export class ConsoleChannelIngress {
     threadId?: string | null;
     steer?: boolean;
     stopTaskId?: string;
+    /** Marks a console request as a continuation of an existing Task. */
+    continueFromTaskId?: string;
   }): Promise<IngressResult> {
     // New console requests get a fresh thread so they hit Router,
     // instead of colliding with a prior Task's subscription on a shared thread.
@@ -32,6 +34,9 @@ export class ConsoleChannelIngress {
       payload: {
         text: input.text,
         steer: !!input.steer,
+        ...(input.continueFromTaskId
+          ? { continueFromTaskId: input.continueFromTaskId }
+          : {}),
       },
       taskId: input.taskId,
       steer: input.steer,

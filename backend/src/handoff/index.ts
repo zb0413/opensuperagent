@@ -7,6 +7,7 @@ import type { Store } from "../storage/index.js";
 import type {
   HandoffRequest,
   HandoffResult,
+  TaskResult,
   WorkerDefinitionSpec,
 } from "../types.js";
 import type { WorkerPredicate } from "../worker/allowlist.js";
@@ -15,6 +16,19 @@ import { resolveArtifactPath } from "../api/workspace-view.js";
 
 const MAX_HANDOFF_INLINE_BYTES = 32 * 1024;
 
+function formatConfirmedAnswers(result?: TaskResult | null): string[] {
+  if (!result?.answers?.length) return [];
+  const byId = new Map((result.questions ?? []).map((question) => [question.id, question]));
+  const lines = result.answers.map((answer) => {
+    const question = byId.get(answer.id);
+    const value = Array.isArray(answer.value)
+      ? answer.value.join("、")
+      : String(answer.value);
+    return `- ${question?.prompt ?? answer.id}：${value}`;
+  });
+  return ["", "# 用户确认的答案", ...lines];
+}
+
 export interface HandoffServiceDeps {
   store: Store;
   paths: DataPaths;
@@ -22,6 +36,8 @@ export interface HandoffServiceDeps {
   ingress: Ingress;
   isWorkerEnabled: WorkerPredicate;
   enabledDefinitions: () => Promise<WorkerDefinitionSpec[]>;
+  /** Called when a waiting task is approved and settled by the handoff. */
+  onConfirmed?: (taskId: string) => Promise<void> | void;
 }
 
 /** Turns a handoff request into a router-bound trigger so dispatch always goes through Router. */
@@ -32,27 +48,63 @@ export class HandoffService {
     const { store, events, ingress } = this.deps;
     const source = await store.tasks.get(input.sourceTaskId);
     if (!source) throw new HttpError(404, "Source task not found");
+
+    // A worker may submit `needs_input` together with a handoff directive. The
+    // task then rests in `waiting` with the directive persisted in its result
+    // until the user approves it; no downstream task is created in the meantime.
+    const deferred = source.status === "waiting" ? source.result?.handoff : undefined;
+    const effective = {
+      targetDefinition: input.targetDefinition ?? deferred?.targetDefinition,
+      objective: input.objective ?? deferred?.objective,
+      artifactTypes: input.artifactTypes ?? deferred?.artifactTypes,
+      artifactIndex: input.artifactIndex ?? deferred?.artifactIndex,
+      autoDispatch: input.autoDispatch ?? deferred?.autoDispatch,
+      relationKind: input.relationKind ?? deferred?.relationKind,
+      continueFromTaskId:
+        input.continueFromTaskId ?? deferred?.continueFromTaskId,
+      reason: input.reason ?? deferred?.reason,
+      sourceOutcome: input.sourceOutcome ?? source.result?.outcome,
+    };
     const relationKind =
-      input.relationKind ??
-      (input.autoDispatch === true && source.status === "failed"
+      effective.relationKind ??
+      (effective.autoDispatch === true && source.status === "failed"
         ? "reassign"
         : "handoff");
     const canReassign = relationKind === "reassign" && source.status === "failed";
-    if (source.status !== "completed" && !canReassign)
+    const canConfirm = source.status === "waiting" && !!deferred;
+    const canContinue = relationKind === "continue";
+    if (source.status !== "completed" && !canReassign && !canConfirm && !canContinue)
       throw new HttpError(409, "Source task must be completed before handoff");
 
-    const targetId = input.targetDefinition?.trim() || "coding";
+    // A continue handoff is a relay: the original Task, never the triage Task,
+    // decides the target worker and the lineage of the downstream Task.
+    let original = source;
+    if (canContinue) {
+      const originalId = effective.continueFromTaskId || source.parentTaskId;
+      if (originalId && originalId !== source.id) {
+        const loaded = await store.tasks.get(originalId);
+        if (!loaded) throw new HttpError(404, "Continuation source task not found");
+        original = loaded;
+      }
+    }
+    const targetId = canContinue
+      ? original.definition.id
+      : effective.targetDefinition?.trim() || "coding";
     if (!this.deps.isWorkerEnabled(targetId))
-      throw new HttpError(409, `Worker "${targetId}" is not enabled by config.works`);
+      throw new HttpError(409, `Worker "${targetId}" is not enabled by team workers`);
     const definition = (await this.deps.enabledDefinitions()).find(
       (d) => d.id === targetId,
     );
     if (!definition)
       throw new HttpError(409, `Worker "${targetId}" is not available`);
 
-    const traceId = input.traceId || source.traceId || source.id;
-    const sourceTaskId = source.sourceTaskId || source.id;
-    const parentTaskId = source.id;
+    const traceId = canContinue
+      ? original.traceId
+      : input.traceId || source.traceId || source.id;
+    const sourceTaskId = canContinue
+      ? original.sourceTaskId || original.id
+      : source.sourceTaskId || source.id;
+    const parentTaskId = canContinue ? original.id : source.id;
     const idempotencyKey = `handoff:${source.id}:${targetId}`;
 
     const prior = await store.toolActions.get(source.id, idempotencyKey);
@@ -71,18 +123,28 @@ export class HandoffService {
     }
 
     const artifacts = source.result?.artifacts ?? [];
-    const artifactTypes = input.artifactTypes ?? source.result?.artifactTypes ?? [];
-    let artifactIndex = input.artifactIndex ?? artifactTypes.indexOf("requirements-document");
+    const artifactTypes = effective.artifactTypes ?? source.result?.artifactTypes ?? [];
+    let artifactIndex = effective.artifactIndex ?? artifactTypes.indexOf("requirements-document");
     if (artifactIndex < 0)
       artifactIndex = artifacts.findIndex(
         (path) => /requirements/i.test(path) && /\.md$/i.test(path),
       );
     if (artifactIndex < 0 && artifacts.length > 0) artifactIndex = 0;
     const requiresDocument = source.definition.id === "requirements-analysis";
-    if ((artifactIndex < 0 || !artifacts[artifactIndex]) && requiresDocument)
+    if (
+      !canContinue &&
+      (artifactIndex < 0 || !artifacts[artifactIndex]) &&
+      requiresDocument
+    )
       throw new HttpError(400, "Requirements document artifact is missing");
 
-    const documentPath = artifactIndex >= 0 ? artifacts[artifactIndex] : undefined;
+    // Continuation copies the whole work product set in createTaskForTrigger;
+    // inlining a single document here would lose everything else.
+    const documentPath = canContinue
+      ? undefined
+      : artifactIndex >= 0
+        ? artifacts[artifactIndex]
+        : undefined;
     let inlineDocumentContent: string | null = null;
     let artifactPath: string | null = null;
     let artifactSize = 0;
@@ -102,31 +164,40 @@ export class HandoffService {
     }
 
     const baseObjective =
-      input.objective?.trim() ||
+      effective.objective?.trim() ||
       `Approved handoff from ${source.definition.id} task ${source.id}`;
-    const reason = input.reason?.trim() || source.result?.summary;
+    const reason = effective.reason?.trim() || source.result?.summary;
     const objective = [
       baseObjective,
       relationKind === "reassign"
         ? `Reassign reason: ${reason || "not specified"}.`
         : null,
+      canContinue
+        ? `Continuation of task ${original.id}. All files from the previous task are copied into this workspace; continue from them and do not redo completed work.`
+        : "Continue this work as the next stage of the same trace.",
+      `Source task: ${canContinue ? original.id : source.id}; trace: ${traceId}; target worker: ${targetId}.`,
       "",
-      "Continue this work as the next stage of the same trace.",
-      `Source task: ${source.id}; trace: ${traceId}; target worker: ${targetId}.`,
+      `# Handoff payload (source task: ${canContinue ? original.id : source.id})`,
       "",
-      `# Handoff payload (source task: ${source.id})`,
-      "",
-      documentPath
-        ? inlineDocumentContent ??
-          "The full document is copied to docs/handoff-requirements.md in this task's workspace."
-        : "(no artifact attached)",
+      canContinue
+        ? "(the previous task's artifacts are copied into this workspace)"
+        : documentPath
+          ? inlineDocumentContent ??
+            "The full document is copied to docs/handoff-requirements.md in this task's workspace."
+          : "(no artifact attached)",
+      ...formatConfirmedAnswers(source.result),
     ]
       .filter((line): line is string => line !== null)
       .join("\n");
 
     const origin = await store.triggers.get(source.originTriggerId);
-    const autoDispatch = input.autoDispatch === true;
-    const label = relationKind === "reassign" ? "Reassign" : "Handoff";
+    const autoDispatch = canContinue || effective.autoDispatch === true;
+    const label =
+      relationKind === "continue"
+        ? "Continue"
+        : relationKind === "reassign"
+          ? "Reassign"
+          : "Handoff";
     const result = await ingress.accept({
       source: "handoff",
       externalId: `handoff:${source.id}:${targetId}:${traceId}`,
@@ -145,8 +216,10 @@ export class HandoffService {
           artifactType: documentPath ? artifactTypes[artifactIndex] ?? "artifact" : null,
           autoDispatch,
           relationKind,
+          continueFromTaskId: canContinue ? original.id : null,
+          copyArtifactsFrom: canContinue ? original.id : null,
           reason: reason ?? null,
-          sourceOutcome: input.sourceOutcome ?? source.result?.outcome ?? null,
+          sourceOutcome: effective.sourceOutcome ?? null,
         },
       },
     });
@@ -180,6 +253,7 @@ export class HandoffService {
         triggerId: result.trigger.id,
         traceId,
         parentTaskId,
+        continueFromTaskId: canContinue ? original.id : null,
         definitionId: targetId,
         artifactPath: documentPath ?? null,
         artifactSize,
@@ -202,6 +276,22 @@ export class HandoffService {
         autoDispatch,
       },
     });
+
+    if (canConfirm) {
+      const settled = await store.tasks.transition(source.id, "waiting", "completed");
+      if (settled && this.deps.onConfirmed) {
+        try {
+          await this.deps.onConfirmed(source.id);
+        } catch (error) {
+          events.emit({
+            scope: source.id,
+            kind: "error",
+            summary: `Workspace finalization failed after handoff approval: ${error instanceof Error ? error.message : String(error)}`,
+            payload: { traceId },
+          });
+        }
+      }
+    }
 
     return handoffResult;
   }

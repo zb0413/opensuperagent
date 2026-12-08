@@ -51,3 +51,13 @@
 | 5.3 | 切换会话 | 至少两个会话 | 点击另一个 `.aichat-session` | 发出 GET `/api/tasks/:id/flow`；`.selected` 转移到被点会话；线程标题与消息时间线切换到对应 flow |
 | 5.4 | 会话搜索 | 至少两个会话 | 在 `Search conversations` 输入关键字 | 列表仅保留匹配会话 |
 | 5.5 | 会话内发送消息 | 已有会话被选中 | 填写输入框并提交 | POST `/api/tasks/:id/messages` 载荷 `{text, steer:false}`；toast `Message sent`；时间线出现新消息 |
+
+## 6. 记忆管理导航与 CRUD
+
+| 编号 | 场景 | 前置 | 操作 | 预期 |
+| --- | --- | --- | --- | --- |
+| 6.1 | 导航入口与列表 | 进入 `#overview` | 点击侧边栏 `Memory` | 跳转到 `#memory`；标题 `Remember what matters.`；`.memory-table` 展示种子记忆；`.memory-stats` 有三张统计卡 |
+| 6.2 | 搜索与空状态 | 列表已有数据 | 搜索 `eu-west`；再搜索无匹配关键字 | 仅保留 `Deploy target`；无结果显示 `No matching memories` |
+| 6.3 | 新建与必填校验 | 打开 `New memory` 弹窗 | 先留空 key 保存；再填写 key/title/content/importance 保存 | 不发出 POST；toast `Key is required.`；有效提交 POST `/api/memories` 载荷 `{key,title,content,importance}`；toast `Memory created`；新行出现 |
+| 6.4 | 编辑回填 | 列表已有记忆 | 点击目标行 `Edit memory` | 表单回填 key/title/content/importance；PUT `/api/memories/:id` 载荷完整；toast `Memory updated`；标题更新 |
+| 6.5 | 删除确认 | 列表已有记忆 | 点击 `Delete memory` 并接受 confirm | DELETE `/api/memories/:id`；toast `Memory deleted`；行消失 |

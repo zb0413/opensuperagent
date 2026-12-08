@@ -79,7 +79,7 @@ async function main() {
   config.router.instructions =
     "This is an isolated transport verification. For each incoming file creation request, create a coding Task. Do not reply directly. Each Worker must write and read the requested file, then _submit_result with the verified file content. Keep each channel in its own Task.";
   const app = await App.create(config, { legacyLlm: null });
-  await importSeed(app.store, resolve("seed"));
+  await importSeed(app.store, resolve("teams/seed"));
   const api = new ApiServer(app);
   for (const [id, value] of [
     ["live-router", router],

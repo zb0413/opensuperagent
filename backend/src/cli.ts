@@ -2,10 +2,16 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadConfig, discoverConfigPath, defaultConfigDir } from "./config.js";
+import {
+  loadConfig,
+  discoverConfigPath,
+  defaultConfigDir,
+  type AppConfig,
+} from "./config.js";
 import { DataPaths } from "./paths.js";
 import { Store } from "./storage/index.js";
 import { importSeed, importDefinitionFile, importSkillDir } from "./catalog/index.js";
+import { loadTeams } from "./team/index.js";
 import { ensureDataDirs, App } from "./app.js";
 import { ApiServer } from "./api/index.js";
 
@@ -77,6 +83,30 @@ function configPathFromArgs(args: string[]): string | undefined {
   return path;
 }
 
+/** Import definitions and skills from every configured team pack. */
+async function importTeamPacks(store: Store, config: AppConfig) {
+  const teamsRoot = resolve(ROOT, config.teams_dir);
+  const teams = config.teams.length ? config.teams : loadTeams(teamsRoot);
+  const definitions: string[] = [];
+  const skills: string[] = [];
+  for (const team of teams) {
+    const packRoot = team.root ?? join(teamsRoot, team.id);
+    const imported = await importSeed(store, packRoot);
+    for (const id of imported.definitions)
+      if (!definitions.includes(id)) definitions.push(id);
+    for (const name of imported.skills)
+      if (!skills.includes(name)) skills.push(name);
+    const missing = team.workers.filter(
+      (id) => !imported.definitions.includes(id),
+    );
+    if (missing.length)
+      throw new Error(
+        `Team "${team.id}" references missing worker definitions: ${missing.join(", ")}`,
+      );
+  }
+  return { definitions, skills };
+}
+
 async function cmdInit(args: string[]): Promise<void> {
   const configPath =
     discoverConfigPath(configPathFromArgs(args)) ?? join(defaultConfigDir(), "config.yaml");
@@ -91,8 +121,7 @@ async function cmdInit(args: string[]): Promise<void> {
   const paths = new DataPaths(config.instance.data_root);
   const store = await Store.open(config);
 
-  const seedRoot = join(ROOT, "seed");
-  const imported = await importSeed(store, seedRoot);
+  const imported = await importTeamPacks(store, config);
   console.log(`Data root: ${paths.root}`);
   console.log(`Definitions: ${imported.definitions.join(", ") || "(none)"}`);
   console.log(`Skills: ${imported.skills.join(", ") || "(none)"}`);
@@ -104,7 +133,7 @@ async function cmdServe(args: string[]): Promise<void> {
   const config = loadConfig(configPathFromArgs(args));
   ensureDataDirs(config.instance.data_root);
   const store = await Store.open(config);
-  const imported = await importSeed(store, join(ROOT, "seed"));
+  const imported = await importTeamPacks(store, config);
   await store.close();
   if (imported.definitions.length)
     console.log(

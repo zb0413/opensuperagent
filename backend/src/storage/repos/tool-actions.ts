@@ -2,6 +2,14 @@ import { currentClient } from "../client.js";
 import type { ToolAction } from "../../types.js";
 import { nowIso } from "../../ids.js";
 
+/** A tool action that has been claimed but has not produced its result yet. */
+export const TOOL_ACTION_PENDING = { status: "pending" } as const;
+
+export function isPendingToolAction(action: { result: unknown } | null): boolean {
+  const result = action?.result as { status?: unknown } | null | undefined;
+  return result?.status === "pending";
+}
+
 function mapAction(r: {
   sessionId: string;
   toolCallId: string;
@@ -68,6 +76,39 @@ export class ToolActionRepo {
         `Failed to record tool action ${input.sessionId}/${input.toolCallId}`,
       );
     }
+  }
+
+  /** Atomically reserve a tool call. Only the claimer may settle it. */
+  async claim(input: {
+    sessionId: string;
+    toolCallId: string;
+    runId: string;
+    tool: string;
+  }): Promise<{ action: ToolAction; created: boolean }> {
+    return this.recordOrGet({ ...input, result: TOOL_ACTION_PENDING });
+  }
+
+  /** Replace a pending claim with the final result. Completed results are immutable. */
+  async settle(
+    sessionId: string,
+    toolCallId: string,
+    result: unknown,
+  ): Promise<void> {
+    const existing = await this.get(sessionId, toolCallId);
+    if (!existing || !isPendingToolAction(existing)) return;
+    await currentClient().toolAction.update({
+      where: { sessionId_toolCallId: { sessionId, toolCallId } },
+      data: { result: JSON.stringify(result) },
+    });
+  }
+
+  /** Drop a pending claim so a failed or abandoned tool call can be retried. */
+  async release(sessionId: string, toolCallId: string): Promise<void> {
+    const existing = await this.get(sessionId, toolCallId);
+    if (!existing || !isPendingToolAction(existing)) return;
+    await currentClient().toolAction.delete({
+      where: { sessionId_toolCallId: { sessionId, toolCallId } },
+    });
   }
 
   async listByRun(runId: string): Promise<ToolAction[]> {

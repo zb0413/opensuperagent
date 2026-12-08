@@ -103,6 +103,14 @@ export class ChatState {
     return clone({ ...flow, task: task ?? flow.task });
   }
 
+  queueGoal(_text: string): {
+    trigger: { id: string };
+    decision: { kind: "router" };
+  } {
+    const triggerId = `trigger-e2e-${String(this.triggerSeq++).padStart(4, "0")}`;
+    return { trigger: { id: triggerId }, decision: { kind: "router" } };
+  }
+
   createTask(text: string): { trigger: { id: string }; taskId: string } {
     const triggerId = `trigger-e2e-${String(this.triggerSeq++).padStart(4, "0")}`;
     const task = makeTask({

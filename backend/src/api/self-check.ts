@@ -214,7 +214,7 @@ async function workerCheck(app: App): Promise<SelfCheckItem> {
       id: "worker",
       label: "Worker",
       status: "warning",
-      detail: "No worker definitions enabled by config.works",
+      detail: "No worker definitions enabled by team workers",
       latencyMs: probe.latencyMs,
     };
   return {

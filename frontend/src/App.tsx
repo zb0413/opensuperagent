@@ -22,6 +22,7 @@ import {
   ArrowUpRightIcon,
   ArrowsSplitIcon,
   BooksIcon,
+  BrainIcon,
   CalendarBlankIcon,
   CaretRightIcon,
   ChatCircleIcon,
@@ -53,6 +54,8 @@ import {
   setToken,
   subscribeEvents,
   type Overview,
+  type RuntimeComponentKind,
+  type RuntimeComponentStats,
 } from "./api";
 import { Button } from "./components/ui/button";
 import {
@@ -63,7 +66,7 @@ import {
   DialogTitle,
 } from "./components/ui/dialog";
 import { DetailPanel, type Selection } from "./components/Details";
-import { WatchdogMessagesDialog } from "./components/WatchdogMessagesDialog";
+import { ComponentMessagesDialog } from "./components/ComponentMessagesDialog";
 const SystemPage = lazy(() =>
   import("./pages/SystemPage").then((module) => ({
     default: module.SystemPage,
@@ -78,6 +81,11 @@ const AiChatPage = lazy(() =>
 const SchedulesPage = lazy(() =>
   import("./pages/SchedulesPage").then((module) => ({
     default: module.SchedulesPage,
+  })),
+);
+const MemoryPage = lazy(() =>
+  import("./pages/MemoryPage").then((module) => ({
+    default: module.MemoryPage,
   })),
 );
 const CalendarPage = lazy(() =>
@@ -114,6 +122,7 @@ type Page =
   | "workers"
   | "skills"
   | "connections"
+  | "memory"
   | "system";
 const pages: {
   id: Page;
@@ -182,12 +191,37 @@ const pages: {
     group: "nav.groupCapabilities",
   },
   {
+    id: "memory",
+    label: "nav.memories",
+    icon: BrainIcon,
+    group: "nav.groupCapabilities",
+  },
+  {
     id: "connections",
     label: "nav.connections",
     icon: PlugsConnectedIcon,
     group: "nav.groupCapabilities",
   },
 ];
+const EMPTY_RUNTIME_STATS: RuntimeComponentStats = {
+  active: false,
+  pending: 0,
+  processed: 0,
+  messageCount: 0,
+  lastMessageAt: null,
+};
+const FALLBACK_RUNTIME_COMPONENTS: Record<
+  RuntimeComponentKind,
+  RuntimeComponentStats
+> = {
+  watchdog: EMPTY_RUNTIME_STATS,
+  router: EMPTY_RUNTIME_STATS,
+  handoff: EMPTY_RUNTIME_STATS,
+  delivery: EMPTY_RUNTIME_STATS,
+};
+function runtimeComponents(data: Overview) {
+  return data.runtimeComponents ?? FALLBACK_RUNTIME_COMPONENTS;
+}
 function parseHash(hash = location.hash.slice(1)): {
   page: Page;
   taskId: string | null;
@@ -214,7 +248,9 @@ export default function App() {
   const [selection, setSelection] = useState<Selection>(null);
   const [newRequest, setNewRequest] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [watchdogOpen, setWatchdogOpen] = useState(false);
+  const [messagesKind, setMessagesKind] = useState<RuntimeComponentKind | null>(
+    null,
+  );
   const [query, setQuery] = useState("");
   const [requestText, setRequestText] = useState("");
   const [workingDir, setWorkingDir] = useState("");
@@ -588,7 +624,7 @@ export default function App() {
                         active={data.watchdog.active}
                         value={data.watchdog.messageCount}
                         valueLabel={tr("overview.watchdogMessages")}
-                        onClick={() => setWatchdogOpen(true)}
+                        onClick={() => setMessagesKind("watchdog")}
                         rows={[
                           [
                             tr("overview.watchdogPending"),
@@ -597,6 +633,75 @@ export default function App() {
                           [
                             tr("overview.watchdogLastMessage"),
                             time(data.watchdog.lastMessageAt),
+                          ],
+                        ]}
+                      />
+                      <ComponentCard
+                        icon={ArrowsSplitIcon}
+                        title="Router"
+                        subtitle={tr("overview.componentSubtitleRouter")}
+                        active={runtimeComponents(data).router.active}
+                        value={runtimeComponents(data).router.messageCount}
+                        valueLabel={tr("overview.componentMessages")}
+                        onClick={() => setMessagesKind("router")}
+                        rows={[
+                          [
+                            tr("overview.componentPending"),
+                            runtimeComponents(data).router.pending,
+                          ],
+                          [
+                            tr("overview.componentProcessed"),
+                            runtimeComponents(data).router.processed,
+                          ],
+                          [
+                            tr("overview.watchdogLastMessage"),
+                            time(runtimeComponents(data).router.lastMessageAt),
+                          ],
+                        ]}
+                      />
+                      <ComponentCard
+                        icon={GitBranchIcon}
+                        title="Handoff"
+                        subtitle={tr("overview.componentSubtitleHandoff")}
+                        active={runtimeComponents(data).handoff.active}
+                        value={runtimeComponents(data).handoff.messageCount}
+                        valueLabel={tr("overview.componentMessages")}
+                        onClick={() => setMessagesKind("handoff")}
+                        rows={[
+                          [
+                            tr("overview.componentPending"),
+                            runtimeComponents(data).handoff.pending,
+                          ],
+                          [
+                            tr("overview.componentProcessed"),
+                            runtimeComponents(data).handoff.processed,
+                          ],
+                          [
+                            tr("overview.watchdogLastMessage"),
+                            time(runtimeComponents(data).handoff.lastMessageAt),
+                          ],
+                        ]}
+                      />
+                      <ComponentCard
+                        icon={PaperPlaneTiltIcon}
+                        title="Delivery"
+                        subtitle={tr("overview.componentSubtitleDelivery")}
+                        active={runtimeComponents(data).delivery.active}
+                        value={runtimeComponents(data).delivery.messageCount}
+                        valueLabel={tr("overview.componentMessages")}
+                        onClick={() => setMessagesKind("delivery")}
+                        rows={[
+                          [
+                            tr("overview.componentPending"),
+                            runtimeComponents(data).delivery.pending,
+                          ],
+                          [
+                            tr("overview.componentProcessed"),
+                            runtimeComponents(data).delivery.processed,
+                          ],
+                          [
+                            tr("overview.watchdogLastMessage"),
+                            time(runtimeComponents(data).delivery.lastMessageAt),
                           ],
                         ]}
                       />
@@ -866,6 +971,11 @@ export default function App() {
                   onWorker={openWorker}
                 />
               )}
+              {page === "memory" && (
+                <Suspense fallback={<div className="page-loading"><CircleNotchIcon className="spin" size={26} /></div>}>
+                  <MemoryPage notify={notify} />
+                </Suspense>
+              )}
               {page === "connections" && (
                 <ConnectionsPage
                   data={data}
@@ -915,9 +1025,10 @@ export default function App() {
           notify={notify}
         />
       )}
-      <WatchdogMessagesDialog
-        open={watchdogOpen}
-        onClose={() => setWatchdogOpen(false)}
+      <ComponentMessagesDialog
+        kind={messagesKind}
+        open={messagesKind !== null}
+        onClose={() => setMessagesKind(null)}
         onTask={openTask}
       />
       <Dialog open={newRequest} onOpenChange={setNewRequest}>

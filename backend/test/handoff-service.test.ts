@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { it } from "node:test";
-import { temporaryApp } from "./helpers/harness.js";
+import {
+  FIXTURE_WORKS,
+  setFixtureTeams,
+  temporaryApp,
+} from "./helpers/harness.js";
 import { readTriggerPayload } from "../src/ingress/text.js";
 
 async function prepareSource(
@@ -40,6 +44,64 @@ async function prepareSource(
   );
   return source;
 }
+
+it("forces a continue handoff to reuse the original worker and lineage", async () => {
+  const h = await temporaryApp();
+  try {
+    const trigger = (await h.app.submitConsole({ text: "original work" })).trigger;
+    const started = await h.app.routerTools.startTask({
+      sessionId: "router",
+      toolCallId: "continue-source",
+      runId: "continue-source",
+      triggerIds: [trigger.id],
+      definition: "coding",
+      objective: "original work",
+    });
+    const source = (await h.app.store.tasks.get(started.taskId))!;
+    await h.app.store.tasks.complete(source.id, ["pending"], "completed", {
+      outcome: "completed",
+      notice: "done",
+      summary: "done",
+    });
+
+    const relayTrigger = (await h.app.submitConsole({ text: "relay" })).trigger;
+    const relay = await h.app.routerTools.startTask({
+      sessionId: "router",
+      toolCallId: "continue-relay",
+      runId: "continue-relay",
+      triggerIds: [relayTrigger.id],
+      definition: "requirements-analysis",
+      objective: "relay",
+      sourceTaskId: source.id,
+      parentTaskId: source.id,
+      traceId: source.traceId,
+    });
+    await h.app.store.tasks.complete(relay.taskId, ["pending"], "completed", {
+      outcome: "completed",
+      notice: "forwarded",
+      summary: "relay",
+    });
+
+    const result = await h.app.handoffService.requestHandoff({
+      sourceTaskId: relay.taskId,
+      initiatedBy: "worker",
+      relationKind: "continue",
+      targetDefinition: "qa",
+    });
+    assert.equal(result.targetDefinition, "coding");
+    assert.equal(result.sourceTaskId, source.id);
+    const handoffTrigger = (await h.app.store.triggers.get(result.triggerId))!;
+    const payload = readTriggerPayload(h.app.paths, handoffTrigger);
+    const handoff = payload?.handoff as Record<string, unknown>;
+    assert.equal(handoff.targetDefinition, "coding");
+    assert.equal(handoff.relationKind, "continue");
+    assert.equal(handoff.autoDispatch, true);
+    assert.equal(handoff.continueFromTaskId, source.id);
+    assert.equal(handoff.parentTaskId, source.id);
+  } finally {
+    await h.close();
+  }
+});
 
 it("routes a handoff through the router inbox with lineage and journal events", async () => {
   const h = await temporaryApp();
@@ -137,7 +199,7 @@ it("rejects an incomplete source task or a disabled target worker", async () => 
   }
 
   const disabled = await temporaryApp(undefined, (config) => {
-    config.works = ["requirements-analysis"];
+    setFixtureTeams(config, ["requirements-analysis"]);
   });
   try {
     const source = await prepareSource(disabled.app);
@@ -146,7 +208,7 @@ it("rejects an incomplete source task or a disabled target worker", async () => 
         sourceTaskId: source.id,
         initiatedBy: "api",
       }),
-      /not enabled by config.works/,
+      /not enabled by team workers/,
     );
   } finally {
     await disabled.close();
@@ -192,6 +254,92 @@ it("starts a handoff from a worker's _submit_result directive", async () => {
   }
 });
 
+it("keeps a deferred handoff in waiting until it is approved", async () => {
+  const h = await temporaryApp();
+  try {
+    const trigger = (await h.app.submitConsole({ text: "deferred handoff" })).trigger;
+    const started = await h.app.routerTools.startTask({
+      sessionId: "router",
+      toolCallId: "start:deferred",
+      runId: "start:deferred",
+      triggerIds: [trigger.id],
+      definition: "requirements-analysis",
+      objective: "deferred handoff",
+    });
+    const source = (await h.app.store.tasks.get(started.taskId))!;
+    writeFileSync(
+      join(source.workspacePath, "requirements.md"),
+      "# Requirements\n- deferred feature\n",
+    );
+
+    // A waiting task without a directive is still incomplete.
+    await h.app.store.tasks.complete(
+      started.taskId,
+      ["pending", "active", "waiting"],
+      "waiting",
+      {
+        outcome: "needs_input",
+        notice: "Please review",
+        summary: "Drafted",
+        artifacts: ["requirements.md"],
+        artifactTypes: ["requirements-document"],
+      },
+    );
+    await assert.rejects(
+      h.app.handoffService.requestHandoff({
+        sourceTaskId: started.taskId,
+        initiatedBy: "api",
+      }),
+      /completed before handoff/,
+    );
+
+    // needs_input with a directive parks the task and does not forward yet.
+    const submitted = await h.app.workerControls.submitResult({
+      taskId: started.taskId,
+      sessionId: started.taskId,
+      runId: "submit:deferred",
+      toolCallId: "submit:deferred",
+      outcome: "needs_input",
+      notice: "Please confirm to forward to coding",
+      summary: "Ready for review",
+      artifacts: ["requirements.md"],
+      artifactTypes: ["requirements-document"],
+      handoff: {
+        targetDefinition: "coding",
+        objective: "Implement the confirmed requirements",
+        artifactTypes: ["requirements-document"],
+        relationKind: "handoff",
+      },
+    });
+    assert.equal(submitted.ok, true);
+    assert.equal((await h.app.store.tasks.get(started.taskId))!.status, "waiting");
+    assert.ok(
+      !(await h.app.events.list(started.taskId)).some(
+        (event) => event.kind === "handoff",
+      ),
+    );
+
+    const result = await h.app.handoffService.requestHandoff({
+      sourceTaskId: started.taskId,
+      initiatedBy: "api",
+    });
+    assert.equal(result.status, "routed");
+    assert.equal(result.targetDefinition, "coding");
+    assert.equal((await h.app.store.tasks.get(started.taskId))!.status, "completed");
+    const handoffTrigger = (await h.app.store.triggers.get(result.triggerId))!;
+    const payload = readTriggerPayload(h.app.paths, handoffTrigger);
+    assert.match(String(payload?.text), /Implement the confirmed requirements/);
+    assert.match(String(payload?.text), /deferred feature/);
+    assert.ok(
+      (await h.app.events.list(started.taskId)).some(
+        (event) => event.kind === "handoff",
+      ),
+    );
+  } finally {
+    await h.close();
+  }
+});
+
 it("forces handoff triggers to the router even when the thread has an open task", async () => {
   const h = await temporaryApp();
   try {
@@ -218,7 +366,9 @@ it("forces handoff triggers to the router even when the thread has an open task"
 });
 
 it("auto-dispatches a triage reassign and records the task lineage", async () => {
-  const h = await temporaryApp();
+  const h = await temporaryApp(undefined, (config) => {
+    setFixtureTeams(config, FIXTURE_WORKS, "triage");
+  });
   try {
     const trigger = (await h.app.submitConsole({ text: "investigate the repo" })).trigger;
     const started = await h.app.routerTools.startTask({

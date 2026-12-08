@@ -18,7 +18,7 @@ describe("console read models", () => {
     const app = await App.create(config);
     try {
       const store = app.store;
-      await importSeed(store, resolve("seed"));
+      await importSeed(store, resolve("teams/seed"));
       const trigger = await store.triggers.insert({
         source: "feishu",
         externalId: "message-1",
@@ -122,7 +122,7 @@ describe("console read models", () => {
     const app = await App.create(config);
     try {
       const store = app.store;
-      await importSeed(store, resolve("seed"));
+      await importSeed(store, resolve("teams/seed"));
       await store.triggers.insert({
         source: "watchdog",
         externalId: "watchdog-1",
@@ -151,6 +151,122 @@ describe("console read models", () => {
       assert.equal(watchdog.messages[0]?.preview, "stalled task needs diagnosis");
       assert.equal((await view.messages("watchdog", 0, "diagnosis")).total, 1);
       assert.equal((await view.messages("watchdog", 0, "not-present")).total, 0);
+    } finally {
+      await app.store.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("aggregates runtime components and serves router, handoff and delivery messages", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "osa-runtime-components-"));
+    const config = loadConfig(resolve("config.example.yaml"));
+    config.instance.data_root = dir;
+    const app = await App.create(config);
+    try {
+      const store = app.store;
+      await importSeed(store, resolve("teams/seed"));
+      const pendingTrigger = await store.triggers.insert({
+        source: "console",
+        externalId: "router-pending",
+        actorId: "user",
+        payloadRef: "test",
+        preview: "route this request",
+        status: "routed",
+      });
+      await store.inbox.insertOrGet({
+        target: "router",
+        triggerId: pendingTrigger.id,
+      });
+      const routedTask = await store.tasks.insert({
+        ownerId: "user",
+        objective: "route this request",
+        definition: (await store.catalog.getDefinition("coding"))!,
+        originTriggerId: pendingTrigger.id,
+        workspacePath: join(dir, "workspace"),
+        status: "active",
+      });
+      await store.inbox.insertOrGet({
+        target: routedTask.id,
+        triggerId: pendingTrigger.id,
+      });
+      const doneTrigger = await store.triggers.insert({
+        source: "console",
+        externalId: "router-done",
+        actorId: "user",
+        payloadRef: "test",
+        preview: "routed request finished",
+        status: "routed",
+      });
+      await store.inbox.insertOrGet({ target: "router", triggerId: doneTrigger.id });
+      await currentClient().inbox.updateMany({
+        where: { triggerId: doneTrigger.id },
+        data: { status: "done" },
+      });
+      const handoff = await store.triggers.insert({
+        source: "handoff",
+        externalId: "handoff-1",
+        payloadRef: "test",
+        preview: "handoff to coder",
+        status: "routed",
+      });
+      await store.inbox.insertOrGet({ target: "router", triggerId: handoff.id });
+      const pendingDelivery = await store.deliveries.insert({
+        channel: "console",
+        target: "console",
+        content: "waiting reply",
+        idempotencyKey: "runtime-pending",
+      });
+      const sentDelivery = await store.deliveries.insert({
+        channel: "console",
+        target: "console",
+        content: "reply sent",
+        idempotencyKey: "runtime-sent",
+      });
+      await store.deliveries.markSent(sentDelivery.id, "ext-1");
+
+      const view = new ConsoleView(app);
+      const overview = await view.overview();
+      assert.equal(overview.runtimeComponents.router.pending, 2);
+      assert.equal(overview.runtimeComponents.router.processed, 1);
+      assert.equal(overview.runtimeComponents.router.messageCount, 3);
+      assert.equal(overview.runtimeComponents.handoff.pending, 1);
+      assert.equal(overview.runtimeComponents.handoff.processed, 0);
+      assert.equal(overview.runtimeComponents.handoff.messageCount, 1);
+      assert.equal(overview.runtimeComponents.delivery.pending, 1);
+      assert.equal(overview.runtimeComponents.delivery.processed, 1);
+      assert.equal(overview.runtimeComponents.delivery.messageCount, 2);
+
+      const routerMessages = await view.messages("router");
+      assert.equal(routerMessages.total, 3);
+      const pendingMessage = routerMessages.messages.find(
+        (m) => m.id === pendingTrigger.id,
+      );
+      assert.equal(pendingMessage?.routes[0]?.kind, "router");
+      assert.equal(pendingMessage?.routes[1]?.kind, "worker");
+      assert.equal(pendingMessage?.routes[1]?.workerId, "coding");
+      assert.equal(pendingMessage?.routes[1]?.target, routedTask.id);
+      assert.equal((await view.messages("router", 0, "finished")).total, 1);
+      assert.equal((await view.messages("router", 100)).messages.length, 0);
+
+      assert.equal((await view.messages("handoff")).total, 1);
+      const all = await view.messages();
+      assert.equal(all.total, 2);
+      assert.ok(!all.messages.some((m) => m.source === "handoff"));
+
+      const deliveryMessages = await view.messages("delivery");
+      assert.equal(deliveryMessages.total, 2);
+      assert.equal(
+        deliveryMessages.messages.find((m) => m.id === sentDelivery.id)?.routes[0]
+          ?.status,
+        "sent",
+      );
+      assert.equal(
+        deliveryMessages.messages.find((m) => m.id === pendingDelivery.id)
+          ?.routes[0]?.kind,
+        "status",
+      );
+      assert.equal((await view.messages("delivery", 0, "reply sent")).total, 1);
+      assert.equal((await view.messages("delivery", 100)).messages.length, 0);
     } finally {
       await app.store.close();
       rmSync(dir, { recursive: true, force: true });

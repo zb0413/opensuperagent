@@ -4,14 +4,16 @@ import { join, resolve } from "node:path";
 import { App } from "../../src/app.js";
 import { loadConfig } from "../../src/config.js";
 import { importSeed } from "../../src/catalog/index.js";
-import { httpServer } from "./harness.js";
+import { FIXTURE_WORKS, httpServer, setFixtureTeams } from "./harness.js";
 
 process.env.OPENSUPERAGENT_AGENTOS_TEST_MODE = "1";
 
 const TOOL_RESULT = "_submit_result";
 
 /** Minimal OpenAI-compatible mock for Pi SDK tool calls. */
-export async function piHarness() {
+export async function piHarness(
+  configure?: (config: import("../../src/config.js").AppConfig) => void,
+) {
   const requests: any[] = [];
   const remote = await httpServer(async (req, res) => {
     const chunks: Buffer[] = [];
@@ -79,8 +81,10 @@ export async function piHarness() {
   const config = loadConfig(resolve("config.example.yaml"));
   config.instance.data_root = dir;
   config.supervisor.agent_type = "pi";
+  setFixtureTeams(config, FIXTURE_WORKS);
+  configure?.(config);
   const app = await App.create(config, { legacyLlm: null });
-  await importSeed(app.store, resolve("seed"));
+  await importSeed(app.store, resolve("teams/seed"));
   const coding = (await app.store.catalog.getDefinition("coding"))!;
   await app.store.catalog.upsertDefinition({ ...coding, agent_type: "pi" });
   await app.settings.saveProvider({

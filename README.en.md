@@ -49,7 +49,35 @@ The instance config's `works` list is a Worker allowlist: only listed definition
 
 The execution backend is selected with `agent_type`: `pizza` (default) or `pi` (embedded Pi Agent SDK). `supervisor.agent_type` is the global default; Router and Watchdog can override it via `router.agent_type` and `watchdog.agent_type`, and a Worker definition may declare its own `agent_type` (role value → global value → `pizza`). In Pi mode, `tools` map to Pi file tools, `skills` are loaded through Pi's skill mechanism, `cli.allowShell` controls `bash`/`powershell`, and results are submitted through the structured `_submit_result` tool. The legacy `agent.engine` field is honored only when the new field is absent. Restart the process after changing the agent type.
 
+MCP services use a global registry plus worker references: declare servers in `backend/config.yaml` under `mcpServers` with either `stdio` (local command) or `http`/`sse` (remote endpoint) transport. A worker definition references them with `mcpServers: [server-name]` and may restrict tools via `mcpTools: { server-name: [tool-name] }` (omitting a key allows all discovered tools). Tools are exposed as `mcp__<server>__<tool>` and work in both pizza and pi runtimes; a failed server is isolated and never disables native tools. Use `${ENV_VAR}` for secrets. The console shows registration and discovered tools read-only under "System Settings → MCP servers"; restart the process after editing config. Example:
+
+```yaml
+mcpServers:
+  - name: filesystem
+    transport:
+      type: stdio
+      command: npx
+      args: ["-y", "@modelcontextprotocol/server-filesystem", "/workspace"]
+  - name: remote-tools
+    transport:
+      type: http
+      url: https://mcp.example.com/mcp
+      headers:
+        Authorization: "Bearer ${MCP_REMOTE_TOKEN}"
+```
+
+```yaml
+# worker definition
+mcpServers: [filesystem]
+mcpTools:
+  filesystem: [_read]
+```
+
 Models can be declared in the instance config: a top-level `providers` list (name / protocol / baseUrl / apiKey / models / maxTokens / contextWindow / temperature / topP / samplingParams; prefer `${ENV_VAR}` for secrets). `name` identifies the provider and the names in `models` are what other modules reference: `router` / `watchdog` / `worker` select a model with `provider` (the provider name or derived id) plus `model`; when `provider` is omitted the model name is looked up across all providers. `temperature` (0–2), `topP` (0–1) and `samplingParams` (extra request fields such as `top_k` / `repetition_penalty`) form the model sampling parameters; keys in `samplingParams` take precedence. `router.model_params`, `watchdog.model_params` and `worker.model_params` override the provider-level parameters per role (same field names); only explicitly set fields apply. On startup, only unconfigured providers and routes are written to the database; settings already made in the console are left untouched. When no Watchdog model is set it falls back to the Router model. You can keep configuring providers in the Web console under "System Settings → Models & Providers" as before. Restart the process after changing these settings.
+
+`router.max_calls` (default 16) and `worker.max_calls` (default 40) cap model calls within a single Run; both must be positive integers, and Watchdog shares the Router budget. A worker definition (YAML under definitions) may declare `max_calls` to override the global worker budget for its own tasks; invalid values are rejected at import time. This is an internal loop-protection budget, not provider rate limiting: it does not throttle requests or resolve HTTP 429 errors (those surface as `Model rate limited (429)`). If you hit `Model call budget exceeded (N)`, narrow the task scope or raise the value and restart the process.
+
+When the budget is exhausted, the system registers files already produced in the workspace as task artifacts and writes a terminal result: the task ends as `failed` but the completed work stays readable. "Continue this goal" calls `/api/tasks/:id/continue` to create a linked follow-up task that shares `sourceTaskId / parentTaskId / traceId` with the original. Triage only relays the request; the target worker is enforced from the original task. The new workspace receives copies of the original artifacts and its objective asks the worker to resume from them instead of starting over.
 
 Storage defaults to SQLite at `<data_root>/state.sqlite`. To use PostgreSQL, set in the config file:
 

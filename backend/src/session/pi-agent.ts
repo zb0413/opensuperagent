@@ -1,13 +1,22 @@
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { SandboxConfig } from "../config.js";
+import {
+  DEFAULT_ROUTER_MAX_CALLS,
+  DEFAULT_WORKER_MAX_CALLS,
+  type AgentOwner,
+  type SandboxConfig,
+} from "../config.js";
 import type { Store } from "../storage/index.js";
 import type { DataPaths } from "../paths.js";
 import type { RouterTools } from "../router/tools.js";
 import type { WorkerControls } from "../worker/controls.js";
 import type { EventBus } from "../events/bus.js";
 import type { LlmConfig } from "../llm/types.js";
-import type { HandoffDirective, WorkerDefinitionSpec } from "../types.js";
+import type {
+  HandoffDirective,
+  TaskQuestion,
+  WorkerDefinitionSpec,
+} from "../types.js";
 import { mergeModelParams, modelSamplingParams } from "../llm/sampling.js";
 import type { FacadeFactory, SessionFacadeHandle } from "./manager.js";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
@@ -19,6 +28,15 @@ import {
 import { RESULT_SCHEMA, validateResult } from "../worker/commands.js";
 import { validateWorkerTools } from "../worker/definition.js";
 import { validateToolArguments } from "../llm/tool-validation.js";
+import type { AgentMemoryService } from "../memory/service.js";
+import type { McpClientManager } from "../mcp/index.js";
+import {
+  MEMORY_CHAT_TOOLS,
+  executeMemoryTool,
+  isMemoryTool,
+  sanitizeMemoryToolArgs,
+  sanitizeMemoryToolResult,
+} from "../memory/tools.js";
 import {
   createAgentOsOperations,
   createAgentOsPiTools,
@@ -43,8 +61,6 @@ export async function ensurePiRuntime(): Promise<void> {
   await loadPi();
 }
 
-const ROUTER_MAX_CALLS = 16;
-const WORKER_MAX_CALLS = 40;
 const PI_TOOLS: Record<string, string> = {
   _read: "read",
   _write: "write",
@@ -117,8 +133,11 @@ export function createPiFacadeFactory(deps: {
   resolveModel: (owner: "router" | "worker" | "watchdog", profile?: string) => LlmConfig;
   resolveWorkerDefinition?: (def: WorkerDefinitionSpec) => LlmConfig;
   modelParams?: (owner: "router" | "worker" | "watchdog") => Partial<LlmConfig>;
+  maxCalls?: (owner: AgentOwner, definition?: WorkerDefinitionSpec) => number;
   routerSystemPrompt?: () => string | Promise<string>;
   redact?: (message: string) => string;
+  memory: AgentMemoryService;
+  mcp?: McpClientManager;
   sandbox: SandboxConfig;
 }): FacadeFactory {
   return async ({
@@ -137,7 +156,10 @@ export function createPiFacadeFactory(deps: {
     if (!isAgent && !task) throw new Error(`Worker session ${owner} has no task`);
     const workDir = cwd ?? task?.workspacePath ?? deps.paths.root;
     const definition = inputDefinition ?? task?.definition;
-    if (definition) validateWorkerTools(definition);
+    if (definition)
+      validateWorkerTools(definition, {
+        registeredMcpServers: deps.mcp?.registeredNames(),
+      });
     const allowShell = definition?.cli?.allowShell ?? false;
     const redact = (message: string) => deps.redact?.(message) ?? message;
 
@@ -198,6 +220,7 @@ export function createPiFacadeFactory(deps: {
           source: "task",
         })
       : { skills: [], diagnostics: [] };
+    let dynamicSystemPrompt = systemPrompt ?? "";
     const loader = new coding.DefaultResourceLoader({
       cwd: workDir,
       agentDir,
@@ -208,6 +231,7 @@ export function createPiFacadeFactory(deps: {
       noThemes: true,
       noContextFiles: true,
       systemPrompt: systemPrompt ?? "",
+      systemPromptOverride: (base) => dynamicSystemPrompt || base,
       skillsOverride: () => skills,
     });
     await loader.reload();
@@ -232,12 +256,17 @@ export function createPiFacadeFactory(deps: {
     let aborted = false;
     let llmCalls = 0;
     let overBudget = false;
-    const maxCalls = isAgent ? ROUTER_MAX_CALLS : WORKER_MAX_CALLS;
-    const chatTools = isRouter
-      ? ROUTER_CHAT_TOOLS
-      : isWatchdog
-        ? WATCHDOG_CHAT_TOOLS
-        : [];
+    const maxCalls = isAgent
+      ? (deps.maxCalls?.("router") ?? DEFAULT_ROUTER_MAX_CALLS)
+      : (deps.maxCalls?.("worker", definition) ?? DEFAULT_WORKER_MAX_CALLS);
+    const chatTools = [
+      ...(isRouter
+        ? ROUTER_CHAT_TOOLS
+        : isWatchdog
+          ? WATCHDOG_CHAT_TOOLS
+          : []),
+      ...MEMORY_CHAT_TOOLS,
+    ];
 
     const controlTools: ToolDefinition[] = chatTools.map((tool) =>
       coding.defineTool({
@@ -248,6 +277,16 @@ export function createPiFacadeFactory(deps: {
         promptSnippet: tool.function.description,
         async execute(toolCallId: ToolExecuteArgs[0], params: ToolExecuteArgs[1]) {
           const args = (params ?? {}) as Record<string, unknown>;
+          if (isMemoryTool(tool.function.name)) {
+            return await executeMemoryTool({
+              name: tool.function.name,
+              args,
+              service: deps.memory,
+              workspaceKey: workDir,
+              sessionId: session.id,
+              runId: activeRunId,
+            });
+          }
           const result = await executeRouterTool({
             tools: deps.routerTools,
             store: deps.store,
@@ -292,6 +331,7 @@ export function createPiFacadeFactory(deps: {
               summary: args.summary as string,
               artifacts: args.artifacts as string[] | undefined,
               artifactTypes: args.artifactTypes as string[] | undefined,
+              questions: args.questions as TaskQuestion[] | undefined,
               handoff: args.handoff as HandoffDirective | undefined,
             });
             if (result.ok) {
@@ -306,6 +346,29 @@ export function createPiFacadeFactory(deps: {
         } as never)
       : null;
 
+    const mcpTools: ToolDefinition[] = deps.mcp
+      ? deps.mcp.toolsFor(definition).map((tool) =>
+          coding.defineTool({
+            name: tool.exposedName,
+            label: tool.exposedName,
+            description: `[MCP:${tool.server}] ${tool.description ?? tool.name}`,
+            parameters: toolSchema(coding, tool.inputSchema),
+            promptSnippet:
+              `[MCP:${tool.server}] ${tool.description ?? tool.name}`,
+            async execute(_toolCallId: ToolExecuteArgs[0], params: ToolExecuteArgs[1]) {
+              const text = await deps.mcp!.callTool(
+                tool.exposedName,
+                (params ?? {}) as Record<string, unknown>,
+              );
+              return {
+                details: { server: tool.server, tool: tool.name, result: text },
+                content: [{ type: "text", text }],
+              };
+            },
+          } as never),
+        )
+      : [];
+
     const piToolNames = definition
       ? Array.from(
           new Set(
@@ -319,6 +382,7 @@ export function createPiFacadeFactory(deps: {
     const toolNames = [
       ...piToolNames,
       ...controlTools.map((tool) => tool.name),
+      ...mcpTools.map((tool) => tool.name),
       ...(submitTool ? [submitTool.name] : []),
     ];
 
@@ -352,6 +416,7 @@ export function createPiFacadeFactory(deps: {
     }
     controlTools.forEach(guardTool);
     agentOsTools.forEach(guardTool);
+    mcpTools.forEach(guardTool);
     if (submitTool) guardTool(submitTool);
 
     const { session: agentSession } = await coding.createAgentSession({
@@ -364,6 +429,7 @@ export function createPiFacadeFactory(deps: {
       customTools: [
         ...controlTools,
         ...agentOsTools,
+        ...mcpTools,
         ...(submitTool ? [submitTool] : []),
       ],
       resourceLoader: loader,
@@ -403,30 +469,38 @@ export function createPiFacadeFactory(deps: {
             });
           break;
         }
-        case "tool_execution_start":
+        case "tool_execution_start": {
+          const toolName = String(e.toolName ?? "tool");
           deps.events.emit({
             scope: owner,
             kind: "tool",
-            summary: String(e.toolName ?? "tool"),
+            summary: toolName,
             payload: {
               runId: activeRunId,
               toolCallId: e.toolCallId,
-              args: e.args,
+              args: sanitizeMemoryToolArgs(toolName, e.args),
             },
           });
           break;
+        }
         case "tool_execution_end": {
+          const toolName = String(e.toolName ?? "tool");
           const result = e.result;
+          const rawResult =
+            (result as { details?: { result?: unknown } })?.details?.result ?? result;
+          const logged = sanitizeMemoryToolResult(toolName, rawResult);
           deps.events.emit({
             scope: owner,
             kind: "tool_result",
-            summary: `${String(e.toolName ?? "tool")} → ${redact(summarize((result as { details?: { result?: unknown } })?.details?.result ?? result))}`,
+            summary: `${toolName} → ${redact(summarize(logged))}`,
             payload: {
               runId: activeRunId,
               toolCallId: e.toolCallId,
               isError: !!e.isError,
-              details: (result as { details?: unknown })?.details,
-              result,
+              details: isMemoryTool(toolName)
+                ? undefined
+                : (result as { details?: unknown })?.details,
+              result: logged,
             },
           });
           break;
@@ -447,17 +521,18 @@ export function createPiFacadeFactory(deps: {
         activeRunId = active.id;
         const runModel = resolveModel();
         await agentSession.setModel(runModel, {});
-        if (isRouter && deps.routerSystemPrompt) {
-          const messages = agentSession.state.messages;
-          agentSession.state.messages = [
-            {
-              role: "system",
-              content: await deps.routerSystemPrompt(),
-              timestamp: Date.now(),
-            },
-            ...messages.filter((m) => m.role !== "system"),
-          ];
-        }
+        const basePrompt =
+          isRouter && deps.routerSystemPrompt
+            ? await deps.routerSystemPrompt()
+            : (systemPrompt ?? "");
+        const memoryBlock = await deps.memory.buildPromptBlock({
+          workspaceKey: workDir,
+        });
+        dynamicSystemPrompt = memoryBlock
+          ? `${basePrompt}\n\n${memoryBlock}`.trim()
+          : basePrompt;
+        await loader.reload();
+        agentSession.setActiveToolsByName(toolNames);
         deps.events.emit({
           scope: owner,
           kind: "prompt",

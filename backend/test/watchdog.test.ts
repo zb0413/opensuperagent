@@ -24,7 +24,12 @@ it("exposes Router and Watchdog function tools through Pizza with separate permi
         return { text: "Tools verified" };
     }
   });
-  const toolNames = (request: { tools: ChatTool[] }) => request.tools.map((tool) => tool.function.name).sort();
+  const memoryTools = new Set(["memory_save", "memory_recall", "memory_delete"]);
+  const toolNames = (request: { tools: ChatTool[] }) =>
+    request.tools
+      .map((tool) => tool.function.name)
+      .filter((name) => !memoryTools.has(name))
+      .sort();
   const toolResults = async (owner: string) => (await h.app.events.list(owner))
     .filter((event) => event.kind === "tool_result")
     .map((event) => event.payload as { toolCallId: string; isError: boolean; result: unknown });

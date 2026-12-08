@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 import type { CliCommandDefinition } from "@tomsun28/pizza/sdk";
 import type { WorkerControls } from "./controls.js";
-import type { HandoffDirective, SubmitOutcome } from "../types.js";
+import type { HandoffDirective, SubmitOutcome, TaskQuestion } from "../types.js";
 import { validateToolArguments } from "../llm/tool-validation.js";
 
 export const RESULT_SCHEMA: Record<string, unknown> = {
@@ -12,6 +12,22 @@ export const RESULT_SCHEMA: Record<string, unknown> = {
     summary: { type: "string" },
     artifacts: { type: "array", items: { type: "string" } },
     artifactTypes: { type: "array", items: { type: "string" } },
+    questions: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          id: { type: "string" },
+          type: { type: "string", enum: ["single", "multi", "text"] },
+          prompt: { type: "string" },
+          options: { type: "array", items: { type: "string" } },
+          required: { type: "boolean" },
+          placeholder: { type: "string" },
+        },
+        required: ["id", "type", "prompt"],
+        additionalProperties: false,
+      },
+    },
     handoff: {
       type: "object",
       properties: {
@@ -20,7 +36,8 @@ export const RESULT_SCHEMA: Record<string, unknown> = {
         artifactTypes: { type: "array", items: { type: "string" } },
         artifactIndex: { type: "integer" },
         autoDispatch: { type: "boolean" },
-        relationKind: { type: "string", enum: ["handoff", "reassign"] },
+        relationKind: { type: "string", enum: ["handoff", "reassign", "continue"] },
+        continueFromTaskId: { type: "string" },
         reason: { type: "string" },
       },
       additionalProperties: false,
@@ -77,8 +94,11 @@ export function submitResultCommand(input: {
       "_submit_result --outcome completed|failed|needs_input --notice TEXT --summary TEXT [--artifact PATH ...]",
       "Or: _submit_result --json '<JSON object>'",
       "Or: _submit_result --json <<'RESULT'\n{\"outcome\":\"completed\",\"notice\":\"Done\",\"summary\":\"Verified\",\"artifacts\":[],\"artifactTypes\":[]}\nRESULT",
+      "Structured questions: with --outcome needs_input add \"questions\":[{\"id\":\"q1\",\"type\":\"single|multi|text\",\"prompt\":\"...\",\"options\":[\"...\"],\"required\":true}] so the user answers with choices or free text on the Waiting for input page.",
       "Optional handoff: add \"handoff\":{\"targetDefinition\":\"coding\",\"objective\":\"...\",\"artifactTypes\":[\"requirements-document\"]} to route the next stage through the Router.",
+      "Deferred handoff: with --outcome needs_input the handoff is stored on the Task and routed only after the user confirms from the Waiting for input list (no autoDispatch).",
       "Automatic reassignment: add \"autoDispatch\":true,\"relationKind\":\"reassign\",\"reason\":\"...\" inside handoff; Router creates the child Task immediately and keeps sourceTaskId/parentTaskId/traceId lineage.",
+      "Continuation relay: add \"autoDispatch\":true,\"relationKind\":\"continue\",\"continueFromTaskId\":\"<original task id>\" inside handoff; the Router reuses the original worker and copies its artifacts into the child Task.",
       "Completed requires no running server operation and no pending input. Task, session and Run IDs are supplied by the system.",
     ].join("\n"),
     parseArguments: parseResult,
@@ -95,6 +115,7 @@ export function submitResultCommand(input: {
         summary: args.summary as string,
         artifacts: args.artifacts as string[] | undefined,
         artifactTypes: args.artifactTypes as string[] | undefined,
+        questions: args.questions as TaskQuestion[] | undefined,
         handoff: args.handoff as HandoffDirective | undefined,
       });
       return {

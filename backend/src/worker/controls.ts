@@ -5,6 +5,7 @@ import { emitTaskDiagnosticOnce } from "../events/diagnostics.js";
 import type {
   HandoffDirective,
   SubmitOutcome,
+  TaskQuestion,
   WorkerDefinitionSpec,
 } from "../types.js";
 
@@ -49,6 +50,7 @@ export class WorkerControls {
     summary: string;
     artifacts?: string[];
     artifactTypes?: string[];
+    questions?: TaskQuestion[];
     handoff?: HandoffDirective;
   }): Promise<{ ok: true; deliveryId?: string } | { ok: false; reason: string }> {
     const existing = await this.store.toolActions.get(
@@ -127,6 +129,7 @@ export class WorkerControls {
       summary: input.summary,
       artifacts: input.artifacts,
       artifactTypes: input.artifactTypes,
+      ...(input.questions?.length ? { questions: input.questions } : {}),
       ...(input.handoff ? { handoff: input.handoff } : {}),
     };
     const status =

@@ -2,9 +2,12 @@ import { t as tr, useLocale } from "../i18n";
 import type { ReactNode } from "react";
 import {
   ArrowUpRightIcon,
+  ArrowsSplitIcon,
   CheckCircleIcon,
   ClockIcon,
   CircleNotchIcon,
+  CodeIcon,
+  GitBranchIcon,
   XCircleIcon,
   TerminalWindowIcon,
   GithubLogoIcon,
@@ -32,7 +35,13 @@ export function SourceIcon({
           ? PaperPlaneTiltIcon
           : source === "webhook"
             ? WebhooksLogoIcon
-            : PlugsIcon;
+            : source === "router"
+              ? ArrowsSplitIcon
+              : source === "handoff"
+                ? GitBranchIcon
+                : source === "delivery"
+                  ? PaperPlaneTiltIcon
+                  : PlugsIcon;
   return <Icon size={size} />;
 }
 export function Status({ status }: { status: TaskStatus }) {
@@ -116,19 +125,158 @@ export function SectionTitle({
     </div>
   );
 }
+type PayloadRecord = Record<string, unknown>;
+
+function payloadRecord(value: unknown): PayloadRecord | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as PayloadRecord)
+    : null;
+}
+
+const TOOL_DETAIL_CHARS = 4000;
+
+function toolText(value: unknown): { text: string; truncated: boolean } {
+  let text: string;
+  if (typeof value === "string") text = value;
+  else {
+    try {
+      text = JSON.stringify(value, null, 2) ?? String(value);
+    } catch {
+      text = String(value);
+    }
+  }
+  if (text.length <= TOOL_DETAIL_CHARS) return { text, truncated: false };
+  return { text: `${text.slice(0, TOOL_DETAIL_CHARS)}\n…`, truncated: true };
+}
+
+function callToolName(event: JournalEvent): string {
+  const arrow = event.summary.indexOf(" → ");
+  return arrow > 0 ? event.summary.slice(0, arrow) : event.summary;
+}
+
+type ToolFeedItem = {
+  id: string;
+  name: string;
+  createdAt: string;
+  args: unknown;
+  hasArgs: boolean;
+  result: unknown;
+  hasResult: boolean;
+  isError: boolean;
+};
+
+type FeedItem =
+  | { type: "event"; event: JournalEvent }
+  | { type: "tool"; item: ToolFeedItem };
+
+function toolValue(payload: PayloadRecord): unknown {
+  if (Object.hasOwn(payload, "result")) return payload.result;
+  return payload.details ?? payload;
+}
+
+function buildToolFeed(events: JournalEvent[]): FeedItem[] {
+  const byCall = new Map<string, JournalEvent[]>();
+  const byName = new Map<string, JournalEvent[]>();
+  const used = new Set<string>();
+  const push = (
+    map: Map<string, JournalEvent[]>,
+    key: string,
+    event: JournalEvent,
+  ) => {
+    const list = map.get(key);
+    if (list) list.push(event);
+    else map.set(key, [event]);
+  };
+  const nameKey = (name: string, runId: unknown) =>
+    `${typeof runId === "string" ? runId : ""}:${name}`;
+  const take = (key: string, map: Map<string, JournalEvent[]>) => {
+    const list = map.get(key);
+    if (!list) return null;
+    while (list.length) {
+      const candidate = list.shift()!;
+      if (!used.has(candidate.id)) {
+        used.add(candidate.id);
+        return candidate;
+      }
+    }
+    return null;
+  };
+
+  for (const event of events) {
+    if (event.kind !== "tool_result") continue;
+    const payload = payloadRecord(event.payload);
+    const callId = payload?.toolCallId;
+    if (typeof callId === "string" && callId) push(byCall, callId, event);
+    push(byName, nameKey(callToolName(event), payload?.runId), event);
+  }
+
+  const items: FeedItem[] = [];
+  for (const event of events) {
+    if (event.kind === "pump") continue;
+    if (event.kind === "tool") {
+      const payload = payloadRecord(event.payload);
+      const callId = payload?.toolCallId;
+      const result =
+        (typeof callId === "string" && callId ? take(callId, byCall) : null) ??
+        take(nameKey(callToolName(event), payload?.runId), byName);
+      const resultPayload = payloadRecord(result?.payload);
+      items.push({
+        type: "tool",
+        item: {
+          id: event.id,
+          name: callToolName(event),
+          createdAt: event.createdAt,
+          args: payload?.args,
+          hasArgs: !!payload && Object.hasOwn(payload, "args"),
+          result: resultPayload ? toolValue(resultPayload) : null,
+          hasResult: !!result,
+          isError: resultPayload?.isError === true,
+        },
+      });
+      continue;
+    }
+    if (event.kind === "tool_result") {
+      if (used.has(event.id)) continue;
+      const payload = payloadRecord(event.payload);
+      items.push({
+        type: "tool",
+        item: {
+          id: event.id,
+          name: callToolName(event),
+          createdAt: event.createdAt,
+          args: undefined,
+          hasArgs: false,
+          result: payload ? toolValue(payload) : null,
+          hasResult: true,
+          isError: payload?.isError === true,
+        },
+      });
+      continue;
+    }
+    items.push({ type: "event", event });
+  }
+  return items;
+}
+
 export function EventFeed({
   events,
   onTask,
   compact = false,
+  showToolDetails = false,
 }: {
   events: JournalEvent[];
   onTask: (id: string) => void;
   compact?: boolean;
+  showToolDetails?: boolean;
 }) {
   useLocale();
-  const visible = events
-    .filter((e) => !["pump", "tool_result"].includes(e.kind))
-    .slice(0, compact ? 7 : 60);
+  const visible: FeedItem[] =
+    showToolDetails && !compact
+      ? buildToolFeed(events).slice(0, 60)
+      : events
+          .filter((e) => !["pump", "tool_result"].includes(e.kind))
+          .slice(0, compact ? 7 : 60)
+          .map((event) => ({ type: "event" as const, event }));
   if (!visible.length)
     return (
       <EmptyState title={tr("shared.noActivity")}>
@@ -137,7 +285,69 @@ export function EventFeed({
     );
   return (
     <div className={`event-feed ${compact ? "compact" : ""}`}>
-      {visible.map((event) => {
+      {visible.map((item) => {
+        if (item.type === "tool") {
+          const tool = item.item;
+          const args = tool.hasArgs ? toolText(tool.args) : null;
+          const result = tool.hasResult ? toolText(tool.result) : null;
+          const status = tool.isError
+            ? tr("shared.toolFailed")
+            : tool.hasResult
+              ? tr("shared.toolDone")
+              : tr("shared.toolPending");
+          return (
+            <div
+              className={`event-row event-tool-row ${tool.isError ? "is-error" : ""}`}
+              key={tool.id}
+            >
+              <span
+                className={`event-mark ${tool.isError ? "failed" : tool.hasResult ? "teal" : "gold"}`}
+              >
+                <CodeIcon size={13} />
+              </span>
+              <div className="event-copy">
+                <div className="event-meta">
+                  <b>
+                    {tr("shared.toolCall")} · {tool.name}
+                  </b>
+                  <time>{time(tool.createdAt)}</time>
+                </div>
+                <span
+                  className={`event-tool-status ${tool.isError ? "is-error" : tool.hasResult ? "is-done" : "is-pending"}`}
+                >
+                  {status}
+                </span>
+                {args && (
+                  <div className="event-tool-block">
+                    <span className="event-tool-label">
+                      {tr("shared.toolArgs")}
+                    </span>
+                    <pre className="event-tool-json">{args.text}</pre>
+                    {args.truncated && (
+                      <small>{tr("shared.toolTruncated")}</small>
+                    )}
+                  </div>
+                )}
+                {result && (
+                  <div className="event-tool-block">
+                    <span className="event-tool-label">
+                      {tr("shared.toolResult")}
+                    </span>
+                    <pre
+                      className={`event-tool-json ${tool.isError ? "is-error" : ""}`}
+                    >
+                      {result.text}
+                    </pre>
+                    {result.truncated && (
+                      <small>{tr("shared.toolTruncated")}</small>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        }
+        const event = item.event;
         const isTask = event.scope.startsWith("task_");
         const isRouter = event.scope === "router";
         return (

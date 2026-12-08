@@ -14,6 +14,7 @@ import {
 import { Button } from "../components/ui/button";
 import { ModelSettings } from "../components/ModelSettings";
 import { AdapterSettings } from "../components/AdapterSettings";
+import { McpServersPanel } from "../components/McpServersPanel";
 import { SelfCheckPanel } from "../components/SelfCheckPanel";
 import { PageHeading } from "../components/shared";
 export function SystemPage({
@@ -95,11 +96,18 @@ export function SystemPage({
         >
           {tr("system.tabAdapters")}{" "}
         </button>
+        <button
+          className={tab === "mcp" ? "active" : ""}
+          onClick={() => setTab("mcp")}
+        >
+          {tr("system.tabMcp")}{" "}
+        </button>
       </div>
       {tab === "models" && settings && <ModelSettings settings={settings} />}
       {tab === "adapters" && settings && (
         <AdapterSettings settings={settings} />
       )}
+      {tab === "mcp" && <McpServersPanel />}
       {tab === "runtime" && (
         <div className="settings-grid">
           <section className="panel settings-panel">

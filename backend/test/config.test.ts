@@ -4,6 +4,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  DEFAULT_ROUTER_MAX_CALLS,
+  DEFAULT_WORKER_MAX_CALLS,
+  agentMaxCalls,
   loadConfig,
   modelSeedFromConfig,
   parseListen,
@@ -110,6 +113,20 @@ it("reports a missing environment variable referenced by connections", (t) => {
 it("keeps configs without a connections section unchanged", (t) => {
   const file = configFile("works: [backend]\n", (fn) => t.after(fn));
   assert.equal(loadConfig(file).connections, undefined);
+});
+
+it("defaults teams_dir to teams and honors env overrides", (t) => {
+  const file = configFile("", (fn) => t.after(fn));
+  const name = "OPENSUPERAGENT_TEAMS_DIR";
+  const previous = process.env[name];
+  t.after(() => {
+    if (previous === undefined) delete process.env[name];
+    else process.env[name] = previous;
+  });
+  delete process.env[name];
+  assert.equal(loadConfig(file).teams_dir, "teams");
+  process.env[name] = "custom-teams";
+  assert.equal(loadConfig(file).teams_dir, "custom-teams");
 });
 
 it("expands ${VAR:-fallback} with the fallback when the variable is unset or empty", (t) => {
@@ -386,4 +403,49 @@ it("keeps legacy configs without model sections unchanged", (t) => {
   assert.equal(config.watchdog.agent_type, undefined);
   assert.equal(config.watchdog.model, undefined);
   assert.equal(config.worker.model, undefined);
+  assert.equal(config.router.max_calls, DEFAULT_ROUTER_MAX_CALLS);
+  assert.equal(config.worker.max_calls, DEFAULT_WORKER_MAX_CALLS);
+});
+
+it("parses per-Run model-call budgets and shares Router's with Watchdog", (t) => {
+  const file = configFile(
+    "router:\n  max_calls: 7\nworker:\n  max_calls: 100\n",
+    (fn) => t.after(fn),
+  );
+  const config = loadConfig(file);
+  assert.equal(config.router.max_calls, 7);
+  assert.equal(config.worker.max_calls, 100);
+  assert.equal(agentMaxCalls(config, "router"), 7);
+  assert.equal(agentMaxCalls(config, "watchdog"), 7);
+  assert.equal(agentMaxCalls(config, "worker"), 100);
+});
+
+it("lets a worker definition override the worker budget only", (t) => {
+  const file = configFile(
+    "router:\n  max_calls: 7\nworker:\n  max_calls: 100\n",
+    (fn) => t.after(fn),
+  );
+  const config = loadConfig(file);
+  const definition = {
+    id: "custom",
+    description: "custom",
+    systemPrompt: "custom",
+    model: "custom",
+    tools: ["_read"],
+    skills: [],
+    max_calls: 3,
+  };
+  assert.equal(agentMaxCalls(config, "worker", definition), 3);
+  assert.equal(agentMaxCalls(config, "router", definition), 7);
+  assert.equal(agentMaxCalls(config, "watchdog", definition), 7);
+  assert.equal(agentMaxCalls(config, "worker"), 100);
+});
+
+it("rejects non-positive or fractional model-call budgets", (t) => {
+  for (const value of ["0", "-1", "1.5"]) {
+    const file = configFile(`worker:\n  max_calls: ${value}\n`, (fn) =>
+      t.after(fn),
+    );
+    assert.throws(() => loadConfig(file), /max_calls/);
+  }
 });

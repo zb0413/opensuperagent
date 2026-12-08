@@ -24,6 +24,73 @@ const STATUS_GROUPS: Record<string, TaskStatus[]> = {
   cancelled: ["cancelled"],
 };
 
+const ROUTER_TARGET = "router";
+const HANDOFF_SOURCE = "handoff";
+const DELIVERY_PENDING_STATUSES = ["pending", "sending", "unknown"];
+const DELIVERY_PROCESSED_STATUSES = ["sent", "failed"];
+
+type StatusCountGroup = {
+  status: string;
+  _count: { _all: number };
+  _max: { createdAt: string | null };
+};
+type TargetStatusCountGroup = StatusCountGroup & { target: string };
+type MessageRouteView = {
+  target: string;
+  status: string;
+  runId: string | null;
+  kind?: "router" | "task" | "worker" | "status";
+  label?: string;
+  workerId?: string;
+};
+
+function countStatuses(groups: StatusCountGroup[], statuses: string[]) {
+  return groups
+    .filter((group) => statuses.includes(group.status))
+    .reduce((sum, group) => sum + group._count._all, 0);
+}
+
+function countAll(groups: StatusCountGroup[]) {
+  return groups.reduce((sum, group) => sum + group._count._all, 0);
+}
+
+function latestCreatedAt(groups: StatusCountGroup[]) {
+  const times = groups
+    .map((group) => group._max.createdAt)
+    .filter((value): value is string => Boolean(value))
+    .sort();
+  return times[times.length - 1] ?? null;
+}
+
+function triggerTextFilter(term: string) {
+  return term
+    ? {
+        OR: [
+          { preview: { contains: term } },
+          { externalId: { contains: term } },
+          { threadId: { contains: term } },
+          { actorId: { contains: term } },
+          { id: { contains: term } },
+        ],
+      }
+    : {};
+}
+
+function deliveryTextFilter(term: string) {
+  return term
+    ? {
+        OR: [
+          { content: { contains: term } },
+          { id: { contains: term } },
+          { idempotencyKey: { contains: term } },
+          { channel: { contains: term } },
+          { target: { contains: term } },
+          { externalMessageId: { contains: term } },
+        ],
+      }
+    : {};
+}
+
 interface RunView {
   id: string;
   status: string;
@@ -117,6 +184,9 @@ export class ConsoleView {
       watchdogEvents,
       scheduleViews,
       runningOccurrences,
+      inboxGroups,
+      handoffInboxGroups,
+      deliveryGroups,
     ] = await Promise.all([
       store.inbox.listPending("router"),
       store.catalog.listSkills(),
@@ -128,7 +198,73 @@ export class ConsoleView {
       this.app.events.list(WATCHDOG_OWNER, 100),
       listScheduleViews(store),
       store.scheduleOccurrences.listRunning(),
+      db.inbox.groupBy({
+        by: ["target", "status"],
+        where: {
+          target: { in: [ROUTER_TARGET, WATCHDOG_OWNER] },
+          mode: "execute",
+        },
+        _count: { _all: true },
+        _max: { createdAt: true },
+      }),
+      db.inbox.groupBy({
+        by: ["status"],
+        where: {
+          target: ROUTER_TARGET,
+          mode: "execute",
+          trigger: { is: { source: HANDOFF_SOURCE } },
+        },
+        _count: { _all: true },
+        _max: { createdAt: true },
+      }),
+      db.delivery.groupBy({
+        by: ["status"],
+        _count: { _all: true },
+        _max: { createdAt: true },
+      }),
     ]);
+    const routerInboxGroups = inboxGroups.filter(
+      (group) => group.target === ROUTER_TARGET,
+    ) as TargetStatusCountGroup[];
+    const watchdogInboxGroups = inboxGroups.filter(
+      (group) => group.target === WATCHDOG_OWNER,
+    ) as TargetStatusCountGroup[];
+    const handoffSource = sourceCounts.find(
+      (source) => source.source === HANDOFF_SOURCE,
+    );
+    const routerActive = routerRuns.some(
+      (run) => run.status === "pending" || run.status === "submitted",
+    );
+    const runtimeComponents = {
+      watchdog: {
+        active: watchdogPending.length > 0,
+        pending: watchdogPending.length,
+        processed: countStatuses(watchdogInboxGroups, ["done"]),
+        messageCount: watchdogSource.count,
+        lastMessageAt: watchdogSource.lastAt,
+      },
+      router: {
+        active: routerActive,
+        pending: inboxPending.length,
+        processed: countStatuses(routerInboxGroups, ["done"]),
+        messageCount: countAll(routerInboxGroups),
+        lastMessageAt: latestCreatedAt(routerInboxGroups),
+      },
+      handoff: {
+        active: countStatuses(handoffInboxGroups, ["pending"]) > 0,
+        pending: countStatuses(handoffInboxGroups, ["pending"]),
+        processed: countStatuses(handoffInboxGroups, ["done"]),
+        messageCount: handoffSource?.count ?? 0,
+        lastMessageAt: handoffSource?.lastAt ?? null,
+      },
+      delivery: {
+        active: countStatuses(deliveryGroups, DELIVERY_PENDING_STATUSES) > 0,
+        pending: countStatuses(deliveryGroups, DELIVERY_PENDING_STATUSES),
+        processed: countStatuses(deliveryGroups, DELIVERY_PROCESSED_STATUSES),
+        messageCount: countAll(deliveryGroups),
+        lastMessageAt: latestCreatedAt(deliveryGroups),
+      },
+    };
     const enabledSchedules = scheduleViews.filter((s) => s.enabled);
     const nextRunAt =
       enabledSchedules
@@ -153,6 +289,7 @@ export class ConsoleView {
     return {
       tasks: taskViews,
       definitions: definitionViews,
+      mcpServers: this.app.mcp.listServers(),
       skills,
       sources,
       router: {
@@ -162,11 +299,10 @@ export class ConsoleView {
         instructions: config.router.instructions,
         runs: routerRuns,
         queued: inboxPending.length,
-        active: routerRuns.some(
-          (r) => r.status === "pending" || r.status === "submitted",
-        ),
+        active: routerActive,
         journal: routerEvents,
       },
+      runtimeComponents,
       watchdog: {
         active: watchdogPending.length > 0,
         pending: watchdogPending.length,
@@ -514,23 +650,16 @@ export class ConsoleView {
   }
 
   async messages(source?: string, offset = 0, query = "") {
+    if (source === ROUTER_TARGET) return this.routerMessages(offset, query);
+    if (source === "delivery") return this.deliveryMessages(offset, query);
+
     const db = currentClient();
     const term = query.trim();
     const where = {
       ...(source
         ? { source }
-        : { source: { notIn: ["system", WATCHDOG_SOURCE] } }),
-      ...(term
-        ? {
-            OR: [
-              { preview: { contains: term } },
-              { externalId: { contains: term } },
-              { threadId: { contains: term } },
-              { actorId: { contains: term } },
-              { id: { contains: term } },
-            ],
-          }
-        : {}),
+        : { source: { notIn: ["system", WATCHDOG_SOURCE, HANDOFF_SOURCE] } }),
+      ...triggerTextFilter(term),
     };
     const [triggers, total] = await Promise.all([
       db.trigger.findMany({
@@ -541,23 +670,148 @@ export class ConsoleView {
       }),
       db.trigger.count({ where }),
     ]);
-    const messages = await Promise.all(
-      triggers.map(async (trigger) => {
-        const inboxItems = await currentClient().inbox.findMany({
-          where: { triggerId: trigger.id },
-          orderBy: { createdAt: "asc" },
-          select: { target: true, status: true, runId: true },
-        });
-        return {
-          ...trigger,
-          routes: inboxItems.map((i) => ({
-            target: i.target,
-            status: i.status,
-            runId: i.runId,
-          })),
-        };
-      }),
+    const routes = await this.routesForTriggers(
+      triggers.map((trigger) => trigger.id),
     );
+    const messages = triggers.map((trigger) => ({
+      ...trigger,
+      routes: routes.get(trigger.id) ?? [],
+    }));
+    return { total, messages };
+  }
+
+  private async routesForTriggers(triggerIds: string[]) {
+    const routes = new Map<string, MessageRouteView[]>();
+    if (!triggerIds.length) return routes;
+    const items = await currentClient().inbox.findMany({
+      where: { triggerId: { in: triggerIds } },
+      orderBy: { createdAt: "asc" },
+      select: { triggerId: true, target: true, status: true, runId: true },
+    });
+    for (const item of items) {
+      const list = routes.get(item.triggerId) ?? [];
+      list.push({
+        target: item.target,
+        status: item.status,
+        runId: item.runId,
+        kind: item.target === ROUTER_TARGET ? "router" : "task",
+      });
+      routes.set(item.triggerId, list);
+    }
+    return routes;
+  }
+
+  /** "router" is an inbox target rather than a trigger source. */
+  private async routerMessages(offset: number, query: string) {
+    const db = currentClient();
+    const term = query.trim();
+    const where = {
+      target: ROUTER_TARGET,
+      mode: "execute",
+      ...(term ? { trigger: triggerTextFilter(term) } : {}),
+    };
+    const [items, total] = await Promise.all([
+      db.inbox.findMany({
+        where,
+        orderBy: [{ createdAt: "desc" }, { triggerId: "desc" }],
+        take: 100,
+        skip: offset,
+        select: { triggerId: true, target: true, status: true, runId: true },
+      }),
+      db.inbox.count({ where }),
+    ]);
+    const triggerIds = items.map((item) => item.triggerId);
+    const [triggers, forwarded] = await Promise.all([
+      triggerIds.length
+        ? db.trigger.findMany({ where: { id: { in: triggerIds } } })
+        : Promise.resolve([]),
+      triggerIds.length
+        ? db.inbox.findMany({
+            where: {
+              triggerId: { in: triggerIds },
+              target: { not: ROUTER_TARGET },
+            },
+            orderBy: [{ createdAt: "asc" }],
+            select: { triggerId: true, target: true, status: true, runId: true },
+          })
+        : Promise.resolve([]),
+    ]);
+    const taskIds = [...new Set(forwarded.map((item) => item.target))];
+    const tasks = await Promise.all(
+      taskIds.map((id) => this.app.store.tasks.get(id)),
+    );
+    const workerByTaskId = new Map(
+      tasks.flatMap((task) =>
+        task ? [[task.id, task.definition.id] as const] : [],
+      ),
+    );
+    const forwardedByTrigger = new Map<string, MessageRouteView[]>();
+    for (const item of forwarded) {
+      const list = forwardedByTrigger.get(item.triggerId) ?? [];
+      const workerId = workerByTaskId.get(item.target);
+      list.push({
+        target: item.target,
+        status: item.status,
+        runId: item.runId,
+        kind: workerId ? "worker" : "task",
+        workerId,
+      });
+      forwardedByTrigger.set(item.triggerId, list);
+    }
+    const byId = new Map(triggers.map((trigger) => [trigger.id, trigger]));
+    const messages = items.flatMap((item) => {
+      const trigger = byId.get(item.triggerId);
+      if (!trigger) return [];
+      return [
+        {
+          ...trigger,
+          routes: [
+            {
+              target: item.target,
+              status: item.status,
+              runId: item.runId,
+              kind: "router" as const,
+            },
+            ...(forwardedByTrigger.get(item.triggerId) ?? []),
+          ],
+        },
+      ];
+    });
+    return { total, messages };
+  }
+
+  /** Deliveries are separate records; expose them in the message view shape. */
+  private async deliveryMessages(offset: number, query: string) {
+    const db = currentClient();
+    const where = deliveryTextFilter(query.trim());
+    const [rows, total] = await Promise.all([
+      db.delivery.findMany({
+        where,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: 100,
+        skip: offset,
+      }),
+      db.delivery.count({ where }),
+    ]);
+    const messages = rows.map((row) => ({
+      id: row.id,
+      source: "delivery",
+      preview: row.content,
+      status: row.status,
+      threadId: null,
+      actorId: row.channel,
+      externalId: row.externalMessageId ?? row.idempotencyKey,
+      createdAt: row.createdAt,
+      routes: [
+        {
+          target: row.target,
+          status: row.status,
+          runId: null,
+          kind: "status" as const,
+          label: `${row.channel}:${row.target}`,
+        },
+      ],
+    }));
     return { total, messages };
   }
 }

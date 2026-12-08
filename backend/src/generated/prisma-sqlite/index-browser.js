@@ -314,6 +314,22 @@ exports.Prisma.ScheduleOccurrenceScalarFieldEnum = {
   updatedAt: 'updatedAt'
 };
 
+exports.Prisma.AgentMemoryScalarFieldEnum = {
+  id: 'id',
+  workspaceKey: 'workspaceKey',
+  key: 'key',
+  title: 'title',
+  content: 'content',
+  source: 'source',
+  sessionId: 'sessionId',
+  runId: 'runId',
+  importance: 'importance',
+  useCount: 'useCount',
+  lastUsedAt: 'lastUsedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+};
+
 exports.Prisma.SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -345,7 +361,8 @@ exports.Prisma.ModelName = {
   AgentRunReceipt: 'AgentRunReceipt',
   Settings: 'Settings',
   ScheduledTask: 'ScheduledTask',
-  ScheduleOccurrence: 'ScheduleOccurrence'
+  ScheduleOccurrence: 'ScheduleOccurrence',
+  AgentMemory: 'AgentMemory'
 };
 
 /**

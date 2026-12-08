@@ -77,6 +77,23 @@ export function resolveArtifactPath(task: Task, candidate: string): string | nul
   }
 }
 
+/** Real path of a workspace root, or null when it does not exist. */
+export function resolveWorkspaceRoot(workspacePath: string): string | null {
+  try {
+    return realpathSync.native(resolve(workspacePath));
+  } catch {
+    return null;
+  }
+}
+
+/** Resolve a candidate path against a workspace root without allowing traversal. */
+export function resolveWorkspaceFilePath(
+  root: string,
+  candidate: string,
+): string | null {
+  return resolveWorkspacePath(root, candidate);
+}
+
 function isGitWorktree(root: string): boolean {
   try {
     const top = runGit(root, ["rev-parse", "--show-toplevel"]).trim();

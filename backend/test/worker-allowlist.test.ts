@@ -1,15 +1,16 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { temporaryApp } from "./helpers/harness.js";
+import { setFixtureTeams, temporaryApp } from "./helpers/harness.js";
 import { ConsoleView } from "../src/api/console-view.js";
 import { buildRouterSystemPrompt } from "../src/router/prompts.js";
+import type { AppConfig } from "../src/config.js";
 
-const onlyCoding = (config: { works: string[] }) => {
-  config.works = ["coding"];
+const onlyCoding = (config: AppConfig) => {
+  setFixtureTeams(config, ["coding"]);
 };
 
-describe("config.works worker allowlist", () => {
+describe("team workers allowlist", () => {
   it("shows only listed definitions in prompts, API and console", async () => {
     const h = await temporaryApp(undefined, onlyCoding);
     try {
@@ -49,7 +50,7 @@ describe("config.works worker allowlist", () => {
     }
   });
 
-  it("rejects start_task for definitions outside works", async () => {
+  it("rejects start_task for definitions outside team workers", async () => {
     const h = await temporaryApp(undefined, onlyCoding);
     try {
       const trigger = (await h.app.submitConsole({ text: "Do work" })).trigger;
@@ -66,7 +67,7 @@ describe("config.works worker allowlist", () => {
             toolCallId: "docs",
             definition: "docs",
           }),
-        /disabled by config\.works/,
+        /not enabled by team workers/,
       );
       const created = await h.app.routerTools.startTask({
         ...base,
@@ -83,9 +84,9 @@ describe("config.works worker allowlist", () => {
     }
   });
 
-  it("disables every worker when works is empty", async () => {
+  it("disables every worker when no team is configured", async () => {
     const h = await temporaryApp(undefined, (config) => {
-      config.works = [];
+      config.teams = [];
     });
     try {
       assert.deepEqual(await h.app.enabledDefinitions(), []);
@@ -105,7 +106,7 @@ describe("config.works worker allowlist", () => {
             definition: "coding",
             objective: "Must not start",
           }),
-        /disabled by config\.works/,
+        /not enabled by team workers/,
       );
     } finally {
       await h.close();

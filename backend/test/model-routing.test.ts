@@ -104,7 +104,7 @@ it(`Pizza: hot-swaps the next Worker model while a slow existing Worker keeps it
   config.instance.data_root = dir;
   config.console.listen = "127.0.0.1:0";
   const app = await App.create(config, { legacyLlm: null });
-  await importSeed(app.store, resolve("seed"));
+  await importSeed(app.store, resolve("teams/seed"));
   const api = new ApiServer(app);
   await app.settings.saveProvider({
     id: "probe",

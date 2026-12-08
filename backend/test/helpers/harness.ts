@@ -11,6 +11,7 @@ import { ApiServer } from "../../src/api/server.js";
 import { Store } from "../../src/storage/index.js";
 import { loadConfig, type AppConfig } from "../../src/config.js";
 import { importSeed } from "../../src/catalog/index.js";
+import type { TeamSpec } from "../../src/types.js";
 import { createFixtureFacadeFactory } from "./fixture-session.js";
 import type { FacadeFactory } from "../../src/session/manager.js";
 export async function removeTempDir(path: string): Promise<void> {
@@ -34,6 +35,45 @@ export function deferred() {
   });
   return { promise, resolve };
 }
+
+// Fixtures import the legacy `teams/seed` pack, so their team must list the
+// worker ids from that pack rather than the default seed_ssf team.
+export const FIXTURE_WORKS = [
+  "backend",
+  "coding",
+  "data",
+  "docs",
+  "frontend",
+  "ops",
+  "qa",
+  "requirements-analysis",
+  "research",
+  "review",
+  "triage",
+];
+
+export function fixtureTeam(workers: readonly string[], triage = ""): TeamSpec {
+  return {
+    id: "fixture",
+    description: "Test fixture team",
+    triage,
+    workers: [...workers],
+  };
+}
+
+/** Override the config's teams with a fixture team over the given workers. */
+export function setFixtureTeams(
+  config: AppConfig,
+  workers: readonly string[],
+  triage = "",
+): void {
+  config.teams = [fixtureTeam(workers, triage)];
+}
+
+const defaultFixtureTeams = () => [
+  fixtureTeam(FIXTURE_WORKS.filter((id) => id !== "triage")),
+];
+
 export async function temporaryApp(
   wrap?: (factory: FacadeFactory) => FacadeFactory,
   configure?: (config: AppConfig) => void,
@@ -43,6 +83,7 @@ export async function temporaryApp(
   config.instance.data_root = dir;
   config.console.listen = "127.0.0.1:0";
   config.supervisor.interval_sec = 100;
+  config.teams = defaultFixtureTeams();
   configure?.(config);
   let fixture: FacadeFactory;
   const app = await App.create(config, {
@@ -56,7 +97,7 @@ export async function temporaryApp(
     events: app.events,
   });
   fixture = wrap ? wrap(factory) : factory;
-  await importSeed(app.store, resolve("seed"));
+  await importSeed(app.store, resolve("teams/seed"));
   const api = new ApiServer(app);
   return {
     app,
@@ -76,6 +117,7 @@ export async function temporaryStore(
   const dir = mkdtempSync(join(tmpdir(), "osa-store-"));
   const config = loadConfig(resolve("config.example.yaml"));
   config.instance.data_root = dir;
+  config.teams = defaultFixtureTeams();
   configure?.(config);
   const store = await Store.open(config);
   return {

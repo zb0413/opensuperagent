@@ -113,6 +113,11 @@ export type ScheduledTask = $Result.DefaultSelection<Prisma.$ScheduledTaskPayloa
  * 
  */
 export type ScheduleOccurrence = $Result.DefaultSelection<Prisma.$ScheduleOccurrencePayload>
+/**
+ * Model AgentMemory
+ * 
+ */
+export type AgentMemory = $Result.DefaultSelection<Prisma.$AgentMemoryPayload>
 
 /**
  * ##  Prisma Client ʲˢ
@@ -431,6 +436,16 @@ export class PrismaClient<
     * ```
     */
   get scheduleOccurrence(): Prisma.ScheduleOccurrenceDelegate<ExtArgs, ClientOptions>;
+
+  /**
+   * `prisma.agentMemory`: Exposes CRUD operations for the **AgentMemory** model.
+    * Example usage:
+    * ```ts
+    * // Fetch zero or more AgentMemories
+    * const agentMemories = await prisma.agentMemory.findMany()
+    * ```
+    */
+  get agentMemory(): Prisma.AgentMemoryDelegate<ExtArgs, ClientOptions>;
 }
 
 export namespace Prisma {
@@ -891,7 +906,8 @@ export namespace Prisma {
     AgentRunReceipt: 'AgentRunReceipt',
     Settings: 'Settings',
     ScheduledTask: 'ScheduledTask',
-    ScheduleOccurrence: 'ScheduleOccurrence'
+    ScheduleOccurrence: 'ScheduleOccurrence',
+    AgentMemory: 'AgentMemory'
   };
 
   export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -910,7 +926,7 @@ export namespace Prisma {
       omit: GlobalOmitOptions
     }
     meta: {
-      modelProps: "workerDefinition" | "skill" | "skillFile" | "trigger" | "task" | "subscription" | "session" | "run" | "inbox" | "toolAction" | "operation" | "delivery" | "journal" | "channelRoute" | "thread" | "threadEvent" | "agentRunReceipt" | "settings" | "scheduledTask" | "scheduleOccurrence"
+      modelProps: "workerDefinition" | "skill" | "skillFile" | "trigger" | "task" | "subscription" | "session" | "run" | "inbox" | "toolAction" | "operation" | "delivery" | "journal" | "channelRoute" | "thread" | "threadEvent" | "agentRunReceipt" | "settings" | "scheduledTask" | "scheduleOccurrence" | "agentMemory"
       txIsolationLevel: Prisma.TransactionIsolationLevel
     }
     model: {
@@ -2394,6 +2410,80 @@ export namespace Prisma {
           }
         }
       }
+      AgentMemory: {
+        payload: Prisma.$AgentMemoryPayload<ExtArgs>
+        fields: Prisma.AgentMemoryFieldRefs
+        operations: {
+          findUnique: {
+            args: Prisma.AgentMemoryFindUniqueArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$AgentMemoryPayload> | null
+          }
+          findUniqueOrThrow: {
+            args: Prisma.AgentMemoryFindUniqueOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$AgentMemoryPayload>
+          }
+          findFirst: {
+            args: Prisma.AgentMemoryFindFirstArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$AgentMemoryPayload> | null
+          }
+          findFirstOrThrow: {
+            args: Prisma.AgentMemoryFindFirstOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$AgentMemoryPayload>
+          }
+          findMany: {
+            args: Prisma.AgentMemoryFindManyArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$AgentMemoryPayload>[]
+          }
+          create: {
+            args: Prisma.AgentMemoryCreateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$AgentMemoryPayload>
+          }
+          createMany: {
+            args: Prisma.AgentMemoryCreateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          createManyAndReturn: {
+            args: Prisma.AgentMemoryCreateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$AgentMemoryPayload>[]
+          }
+          delete: {
+            args: Prisma.AgentMemoryDeleteArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$AgentMemoryPayload>
+          }
+          update: {
+            args: Prisma.AgentMemoryUpdateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$AgentMemoryPayload>
+          }
+          deleteMany: {
+            args: Prisma.AgentMemoryDeleteManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateMany: {
+            args: Prisma.AgentMemoryUpdateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateManyAndReturn: {
+            args: Prisma.AgentMemoryUpdateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$AgentMemoryPayload>[]
+          }
+          upsert: {
+            args: Prisma.AgentMemoryUpsertArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$AgentMemoryPayload>
+          }
+          aggregate: {
+            args: Prisma.AgentMemoryAggregateArgs<ExtArgs>
+            result: $Utils.Optional<AggregateAgentMemory>
+          }
+          groupBy: {
+            args: Prisma.AgentMemoryGroupByArgs<ExtArgs>
+            result: $Utils.Optional<AgentMemoryGroupByOutputType>[]
+          }
+          count: {
+            args: Prisma.AgentMemoryCountArgs<ExtArgs>
+            result: $Utils.Optional<AgentMemoryCountAggregateOutputType> | number
+          }
+        }
+      }
     }
   } & {
     other: {
@@ -2510,6 +2600,7 @@ export namespace Prisma {
     settings?: SettingsOmit
     scheduledTask?: ScheduledTaskOmit
     scheduleOccurrence?: ScheduleOccurrenceOmit
+    agentMemory?: AgentMemoryOmit
   }
 
   /* Types for Logging */
@@ -24121,6 +24212,1143 @@ export namespace Prisma {
 
 
   /**
+   * Model AgentMemory
+   */
+
+  export type AggregateAgentMemory = {
+    _count: AgentMemoryCountAggregateOutputType | null
+    _avg: AgentMemoryAvgAggregateOutputType | null
+    _sum: AgentMemorySumAggregateOutputType | null
+    _min: AgentMemoryMinAggregateOutputType | null
+    _max: AgentMemoryMaxAggregateOutputType | null
+  }
+
+  export type AgentMemoryAvgAggregateOutputType = {
+    importance: number | null
+    useCount: number | null
+  }
+
+  export type AgentMemorySumAggregateOutputType = {
+    importance: number | null
+    useCount: number | null
+  }
+
+  export type AgentMemoryMinAggregateOutputType = {
+    id: string | null
+    workspaceKey: string | null
+    key: string | null
+    title: string | null
+    content: string | null
+    source: string | null
+    sessionId: string | null
+    runId: string | null
+    importance: number | null
+    useCount: number | null
+    lastUsedAt: string | null
+    createdAt: string | null
+    updatedAt: string | null
+  }
+
+  export type AgentMemoryMaxAggregateOutputType = {
+    id: string | null
+    workspaceKey: string | null
+    key: string | null
+    title: string | null
+    content: string | null
+    source: string | null
+    sessionId: string | null
+    runId: string | null
+    importance: number | null
+    useCount: number | null
+    lastUsedAt: string | null
+    createdAt: string | null
+    updatedAt: string | null
+  }
+
+  export type AgentMemoryCountAggregateOutputType = {
+    id: number
+    workspaceKey: number
+    key: number
+    title: number
+    content: number
+    source: number
+    sessionId: number
+    runId: number
+    importance: number
+    useCount: number
+    lastUsedAt: number
+    createdAt: number
+    updatedAt: number
+    _all: number
+  }
+
+
+  export type AgentMemoryAvgAggregateInputType = {
+    importance?: true
+    useCount?: true
+  }
+
+  export type AgentMemorySumAggregateInputType = {
+    importance?: true
+    useCount?: true
+  }
+
+  export type AgentMemoryMinAggregateInputType = {
+    id?: true
+    workspaceKey?: true
+    key?: true
+    title?: true
+    content?: true
+    source?: true
+    sessionId?: true
+    runId?: true
+    importance?: true
+    useCount?: true
+    lastUsedAt?: true
+    createdAt?: true
+    updatedAt?: true
+  }
+
+  export type AgentMemoryMaxAggregateInputType = {
+    id?: true
+    workspaceKey?: true
+    key?: true
+    title?: true
+    content?: true
+    source?: true
+    sessionId?: true
+    runId?: true
+    importance?: true
+    useCount?: true
+    lastUsedAt?: true
+    createdAt?: true
+    updatedAt?: true
+  }
+
+  export type AgentMemoryCountAggregateInputType = {
+    id?: true
+    workspaceKey?: true
+    key?: true
+    title?: true
+    content?: true
+    source?: true
+    sessionId?: true
+    runId?: true
+    importance?: true
+    useCount?: true
+    lastUsedAt?: true
+    createdAt?: true
+    updatedAt?: true
+    _all?: true
+  }
+
+  export type AgentMemoryAggregateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which AgentMemory to aggregate.
+     */
+    where?: AgentMemoryWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of AgentMemories to fetch.
+     */
+    orderBy?: AgentMemoryOrderByWithRelationInput | AgentMemoryOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the start position
+     */
+    cursor?: AgentMemoryWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` AgentMemories from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` AgentMemories.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Count returned AgentMemories
+    **/
+    _count?: true | AgentMemoryCountAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to average
+    **/
+    _avg?: AgentMemoryAvgAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to sum
+    **/
+    _sum?: AgentMemorySumAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the minimum value
+    **/
+    _min?: AgentMemoryMinAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the maximum value
+    **/
+    _max?: AgentMemoryMaxAggregateInputType
+  }
+
+  export type GetAgentMemoryAggregateType<T extends AgentMemoryAggregateArgs> = {
+        [P in keyof T & keyof AggregateAgentMemory]: P extends '_count' | 'count'
+      ? T[P] extends true
+        ? number
+        : GetScalarType<T[P], AggregateAgentMemory[P]>
+      : GetScalarType<T[P], AggregateAgentMemory[P]>
+  }
+
+
+
+
+  export type AgentMemoryGroupByArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: AgentMemoryWhereInput
+    orderBy?: AgentMemoryOrderByWithAggregationInput | AgentMemoryOrderByWithAggregationInput[]
+    by: AgentMemoryScalarFieldEnum[] | AgentMemoryScalarFieldEnum
+    having?: AgentMemoryScalarWhereWithAggregatesInput
+    take?: number
+    skip?: number
+    _count?: AgentMemoryCountAggregateInputType | true
+    _avg?: AgentMemoryAvgAggregateInputType
+    _sum?: AgentMemorySumAggregateInputType
+    _min?: AgentMemoryMinAggregateInputType
+    _max?: AgentMemoryMaxAggregateInputType
+  }
+
+  export type AgentMemoryGroupByOutputType = {
+    id: string
+    workspaceKey: string
+    key: string
+    title: string
+    content: string
+    source: string
+    sessionId: string | null
+    runId: string | null
+    importance: number
+    useCount: number
+    lastUsedAt: string | null
+    createdAt: string
+    updatedAt: string
+    _count: AgentMemoryCountAggregateOutputType | null
+    _avg: AgentMemoryAvgAggregateOutputType | null
+    _sum: AgentMemorySumAggregateOutputType | null
+    _min: AgentMemoryMinAggregateOutputType | null
+    _max: AgentMemoryMaxAggregateOutputType | null
+  }
+
+  type GetAgentMemoryGroupByPayload<T extends AgentMemoryGroupByArgs> = Prisma.PrismaPromise<
+    Array<
+      PickEnumerable<AgentMemoryGroupByOutputType, T['by']> &
+        {
+          [P in ((keyof T) & (keyof AgentMemoryGroupByOutputType))]: P extends '_count'
+            ? T[P] extends boolean
+              ? number
+              : GetScalarType<T[P], AgentMemoryGroupByOutputType[P]>
+            : GetScalarType<T[P], AgentMemoryGroupByOutputType[P]>
+        }
+      >
+    >
+
+
+  export type AgentMemorySelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    workspaceKey?: boolean
+    key?: boolean
+    title?: boolean
+    content?: boolean
+    source?: boolean
+    sessionId?: boolean
+    runId?: boolean
+    importance?: boolean
+    useCount?: boolean
+    lastUsedAt?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+  }, ExtArgs["result"]["agentMemory"]>
+
+  export type AgentMemorySelectCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    workspaceKey?: boolean
+    key?: boolean
+    title?: boolean
+    content?: boolean
+    source?: boolean
+    sessionId?: boolean
+    runId?: boolean
+    importance?: boolean
+    useCount?: boolean
+    lastUsedAt?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+  }, ExtArgs["result"]["agentMemory"]>
+
+  export type AgentMemorySelectUpdateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    workspaceKey?: boolean
+    key?: boolean
+    title?: boolean
+    content?: boolean
+    source?: boolean
+    sessionId?: boolean
+    runId?: boolean
+    importance?: boolean
+    useCount?: boolean
+    lastUsedAt?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+  }, ExtArgs["result"]["agentMemory"]>
+
+  export type AgentMemorySelectScalar = {
+    id?: boolean
+    workspaceKey?: boolean
+    key?: boolean
+    title?: boolean
+    content?: boolean
+    source?: boolean
+    sessionId?: boolean
+    runId?: boolean
+    importance?: boolean
+    useCount?: boolean
+    lastUsedAt?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+  }
+
+  export type AgentMemoryOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "workspaceKey" | "key" | "title" | "content" | "source" | "sessionId" | "runId" | "importance" | "useCount" | "lastUsedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["agentMemory"]>
+
+  export type $AgentMemoryPayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    name: "AgentMemory"
+    objects: {}
+    scalars: $Extensions.GetPayloadResult<{
+      id: string
+      workspaceKey: string
+      key: string
+      title: string
+      content: string
+      source: string
+      sessionId: string | null
+      runId: string | null
+      importance: number
+      useCount: number
+      lastUsedAt: string | null
+      createdAt: string
+      updatedAt: string
+    }, ExtArgs["result"]["agentMemory"]>
+    composites: {}
+  }
+
+  type AgentMemoryGetPayload<S extends boolean | null | undefined | AgentMemoryDefaultArgs> = $Result.GetResult<Prisma.$AgentMemoryPayload, S>
+
+  type AgentMemoryCountArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> =
+    Omit<AgentMemoryFindManyArgs, 'select' | 'include' | 'distinct' | 'omit'> & {
+      select?: AgentMemoryCountAggregateInputType | true
+    }
+
+  export interface AgentMemoryDelegate<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> {
+    [K: symbol]: { types: Prisma.TypeMap<ExtArgs>['model']['AgentMemory'], meta: { name: 'AgentMemory' } }
+    /**
+     * Find zero or one AgentMemory that matches the filter.
+     * @param {AgentMemoryFindUniqueArgs} args - Arguments to find a AgentMemory
+     * @example
+     * // Get one AgentMemory
+     * const agentMemory = await prisma.agentMemory.findUnique({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUnique<T extends AgentMemoryFindUniqueArgs>(args: SelectSubset<T, AgentMemoryFindUniqueArgs<ExtArgs>>): Prisma__AgentMemoryClient<$Result.GetResult<Prisma.$AgentMemoryPayload<ExtArgs>, T, "findUnique", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find one AgentMemory that matches the filter or throw an error with `error.code='P2025'`
+     * if no matches were found.
+     * @param {AgentMemoryFindUniqueOrThrowArgs} args - Arguments to find a AgentMemory
+     * @example
+     * // Get one AgentMemory
+     * const agentMemory = await prisma.agentMemory.findUniqueOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUniqueOrThrow<T extends AgentMemoryFindUniqueOrThrowArgs>(args: SelectSubset<T, AgentMemoryFindUniqueOrThrowArgs<ExtArgs>>): Prisma__AgentMemoryClient<$Result.GetResult<Prisma.$AgentMemoryPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first AgentMemory that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {AgentMemoryFindFirstArgs} args - Arguments to find a AgentMemory
+     * @example
+     * // Get one AgentMemory
+     * const agentMemory = await prisma.agentMemory.findFirst({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirst<T extends AgentMemoryFindFirstArgs>(args?: SelectSubset<T, AgentMemoryFindFirstArgs<ExtArgs>>): Prisma__AgentMemoryClient<$Result.GetResult<Prisma.$AgentMemoryPayload<ExtArgs>, T, "findFirst", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first AgentMemory that matches the filter or
+     * throw `PrismaKnownClientError` with `P2025` code if no matches were found.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {AgentMemoryFindFirstOrThrowArgs} args - Arguments to find a AgentMemory
+     * @example
+     * // Get one AgentMemory
+     * const agentMemory = await prisma.agentMemory.findFirstOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirstOrThrow<T extends AgentMemoryFindFirstOrThrowArgs>(args?: SelectSubset<T, AgentMemoryFindFirstOrThrowArgs<ExtArgs>>): Prisma__AgentMemoryClient<$Result.GetResult<Prisma.$AgentMemoryPayload<ExtArgs>, T, "findFirstOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find zero or more AgentMemories that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {AgentMemoryFindManyArgs} args - Arguments to filter and select certain fields only.
+     * @example
+     * // Get all AgentMemories
+     * const agentMemories = await prisma.agentMemory.findMany()
+     * 
+     * // Get first 10 AgentMemories
+     * const agentMemories = await prisma.agentMemory.findMany({ take: 10 })
+     * 
+     * // Only select the `id`
+     * const agentMemoryWithIdOnly = await prisma.agentMemory.findMany({ select: { id: true } })
+     * 
+     */
+    findMany<T extends AgentMemoryFindManyArgs>(args?: SelectSubset<T, AgentMemoryFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$AgentMemoryPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
+
+    /**
+     * Create a AgentMemory.
+     * @param {AgentMemoryCreateArgs} args - Arguments to create a AgentMemory.
+     * @example
+     * // Create one AgentMemory
+     * const AgentMemory = await prisma.agentMemory.create({
+     *   data: {
+     *     // ... data to create a AgentMemory
+     *   }
+     * })
+     * 
+     */
+    create<T extends AgentMemoryCreateArgs>(args: SelectSubset<T, AgentMemoryCreateArgs<ExtArgs>>): Prisma__AgentMemoryClient<$Result.GetResult<Prisma.$AgentMemoryPayload<ExtArgs>, T, "create", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Create many AgentMemories.
+     * @param {AgentMemoryCreateManyArgs} args - Arguments to create many AgentMemories.
+     * @example
+     * // Create many AgentMemories
+     * const agentMemory = await prisma.agentMemory.createMany({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     *     
+     */
+    createMany<T extends AgentMemoryCreateManyArgs>(args?: SelectSubset<T, AgentMemoryCreateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Create many AgentMemories and returns the data saved in the database.
+     * @param {AgentMemoryCreateManyAndReturnArgs} args - Arguments to create many AgentMemories.
+     * @example
+     * // Create many AgentMemories
+     * const agentMemory = await prisma.agentMemory.createManyAndReturn({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Create many AgentMemories and only return the `id`
+     * const agentMemoryWithIdOnly = await prisma.agentMemory.createManyAndReturn({
+     *   select: { id: true },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    createManyAndReturn<T extends AgentMemoryCreateManyAndReturnArgs>(args?: SelectSubset<T, AgentMemoryCreateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$AgentMemoryPayload<ExtArgs>, T, "createManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Delete a AgentMemory.
+     * @param {AgentMemoryDeleteArgs} args - Arguments to delete one AgentMemory.
+     * @example
+     * // Delete one AgentMemory
+     * const AgentMemory = await prisma.agentMemory.delete({
+     *   where: {
+     *     // ... filter to delete one AgentMemory
+     *   }
+     * })
+     * 
+     */
+    delete<T extends AgentMemoryDeleteArgs>(args: SelectSubset<T, AgentMemoryDeleteArgs<ExtArgs>>): Prisma__AgentMemoryClient<$Result.GetResult<Prisma.$AgentMemoryPayload<ExtArgs>, T, "delete", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Update one AgentMemory.
+     * @param {AgentMemoryUpdateArgs} args - Arguments to update one AgentMemory.
+     * @example
+     * // Update one AgentMemory
+     * const agentMemory = await prisma.agentMemory.update({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    update<T extends AgentMemoryUpdateArgs>(args: SelectSubset<T, AgentMemoryUpdateArgs<ExtArgs>>): Prisma__AgentMemoryClient<$Result.GetResult<Prisma.$AgentMemoryPayload<ExtArgs>, T, "update", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Delete zero or more AgentMemories.
+     * @param {AgentMemoryDeleteManyArgs} args - Arguments to filter AgentMemories to delete.
+     * @example
+     * // Delete a few AgentMemories
+     * const { count } = await prisma.agentMemory.deleteMany({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     * 
+     */
+    deleteMany<T extends AgentMemoryDeleteManyArgs>(args?: SelectSubset<T, AgentMemoryDeleteManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more AgentMemories.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {AgentMemoryUpdateManyArgs} args - Arguments to update one or more rows.
+     * @example
+     * // Update many AgentMemories
+     * const agentMemory = await prisma.agentMemory.updateMany({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    updateMany<T extends AgentMemoryUpdateManyArgs>(args: SelectSubset<T, AgentMemoryUpdateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more AgentMemories and returns the data updated in the database.
+     * @param {AgentMemoryUpdateManyAndReturnArgs} args - Arguments to update many AgentMemories.
+     * @example
+     * // Update many AgentMemories
+     * const agentMemory = await prisma.agentMemory.updateManyAndReturn({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Update zero or more AgentMemories and only return the `id`
+     * const agentMemoryWithIdOnly = await prisma.agentMemory.updateManyAndReturn({
+     *   select: { id: true },
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    updateManyAndReturn<T extends AgentMemoryUpdateManyAndReturnArgs>(args: SelectSubset<T, AgentMemoryUpdateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$AgentMemoryPayload<ExtArgs>, T, "updateManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Create or update one AgentMemory.
+     * @param {AgentMemoryUpsertArgs} args - Arguments to update or create a AgentMemory.
+     * @example
+     * // Update or create a AgentMemory
+     * const agentMemory = await prisma.agentMemory.upsert({
+     *   create: {
+     *     // ... data to create a AgentMemory
+     *   },
+     *   update: {
+     *     // ... in case it already exists, update
+     *   },
+     *   where: {
+     *     // ... the filter for the AgentMemory we want to update
+     *   }
+     * })
+     */
+    upsert<T extends AgentMemoryUpsertArgs>(args: SelectSubset<T, AgentMemoryUpsertArgs<ExtArgs>>): Prisma__AgentMemoryClient<$Result.GetResult<Prisma.$AgentMemoryPayload<ExtArgs>, T, "upsert", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+
+    /**
+     * Count the number of AgentMemories.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {AgentMemoryCountArgs} args - Arguments to filter AgentMemories to count.
+     * @example
+     * // Count the number of AgentMemories
+     * const count = await prisma.agentMemory.count({
+     *   where: {
+     *     // ... the filter for the AgentMemories we want to count
+     *   }
+     * })
+    **/
+    count<T extends AgentMemoryCountArgs>(
+      args?: Subset<T, AgentMemoryCountArgs>,
+    ): Prisma.PrismaPromise<
+      T extends $Utils.Record<'select', any>
+        ? T['select'] extends true
+          ? number
+          : GetScalarType<T['select'], AgentMemoryCountAggregateOutputType>
+        : number
+    >
+
+    /**
+     * Allows you to perform aggregations operations on a AgentMemory.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {AgentMemoryAggregateArgs} args - Select which aggregations you would like to apply and on what fields.
+     * @example
+     * // Ordered by age ascending
+     * // Where email contains prisma.io
+     * // Limited to the 10 users
+     * const aggregations = await prisma.user.aggregate({
+     *   _avg: {
+     *     age: true,
+     *   },
+     *   where: {
+     *     email: {
+     *       contains: "prisma.io",
+     *     },
+     *   },
+     *   orderBy: {
+     *     age: "asc",
+     *   },
+     *   take: 10,
+     * })
+    **/
+    aggregate<T extends AgentMemoryAggregateArgs>(args: Subset<T, AgentMemoryAggregateArgs>): Prisma.PrismaPromise<GetAgentMemoryAggregateType<T>>
+
+    /**
+     * Group by AgentMemory.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {AgentMemoryGroupByArgs} args - Group by arguments.
+     * @example
+     * // Group by city, order by createdAt, get count
+     * const result = await prisma.user.groupBy({
+     *   by: ['city', 'createdAt'],
+     *   orderBy: {
+     *     createdAt: true
+     *   },
+     *   _count: {
+     *     _all: true
+     *   },
+     * })
+     * 
+    **/
+    groupBy<
+      T extends AgentMemoryGroupByArgs,
+      HasSelectOrTake extends Or<
+        Extends<'skip', Keys<T>>,
+        Extends<'take', Keys<T>>
+      >,
+      OrderByArg extends True extends HasSelectOrTake
+        ? { orderBy: AgentMemoryGroupByArgs['orderBy'] }
+        : { orderBy?: AgentMemoryGroupByArgs['orderBy'] },
+      OrderFields extends ExcludeUnderscoreKeys<Keys<MaybeTupleToUnion<T['orderBy']>>>,
+      ByFields extends MaybeTupleToUnion<T['by']>,
+      ByValid extends Has<ByFields, OrderFields>,
+      HavingFields extends GetHavingFields<T['having']>,
+      HavingValid extends Has<ByFields, HavingFields>,
+      ByEmpty extends T['by'] extends never[] ? True : False,
+      InputErrors extends ByEmpty extends True
+      ? `Error: "by" must not be empty.`
+      : HavingValid extends False
+      ? {
+          [P in HavingFields]: P extends ByFields
+            ? never
+            : P extends string
+            ? `Error: Field "${P}" used in "having" needs to be provided in "by".`
+            : [
+                Error,
+                'Field ',
+                P,
+                ` in "having" needs to be provided in "by"`,
+              ]
+        }[HavingFields]
+      : 'take' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "take", you also need to provide "orderBy"'
+      : 'skip' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "skip", you also need to provide "orderBy"'
+      : ByValid extends True
+      ? {}
+      : {
+          [P in OrderFields]: P extends ByFields
+            ? never
+            : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+        }[OrderFields]
+    >(args: SubsetIntersection<T, AgentMemoryGroupByArgs, OrderByArg> & InputErrors): {} extends InputErrors ? GetAgentMemoryGroupByPayload<T> : Prisma.PrismaPromise<InputErrors>
+  /**
+   * Fields of the AgentMemory model
+   */
+  readonly fields: AgentMemoryFieldRefs;
+  }
+
+  /**
+   * The delegate class that acts as a "Promise-like" for AgentMemory.
+   * Why is this prefixed with `Prisma__`?
+   * Because we want to prevent naming conflicts as mentioned in
+   * https://github.com/prisma/prisma-client-js/issues/707
+   */
+  export interface Prisma__AgentMemoryClient<T, Null = never, ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
+    readonly [Symbol.toStringTag]: "PrismaPromise"
+    /**
+     * Attaches callbacks for the resolution and/or rejection of the Promise.
+     * @param onfulfilled The callback to execute when the Promise is resolved.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of which ever callback is executed.
+     */
+    then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | undefined | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | undefined | null): $Utils.JsPromise<TResult1 | TResult2>
+    /**
+     * Attaches a callback for only the rejection of the Promise.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of the callback.
+     */
+    catch<TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | undefined | null): $Utils.JsPromise<T | TResult>
+    /**
+     * Attaches a callback that is invoked when the Promise is settled (fulfilled or rejected). The
+     * resolved value cannot be modified from the callback.
+     * @param onfinally The callback to execute when the Promise is settled (fulfilled or rejected).
+     * @returns A Promise for the completion of the callback.
+     */
+    finally(onfinally?: (() => void) | undefined | null): $Utils.JsPromise<T>
+  }
+
+
+
+
+  /**
+   * Fields of the AgentMemory model
+   */
+  interface AgentMemoryFieldRefs {
+    readonly id: FieldRef<"AgentMemory", 'String'>
+    readonly workspaceKey: FieldRef<"AgentMemory", 'String'>
+    readonly key: FieldRef<"AgentMemory", 'String'>
+    readonly title: FieldRef<"AgentMemory", 'String'>
+    readonly content: FieldRef<"AgentMemory", 'String'>
+    readonly source: FieldRef<"AgentMemory", 'String'>
+    readonly sessionId: FieldRef<"AgentMemory", 'String'>
+    readonly runId: FieldRef<"AgentMemory", 'String'>
+    readonly importance: FieldRef<"AgentMemory", 'Int'>
+    readonly useCount: FieldRef<"AgentMemory", 'Int'>
+    readonly lastUsedAt: FieldRef<"AgentMemory", 'String'>
+    readonly createdAt: FieldRef<"AgentMemory", 'String'>
+    readonly updatedAt: FieldRef<"AgentMemory", 'String'>
+  }
+    
+
+  // Custom InputTypes
+  /**
+   * AgentMemory findUnique
+   */
+  export type AgentMemoryFindUniqueArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the AgentMemory
+     */
+    select?: AgentMemorySelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the AgentMemory
+     */
+    omit?: AgentMemoryOmit<ExtArgs> | null
+    /**
+     * Filter, which AgentMemory to fetch.
+     */
+    where: AgentMemoryWhereUniqueInput
+  }
+
+  /**
+   * AgentMemory findUniqueOrThrow
+   */
+  export type AgentMemoryFindUniqueOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the AgentMemory
+     */
+    select?: AgentMemorySelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the AgentMemory
+     */
+    omit?: AgentMemoryOmit<ExtArgs> | null
+    /**
+     * Filter, which AgentMemory to fetch.
+     */
+    where: AgentMemoryWhereUniqueInput
+  }
+
+  /**
+   * AgentMemory findFirst
+   */
+  export type AgentMemoryFindFirstArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the AgentMemory
+     */
+    select?: AgentMemorySelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the AgentMemory
+     */
+    omit?: AgentMemoryOmit<ExtArgs> | null
+    /**
+     * Filter, which AgentMemory to fetch.
+     */
+    where?: AgentMemoryWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of AgentMemories to fetch.
+     */
+    orderBy?: AgentMemoryOrderByWithRelationInput | AgentMemoryOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for AgentMemories.
+     */
+    cursor?: AgentMemoryWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` AgentMemories from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` AgentMemories.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of AgentMemories.
+     */
+    distinct?: AgentMemoryScalarFieldEnum | AgentMemoryScalarFieldEnum[]
+  }
+
+  /**
+   * AgentMemory findFirstOrThrow
+   */
+  export type AgentMemoryFindFirstOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the AgentMemory
+     */
+    select?: AgentMemorySelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the AgentMemory
+     */
+    omit?: AgentMemoryOmit<ExtArgs> | null
+    /**
+     * Filter, which AgentMemory to fetch.
+     */
+    where?: AgentMemoryWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of AgentMemories to fetch.
+     */
+    orderBy?: AgentMemoryOrderByWithRelationInput | AgentMemoryOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for AgentMemories.
+     */
+    cursor?: AgentMemoryWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` AgentMemories from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` AgentMemories.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of AgentMemories.
+     */
+    distinct?: AgentMemoryScalarFieldEnum | AgentMemoryScalarFieldEnum[]
+  }
+
+  /**
+   * AgentMemory findMany
+   */
+  export type AgentMemoryFindManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the AgentMemory
+     */
+    select?: AgentMemorySelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the AgentMemory
+     */
+    omit?: AgentMemoryOmit<ExtArgs> | null
+    /**
+     * Filter, which AgentMemories to fetch.
+     */
+    where?: AgentMemoryWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of AgentMemories to fetch.
+     */
+    orderBy?: AgentMemoryOrderByWithRelationInput | AgentMemoryOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for listing AgentMemories.
+     */
+    cursor?: AgentMemoryWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` AgentMemories from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` AgentMemories.
+     */
+    skip?: number
+    distinct?: AgentMemoryScalarFieldEnum | AgentMemoryScalarFieldEnum[]
+  }
+
+  /**
+   * AgentMemory create
+   */
+  export type AgentMemoryCreateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the AgentMemory
+     */
+    select?: AgentMemorySelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the AgentMemory
+     */
+    omit?: AgentMemoryOmit<ExtArgs> | null
+    /**
+     * The data needed to create a AgentMemory.
+     */
+    data: XOR<AgentMemoryCreateInput, AgentMemoryUncheckedCreateInput>
+  }
+
+  /**
+   * AgentMemory createMany
+   */
+  export type AgentMemoryCreateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to create many AgentMemories.
+     */
+    data: AgentMemoryCreateManyInput | AgentMemoryCreateManyInput[]
+    skipDuplicates?: boolean
+  }
+
+  /**
+   * AgentMemory createManyAndReturn
+   */
+  export type AgentMemoryCreateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the AgentMemory
+     */
+    select?: AgentMemorySelectCreateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the AgentMemory
+     */
+    omit?: AgentMemoryOmit<ExtArgs> | null
+    /**
+     * The data used to create many AgentMemories.
+     */
+    data: AgentMemoryCreateManyInput | AgentMemoryCreateManyInput[]
+    skipDuplicates?: boolean
+  }
+
+  /**
+   * AgentMemory update
+   */
+  export type AgentMemoryUpdateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the AgentMemory
+     */
+    select?: AgentMemorySelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the AgentMemory
+     */
+    omit?: AgentMemoryOmit<ExtArgs> | null
+    /**
+     * The data needed to update a AgentMemory.
+     */
+    data: XOR<AgentMemoryUpdateInput, AgentMemoryUncheckedUpdateInput>
+    /**
+     * Choose, which AgentMemory to update.
+     */
+    where: AgentMemoryWhereUniqueInput
+  }
+
+  /**
+   * AgentMemory updateMany
+   */
+  export type AgentMemoryUpdateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to update AgentMemories.
+     */
+    data: XOR<AgentMemoryUpdateManyMutationInput, AgentMemoryUncheckedUpdateManyInput>
+    /**
+     * Filter which AgentMemories to update
+     */
+    where?: AgentMemoryWhereInput
+    /**
+     * Limit how many AgentMemories to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * AgentMemory updateManyAndReturn
+   */
+  export type AgentMemoryUpdateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the AgentMemory
+     */
+    select?: AgentMemorySelectUpdateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the AgentMemory
+     */
+    omit?: AgentMemoryOmit<ExtArgs> | null
+    /**
+     * The data used to update AgentMemories.
+     */
+    data: XOR<AgentMemoryUpdateManyMutationInput, AgentMemoryUncheckedUpdateManyInput>
+    /**
+     * Filter which AgentMemories to update
+     */
+    where?: AgentMemoryWhereInput
+    /**
+     * Limit how many AgentMemories to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * AgentMemory upsert
+   */
+  export type AgentMemoryUpsertArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the AgentMemory
+     */
+    select?: AgentMemorySelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the AgentMemory
+     */
+    omit?: AgentMemoryOmit<ExtArgs> | null
+    /**
+     * The filter to search for the AgentMemory to update in case it exists.
+     */
+    where: AgentMemoryWhereUniqueInput
+    /**
+     * In case the AgentMemory found by the `where` argument doesn't exist, create a new AgentMemory with this data.
+     */
+    create: XOR<AgentMemoryCreateInput, AgentMemoryUncheckedCreateInput>
+    /**
+     * In case the AgentMemory was found with the provided `where` argument, update it with this data.
+     */
+    update: XOR<AgentMemoryUpdateInput, AgentMemoryUncheckedUpdateInput>
+  }
+
+  /**
+   * AgentMemory delete
+   */
+  export type AgentMemoryDeleteArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the AgentMemory
+     */
+    select?: AgentMemorySelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the AgentMemory
+     */
+    omit?: AgentMemoryOmit<ExtArgs> | null
+    /**
+     * Filter which AgentMemory to delete.
+     */
+    where: AgentMemoryWhereUniqueInput
+  }
+
+  /**
+   * AgentMemory deleteMany
+   */
+  export type AgentMemoryDeleteManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which AgentMemories to delete
+     */
+    where?: AgentMemoryWhereInput
+    /**
+     * Limit how many AgentMemories to delete.
+     */
+    limit?: number
+  }
+
+  /**
+   * AgentMemory without action
+   */
+  export type AgentMemoryDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the AgentMemory
+     */
+    select?: AgentMemorySelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the AgentMemory
+     */
+    omit?: AgentMemoryOmit<ExtArgs> | null
+  }
+
+
+  /**
    * Enums
    */
 
@@ -24388,6 +25616,25 @@ export namespace Prisma {
   };
 
   export type ScheduleOccurrenceScalarFieldEnum = (typeof ScheduleOccurrenceScalarFieldEnum)[keyof typeof ScheduleOccurrenceScalarFieldEnum]
+
+
+  export const AgentMemoryScalarFieldEnum: {
+    id: 'id',
+    workspaceKey: 'workspaceKey',
+    key: 'key',
+    title: 'title',
+    content: 'content',
+    source: 'source',
+    sessionId: 'sessionId',
+    runId: 'runId',
+    importance: 'importance',
+    useCount: 'useCount',
+    lastUsedAt: 'lastUsedAt',
+    createdAt: 'createdAt',
+    updatedAt: 'updatedAt'
+  };
+
+  export type AgentMemoryScalarFieldEnum = (typeof AgentMemoryScalarFieldEnum)[keyof typeof AgentMemoryScalarFieldEnum]
 
 
   export const SortOrder: {
@@ -25752,6 +26999,101 @@ export namespace Prisma {
     error?: StringNullableWithAggregatesFilter<"ScheduleOccurrence"> | string | null
     createdAt?: StringWithAggregatesFilter<"ScheduleOccurrence"> | string
     updatedAt?: StringWithAggregatesFilter<"ScheduleOccurrence"> | string
+  }
+
+  export type AgentMemoryWhereInput = {
+    AND?: AgentMemoryWhereInput | AgentMemoryWhereInput[]
+    OR?: AgentMemoryWhereInput[]
+    NOT?: AgentMemoryWhereInput | AgentMemoryWhereInput[]
+    id?: StringFilter<"AgentMemory"> | string
+    workspaceKey?: StringFilter<"AgentMemory"> | string
+    key?: StringFilter<"AgentMemory"> | string
+    title?: StringFilter<"AgentMemory"> | string
+    content?: StringFilter<"AgentMemory"> | string
+    source?: StringFilter<"AgentMemory"> | string
+    sessionId?: StringNullableFilter<"AgentMemory"> | string | null
+    runId?: StringNullableFilter<"AgentMemory"> | string | null
+    importance?: IntFilter<"AgentMemory"> | number
+    useCount?: IntFilter<"AgentMemory"> | number
+    lastUsedAt?: StringNullableFilter<"AgentMemory"> | string | null
+    createdAt?: StringFilter<"AgentMemory"> | string
+    updatedAt?: StringFilter<"AgentMemory"> | string
+  }
+
+  export type AgentMemoryOrderByWithRelationInput = {
+    id?: SortOrder
+    workspaceKey?: SortOrder
+    key?: SortOrder
+    title?: SortOrder
+    content?: SortOrder
+    source?: SortOrder
+    sessionId?: SortOrderInput | SortOrder
+    runId?: SortOrderInput | SortOrder
+    importance?: SortOrder
+    useCount?: SortOrder
+    lastUsedAt?: SortOrderInput | SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+  }
+
+  export type AgentMemoryWhereUniqueInput = Prisma.AtLeast<{
+    id?: string
+    workspaceKey_key?: AgentMemoryWorkspaceKeyKeyCompoundUniqueInput
+    AND?: AgentMemoryWhereInput | AgentMemoryWhereInput[]
+    OR?: AgentMemoryWhereInput[]
+    NOT?: AgentMemoryWhereInput | AgentMemoryWhereInput[]
+    workspaceKey?: StringFilter<"AgentMemory"> | string
+    key?: StringFilter<"AgentMemory"> | string
+    title?: StringFilter<"AgentMemory"> | string
+    content?: StringFilter<"AgentMemory"> | string
+    source?: StringFilter<"AgentMemory"> | string
+    sessionId?: StringNullableFilter<"AgentMemory"> | string | null
+    runId?: StringNullableFilter<"AgentMemory"> | string | null
+    importance?: IntFilter<"AgentMemory"> | number
+    useCount?: IntFilter<"AgentMemory"> | number
+    lastUsedAt?: StringNullableFilter<"AgentMemory"> | string | null
+    createdAt?: StringFilter<"AgentMemory"> | string
+    updatedAt?: StringFilter<"AgentMemory"> | string
+  }, "id" | "workspaceKey_key">
+
+  export type AgentMemoryOrderByWithAggregationInput = {
+    id?: SortOrder
+    workspaceKey?: SortOrder
+    key?: SortOrder
+    title?: SortOrder
+    content?: SortOrder
+    source?: SortOrder
+    sessionId?: SortOrderInput | SortOrder
+    runId?: SortOrderInput | SortOrder
+    importance?: SortOrder
+    useCount?: SortOrder
+    lastUsedAt?: SortOrderInput | SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+    _count?: AgentMemoryCountOrderByAggregateInput
+    _avg?: AgentMemoryAvgOrderByAggregateInput
+    _max?: AgentMemoryMaxOrderByAggregateInput
+    _min?: AgentMemoryMinOrderByAggregateInput
+    _sum?: AgentMemorySumOrderByAggregateInput
+  }
+
+  export type AgentMemoryScalarWhereWithAggregatesInput = {
+    AND?: AgentMemoryScalarWhereWithAggregatesInput | AgentMemoryScalarWhereWithAggregatesInput[]
+    OR?: AgentMemoryScalarWhereWithAggregatesInput[]
+    NOT?: AgentMemoryScalarWhereWithAggregatesInput | AgentMemoryScalarWhereWithAggregatesInput[]
+    id?: StringWithAggregatesFilter<"AgentMemory"> | string
+    workspaceKey?: StringWithAggregatesFilter<"AgentMemory"> | string
+    key?: StringWithAggregatesFilter<"AgentMemory"> | string
+    title?: StringWithAggregatesFilter<"AgentMemory"> | string
+    content?: StringWithAggregatesFilter<"AgentMemory"> | string
+    source?: StringWithAggregatesFilter<"AgentMemory"> | string
+    sessionId?: StringNullableWithAggregatesFilter<"AgentMemory"> | string | null
+    runId?: StringNullableWithAggregatesFilter<"AgentMemory"> | string | null
+    importance?: IntWithAggregatesFilter<"AgentMemory"> | number
+    useCount?: IntWithAggregatesFilter<"AgentMemory"> | number
+    lastUsedAt?: StringNullableWithAggregatesFilter<"AgentMemory"> | string | null
+    createdAt?: StringWithAggregatesFilter<"AgentMemory"> | string
+    updatedAt?: StringWithAggregatesFilter<"AgentMemory"> | string
   }
 
   export type WorkerDefinitionCreateInput = {
@@ -27141,6 +28483,118 @@ export namespace Prisma {
     updatedAt?: StringFieldUpdateOperationsInput | string
   }
 
+  export type AgentMemoryCreateInput = {
+    id: string
+    workspaceKey: string
+    key: string
+    title: string
+    content: string
+    source: string
+    sessionId?: string | null
+    runId?: string | null
+    importance?: number
+    useCount?: number
+    lastUsedAt?: string | null
+    createdAt: string
+    updatedAt: string
+  }
+
+  export type AgentMemoryUncheckedCreateInput = {
+    id: string
+    workspaceKey: string
+    key: string
+    title: string
+    content: string
+    source: string
+    sessionId?: string | null
+    runId?: string | null
+    importance?: number
+    useCount?: number
+    lastUsedAt?: string | null
+    createdAt: string
+    updatedAt: string
+  }
+
+  export type AgentMemoryUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    workspaceKey?: StringFieldUpdateOperationsInput | string
+    key?: StringFieldUpdateOperationsInput | string
+    title?: StringFieldUpdateOperationsInput | string
+    content?: StringFieldUpdateOperationsInput | string
+    source?: StringFieldUpdateOperationsInput | string
+    sessionId?: NullableStringFieldUpdateOperationsInput | string | null
+    runId?: NullableStringFieldUpdateOperationsInput | string | null
+    importance?: IntFieldUpdateOperationsInput | number
+    useCount?: IntFieldUpdateOperationsInput | number
+    lastUsedAt?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: StringFieldUpdateOperationsInput | string
+    updatedAt?: StringFieldUpdateOperationsInput | string
+  }
+
+  export type AgentMemoryUncheckedUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    workspaceKey?: StringFieldUpdateOperationsInput | string
+    key?: StringFieldUpdateOperationsInput | string
+    title?: StringFieldUpdateOperationsInput | string
+    content?: StringFieldUpdateOperationsInput | string
+    source?: StringFieldUpdateOperationsInput | string
+    sessionId?: NullableStringFieldUpdateOperationsInput | string | null
+    runId?: NullableStringFieldUpdateOperationsInput | string | null
+    importance?: IntFieldUpdateOperationsInput | number
+    useCount?: IntFieldUpdateOperationsInput | number
+    lastUsedAt?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: StringFieldUpdateOperationsInput | string
+    updatedAt?: StringFieldUpdateOperationsInput | string
+  }
+
+  export type AgentMemoryCreateManyInput = {
+    id: string
+    workspaceKey: string
+    key: string
+    title: string
+    content: string
+    source: string
+    sessionId?: string | null
+    runId?: string | null
+    importance?: number
+    useCount?: number
+    lastUsedAt?: string | null
+    createdAt: string
+    updatedAt: string
+  }
+
+  export type AgentMemoryUpdateManyMutationInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    workspaceKey?: StringFieldUpdateOperationsInput | string
+    key?: StringFieldUpdateOperationsInput | string
+    title?: StringFieldUpdateOperationsInput | string
+    content?: StringFieldUpdateOperationsInput | string
+    source?: StringFieldUpdateOperationsInput | string
+    sessionId?: NullableStringFieldUpdateOperationsInput | string | null
+    runId?: NullableStringFieldUpdateOperationsInput | string | null
+    importance?: IntFieldUpdateOperationsInput | number
+    useCount?: IntFieldUpdateOperationsInput | number
+    lastUsedAt?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: StringFieldUpdateOperationsInput | string
+    updatedAt?: StringFieldUpdateOperationsInput | string
+  }
+
+  export type AgentMemoryUncheckedUpdateManyInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    workspaceKey?: StringFieldUpdateOperationsInput | string
+    key?: StringFieldUpdateOperationsInput | string
+    title?: StringFieldUpdateOperationsInput | string
+    content?: StringFieldUpdateOperationsInput | string
+    source?: StringFieldUpdateOperationsInput | string
+    sessionId?: NullableStringFieldUpdateOperationsInput | string | null
+    runId?: NullableStringFieldUpdateOperationsInput | string | null
+    importance?: IntFieldUpdateOperationsInput | number
+    useCount?: IntFieldUpdateOperationsInput | number
+    lastUsedAt?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: StringFieldUpdateOperationsInput | string
+    updatedAt?: StringFieldUpdateOperationsInput | string
+  }
+
   export type StringFilter<$PrismaModel = never> = {
     equals?: string | StringFieldRefInput<$PrismaModel>
     in?: string[] | ListStringFieldRefInput<$PrismaModel>
@@ -28062,6 +29516,69 @@ export namespace Prisma {
     error?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
+  }
+
+  export type AgentMemoryWorkspaceKeyKeyCompoundUniqueInput = {
+    workspaceKey: string
+    key: string
+  }
+
+  export type AgentMemoryCountOrderByAggregateInput = {
+    id?: SortOrder
+    workspaceKey?: SortOrder
+    key?: SortOrder
+    title?: SortOrder
+    content?: SortOrder
+    source?: SortOrder
+    sessionId?: SortOrder
+    runId?: SortOrder
+    importance?: SortOrder
+    useCount?: SortOrder
+    lastUsedAt?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+  }
+
+  export type AgentMemoryAvgOrderByAggregateInput = {
+    importance?: SortOrder
+    useCount?: SortOrder
+  }
+
+  export type AgentMemoryMaxOrderByAggregateInput = {
+    id?: SortOrder
+    workspaceKey?: SortOrder
+    key?: SortOrder
+    title?: SortOrder
+    content?: SortOrder
+    source?: SortOrder
+    sessionId?: SortOrder
+    runId?: SortOrder
+    importance?: SortOrder
+    useCount?: SortOrder
+    lastUsedAt?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+  }
+
+  export type AgentMemoryMinOrderByAggregateInput = {
+    id?: SortOrder
+    workspaceKey?: SortOrder
+    key?: SortOrder
+    title?: SortOrder
+    content?: SortOrder
+    source?: SortOrder
+    sessionId?: SortOrder
+    runId?: SortOrder
+    importance?: SortOrder
+    useCount?: SortOrder
+    lastUsedAt?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+  }
+
+  export type AgentMemorySumOrderByAggregateInput = {
+    importance?: SortOrder
+    useCount?: SortOrder
   }
 
   export type StringFieldUpdateOperationsInput = {

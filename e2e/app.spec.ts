@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 
 test("renders the workspace overview from API data", async ({ page }) => {
   await expect(page.locator(".stats-strip .stat")).toHaveCount(4);
-  await expect(page.locator(".component-card")).toHaveCount(3);
+  await expect(page.locator(".component-card")).toHaveCount(6);
   await expect(page.locator(".component-card").first()).toContainText(
     "Watchdog",
   );
@@ -50,6 +50,23 @@ test("navigates to task runs, filters them and opens task details", async ({
   await expect(page.locator(".detail-panel")).toHaveCount(0);
 });
 
+test("shows tool calls and results in the task detail event log", async ({
+  page,
+}) => {
+  await page.locator('a.nav-item[href="#tasks"]').click();
+  await page.locator(".task-row").click();
+
+  const panel = page.locator(".detail-panel");
+  await panel.getByRole("button", { name: "Event log" }).click();
+
+  const toolRow = panel.locator(".event-tool-row");
+  await expect(toolRow).toHaveCount(1);
+  await expect(toolRow).toContainText("read_file");
+  await expect(toolRow).toContainText("src/auth/login.ts");
+  await expect(toolRow).toContainText("export async function login() {}");
+  await expect(toolRow).toContainText("Succeeded");
+});
+
 test("finds a task through the command palette", async ({ page }) => {
   await page.keyboard.press("Control+k");
 
@@ -85,7 +102,7 @@ test("queues a new goal through the New goal dialog", async ({ page }) => {
   await expect(page.locator(".toast")).toContainText("Request queued");
   await expect(
     page.locator(".task-row").filter({ hasText: "Write e2e tests" }),
-  ).toHaveCount(1);
+  ).toHaveCount(0);
 });
 
 test("sends the working directory with a new goal", async ({ page }) => {
@@ -171,4 +188,66 @@ test("shows all task relations and focuses upstream/downstream tasks", async ({
     .locator(".graph-node-button")
     .click();
   await expect(page.locator(".detail-panel")).toBeVisible();
+});
+
+test("opens runtime component messages with search and keeps handoff off connections", async ({
+  page,
+}) => {
+  const routerCard = page
+    .locator(".component-card")
+    .filter({ hasText: "Router" });
+  await expect(routerCard).toContainText("pending");
+  await expect(routerCard).toContainText("processed");
+  await routerCard.click();
+
+  const routerDialog = page.getByRole("dialog", { name: "Router messages" });
+  await expect(routerDialog).toBeVisible();
+  await expect(routerDialog.locator(".message-list")).toContainText(
+    "Route this request",
+  );
+  await expect(routerDialog.locator(".message-list")).toContainText(
+    "Forwarded to Worker backend",
+  );
+  const searchRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return (
+      url.pathname === "/api/messages" &&
+      url.searchParams.get("source") === "router" &&
+      url.searchParams.get("query") === "route this"
+    );
+  });
+  await routerDialog
+    .getByRole("textbox", { name: "Search router messages" })
+    .fill("route this");
+  await searchRequest;
+  await expect(routerDialog.locator(".message-list")).toContainText(
+    "Route this request",
+  );
+  await routerDialog.getByRole("button", { name: "Close" }).click();
+
+  await page
+    .locator(".component-card")
+    .filter({ hasText: "Handoff" })
+    .click();
+  const handoffDialog = page.getByRole("dialog", { name: "Handoff messages" });
+  await expect(handoffDialog.locator(".message-list")).toContainText(
+    "Handoff to coder",
+  );
+  await handoffDialog.getByRole("button", { name: "Close" }).click();
+
+  await page
+    .locator(".component-card")
+    .filter({ hasText: "Delivery" })
+    .click();
+  const deliveryDialog = page.getByRole("dialog", { name: "Delivery messages" });
+  await expect(deliveryDialog.locator(".message-list")).toContainText("Sent");
+  await deliveryDialog.getByRole("button", { name: "Close" }).click();
+
+  await page.locator('a.nav-item[href="#connections"]').click();
+  await expect(page.locator(".connection-card")).toHaveCount(1);
+  await expect(page.locator(".connection-card")).toContainText("Console");
+  await expect(page.locator(".message-tabs")).not.toContainText("Handoff");
+  await expect(page.locator(".message-list")).not.toContainText(
+    "Handoff to coder",
+  );
 });

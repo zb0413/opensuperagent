@@ -13,6 +13,7 @@ import { HttpError, readBody, parseBody } from "../channels/http.js";
 import { GoalWorkspaceError } from "../execution/goal-workspace.js";
 import { SettingsError } from "../settings/store.js";
 import { LlmClient } from "../llm/client.js";
+import { MemoryError } from "../memory/service.js";
 import { ZodError } from "zod";
 import { ConsoleView } from "./console-view.js";
 import { runSelfCheck } from "./self-check.js";
@@ -23,7 +24,7 @@ import {
   scheduleView,
 } from "./schedule-view.js";
 import { expandOccurrences, normalizeRule } from "../scheduler/schedule-rules.js";
-import type { ScheduleRuleInput } from "../types.js";
+import type { ScheduleRuleInput, TaskAnswer } from "../types.js";
 import {
   WorkspacePathError,
   workspaceFile,
@@ -404,12 +405,11 @@ export class ApiServer {
         const text = String(body.text ?? body.objective ?? "").trim();
         if (!text) return json(res, 400, { error: "text required" });
         const rawWorkingDir = body.workingDir;
-        let workingDir: string | null = null;
         if (rawWorkingDir !== undefined && rawWorkingDir !== null) {
           const requested = String(rawWorkingDir).trim();
           if (requested) {
             try {
-              workingDir = await this.app.goalWorkspaces.validateWorkingDir(requested);
+              await this.app.goalWorkspaces.validateWorkingDir(requested);
             } catch (error) {
               if (error instanceof GoalWorkspaceError)
                 return json(res, 400, { error: error.message });
@@ -417,7 +417,23 @@ export class ApiServer {
             }
           }
         }
-        const result = await this.app.createConsoleGoal({ text, workingDir });
+        const result = await this.app.submitConsole({ text });
+        void this.app.pump();
+        return json(res, 201, result);
+      }
+
+      if (
+        req.method === "POST" &&
+        path.match(/^\/api\/tasks\/[^/]+\/continue$/)
+      ) {
+        const taskId = path.split("/")[3]!;
+        const body = await readJson(req);
+        const objective =
+          typeof body.objective === "string" ? body.objective.trim() : "";
+        const result = await this.app.continueTask({
+          sourceTaskId: taskId,
+          objective: objective || undefined,
+        });
         void this.app.pump();
         return json(res, 201, result);
       }
@@ -438,6 +454,20 @@ export class ApiServer {
         });
         void this.app.pump();
         return json(res, result.created ? 201 : 200, result);
+      }
+
+      if (
+        req.method === "POST" &&
+        path.match(/^\/api\/tasks\/[^/]+\/answers$/)
+      ) {
+        const taskId = path.split("/")[3]!;
+        const body = await readJson(req);
+        const result = await this.app.submitTaskAnswers({
+          taskId,
+          answers: (Array.isArray(body.answers) ? body.answers : []) as TaskAnswer[],
+        });
+        void this.app.pump();
+        return json(res, 200, result);
       }
 
       if (
@@ -491,6 +521,11 @@ export class ApiServer {
         return json(res, 200, {
           definitions: await this.app.enabledDefinitions(),
         });
+      }
+
+      if (req.method === "GET" && path === "/api/mcp/servers") {
+        await this.app.mcp.initialize();
+        return json(res, 200, { servers: this.app.mcp.listServers() });
       }
 
       if (req.method === "GET" && path === "/api/skills") {
@@ -730,10 +765,64 @@ export class ApiServer {
         throw new HttpError(400, "view must be day or week");
       }
 
+      if (req.method === "GET" && path === "/api/memories") {
+        return json(res, 200, { memories: await this.app.memory.list() });
+      }
+
+      if (req.method === "POST" && path === "/api/memories") {
+        const body = await readJson(req);
+        const key = String(body.key ?? "").trim();
+        const content = String(body.content ?? "").trim();
+        if (!key || !content)
+          throw new HttpError(400, "key and content required");
+        const memory = await this.app.memory.create({
+          workspaceKey: this.app.memory.resolveWorkspaceKey(),
+          key,
+          title: body.title === undefined ? undefined : String(body.title),
+          content,
+          source: "console",
+          importance: Number(body.importance ?? 5),
+        });
+        return json(res, 201, { memory });
+      }
+
+      const memoryItem = path.match(/^\/api\/memories\/([^/]+)$/);
+      if (memoryItem && req.method === "PUT") {
+        const body = await readJson(req);
+        const patch: {
+          key?: string;
+          title?: string;
+          content?: string;
+          importance?: number;
+        } = {};
+        if (body.key !== undefined) patch.key = String(body.key);
+        if (body.title !== undefined) patch.title = String(body.title);
+        if (body.content !== undefined) patch.content = String(body.content);
+        if (body.importance !== undefined)
+          patch.importance = Number(body.importance);
+        const memory = await this.app.memory.update({
+          workspaceKey: this.app.memory.resolveWorkspaceKey(),
+          id: decodeURIComponent(memoryItem[1]!),
+          ...patch,
+        });
+        if (!memory) return json(res, 404, { error: "not found" });
+        return json(res, 200, { memory });
+      }
+      if (memoryItem && req.method === "DELETE") {
+        const removed = await this.app.memory.remove({
+          workspaceKey: this.app.memory.resolveWorkspaceKey(),
+          id: decodeURIComponent(memoryItem[1]!),
+        });
+        if (!removed) return json(res, 404, { error: "not found" });
+        return json(res, 200, { ok: true });
+      }
+
       json(res, 404, { error: "not found" });
     } catch (err) {
       const status =
-        err instanceof HttpError || err instanceof SettingsError
+        err instanceof HttpError ||
+        err instanceof SettingsError ||
+        err instanceof MemoryError
           ? err.status
           : err instanceof ZodError || err instanceof SyntaxError
             ? 400

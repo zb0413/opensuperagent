@@ -46,7 +46,7 @@ export const ROUTER_CHAT_TOOLS: ChatTool[] = [
     function: {
       name: "start_task",
       description:
-        "Create a Task with a worker definition snapshot and assign triggerIds as first inputs. Same trigger can only be assigned once.",
+        "Create a Task with a worker definition snapshot and assign triggerIds as first inputs. For a new request pass `team` to start that team's triage worker; for a handoff pass the explicit `definition` target. Same trigger can only be assigned once.",
       parameters: {
         type: "object",
         properties: {
@@ -55,9 +55,13 @@ export const ROUTER_CHAT_TOOLS: ChatTool[] = [
             items: { type: "string" },
             minItems: 1,
           },
+          team: {
+            type: "string",
+            description: "Team id from the Teams list; starts that team's triage worker",
+          },
           definition: {
             type: "string",
-            description: "Worker definition id, e.g. coding",
+            description: "Explicit worker definition id (handoffs); omit when team is supplied",
           },
           objective: { type: "string" },
           sourceTaskId: {
@@ -76,8 +80,12 @@ export const ROUTER_CHAT_TOOLS: ChatTool[] = [
             type: "string",
             description: "Trigger that carried the handoff into the router",
           },
+          copyArtifactsFrom: {
+            type: "string",
+            description: "Task id whose completed artifacts must be copied into the new workspace",
+          },
         },
-        required: ["triggerIds", "definition", "objective"],
+        required: ["triggerIds", "objective"],
         additionalProperties: false,
       },
     },
@@ -165,7 +173,9 @@ export async function executeRouterTool(input: {
         toolCallId: input.toolCallId,
         runId: input.runId,
         triggerIds: args.triggerIds as string[],
-        definition: String(args.definition),
+        team: typeof args.team === "string" ? args.team : undefined,
+        definition:
+          typeof args.definition === "string" ? args.definition : undefined,
         objective: String(args.objective),
         sourceTaskId:
           typeof args.sourceTaskId === "string" ? args.sourceTaskId : undefined,
@@ -175,6 +185,10 @@ export async function executeRouterTool(input: {
         handoffTriggerId:
           typeof args.handoffTriggerId === "string"
             ? args.handoffTriggerId
+            : undefined,
+        copyArtifactsFrom:
+          typeof args.copyArtifactsFrom === "string"
+            ? args.copyArtifactsFrom
             : undefined,
       });
     case "send_to_task":

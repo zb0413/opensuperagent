@@ -2,12 +2,14 @@ import { expect, test as base, type Request } from "@playwright/test";
 import type {
   InboundMessage,
   JournalEvent,
+  MemoryInput,
   Overview,
   Task,
   TaskFlow,
   WorkerDefinition,
 } from "../frontend/src/api";
 import { ChatState } from "./mocks/aichat-state";
+import { MemoryState } from "./mocks/memory-state";
 import { ScheduleState } from "./mocks/schedule-state";
 
 const updatedAt = "2026-01-02T10:00:00.000Z";
@@ -45,6 +47,33 @@ const event: JournalEvent = {
   createdAt: updatedAt,
 };
 
+const toolCallEvent: JournalEvent = {
+  id: "event-e2e-0002",
+  scope: "task-e2e-0001",
+  kind: "tool",
+  summary: "read_file",
+  payload: {
+    runId: "run-e2e-0001",
+    toolCallId: "call-e2e-0001",
+    args: { path: "src/auth/login.ts" },
+  },
+  createdAt: updatedAt,
+};
+
+const toolResultEvent: JournalEvent = {
+  id: "event-e2e-0003",
+  scope: "task-e2e-0001",
+  kind: "tool_result",
+  summary: "read_file → Read 120 lines",
+  payload: {
+    runId: "run-e2e-0001",
+    toolCallId: "call-e2e-0001",
+    isError: false,
+    result: { content: "export async function login() {}", lines: 120 },
+  },
+  createdAt: updatedAt,
+};
+
 export const overviewFixture: Overview = {
   tasks: [task],
   definitions: [worker],
@@ -58,6 +87,36 @@ export const overviewFixture: Overview = {
       lastAt: updatedAt,
     },
   ],
+  runtimeComponents: {
+    watchdog: {
+      active: true,
+      pending: 0,
+      processed: 0,
+      messageCount: 0,
+      lastMessageAt: null,
+    },
+    router: {
+      active: true,
+      pending: 1,
+      processed: 2,
+      messageCount: 3,
+      lastMessageAt: updatedAt,
+    },
+    handoff: {
+      active: false,
+      pending: 0,
+      processed: 1,
+      messageCount: 1,
+      lastMessageAt: updatedAt,
+    },
+    delivery: {
+      active: false,
+      pending: 0,
+      processed: 1,
+      messageCount: 1,
+      lastMessageAt: updatedAt,
+    },
+  },
   router: {
     model: "router-model",
     instructions: "",
@@ -115,12 +174,73 @@ const origin: InboundMessage = {
   routes: [],
 };
 
+const routerMessage: InboundMessage = {
+  id: "message-e2e-router",
+  source: "console",
+  preview: "Route this request",
+  status: "routed",
+  threadId: "console:router",
+  actorId: "user",
+  externalId: "router-1",
+  createdAt: updatedAt,
+  routes: [
+    { target: "router", status: "done", runId: null, kind: "router" },
+    {
+      target: task.id,
+      status: "active",
+      runId: null,
+      kind: "worker",
+      workerId: worker.id,
+    },
+  ],
+};
+
+const handoffMessage: InboundMessage = {
+  id: "message-e2e-handoff",
+  source: "handoff",
+  preview: "Handoff to coder",
+  status: "routed",
+  threadId: null,
+  actorId: "worker",
+  externalId: "handoff-1",
+  createdAt: updatedAt,
+  routes: [{ target: "router", status: "done", runId: null, kind: "router" }],
+};
+
+const deliveryMessage: InboundMessage = {
+  id: "message-e2e-delivery",
+  source: "delivery",
+  preview: "Reply sent",
+  status: "sent",
+  threadId: null,
+  actorId: "console",
+  externalId: "ext-1",
+  createdAt: updatedAt,
+  routes: [
+    {
+      target: "console",
+      status: "sent",
+      runId: null,
+      kind: "status",
+      label: "console:console",
+    },
+  ],
+};
+
+const messagesBySource: Record<string, InboundMessage[]> = {
+  "": [origin],
+  console: [origin],
+  router: [routerMessage],
+  handoff: [handoffMessage],
+  delivery: [deliveryMessage],
+};
+
 const taskFlowFixture: TaskFlow = {
   task,
   origin,
   runs: [],
   routerRuns: [],
-  journal: [event],
+  journal: [event, toolCallEvent, toolResultEvent],
   subscriptions: [],
   operations: [],
   deliveries: [
@@ -138,6 +258,7 @@ const taskFlowFixture: TaskFlow = {
 export interface MockApiFixture {
   chat: ChatState;
   schedules: ScheduleState;
+  memories: MemoryState;
 }
 
 function requestBody(request: Request): Record<string, any> {
@@ -252,6 +373,7 @@ export const test = base.extend<{ mockApi: MockApiFixture }>({
     async ({ context, page }, use) => {
       const chat = new ChatState(overviewFixture, taskFlowFixture);
       const schedules = new ScheduleState(chat, localToday());
+      const memories = new MemoryState();
 
       await context.addInitScript(() => {
         localStorage.setItem("opensuperagent.language", "en");
@@ -279,9 +401,27 @@ export const test = base.extend<{ mockApi: MockApiFixture }>({
           });
           return;
         }
+        if (pathname === "/api/messages" && method === "GET") {
+          const source = url.searchParams.get("source") ?? "";
+          const query = (url.searchParams.get("query") ?? "").toLowerCase();
+          const offset = Math.max(0, Number(url.searchParams.get("offset") ?? 0) || 0);
+          const matched = (messagesBySource[source] ?? []).filter((message) =>
+            !query ||
+            `${message.id} ${message.preview} ${message.externalId} ${message.actorId ?? ""}`
+              .toLowerCase()
+              .includes(query),
+          );
+          await route.fulfill({
+            json: {
+              total: matched.length,
+              messages: matched.slice(offset, offset + 100),
+            },
+          });
+          return;
+        }
         if (pathname === "/api/tasks") {
           if (method === "POST") {
-            await route.fulfill({ json: chat.createTask(String(body.text ?? "")) });
+            await route.fulfill({ json: chat.queueGoal(String(body.text ?? "")) });
           } else {
             const tasks = chat.listTasks();
             const traceId = url.searchParams.get("traceId");
@@ -389,6 +529,28 @@ export const test = base.extend<{ mockApi: MockApiFixture }>({
           }
           return;
         }
+        if (pathname === "/api/memories") {
+          if (method === "POST") {
+            const memory = memories.create(body as MemoryInput);
+            await route.fulfill({ status: 201, json: { memory } });
+          } else {
+            await route.fulfill({ json: { memories: memories.list() } });
+          }
+          return;
+        }
+        const memoryMatch = pathname.match(/^\/api\/memories\/([^/]+)$/);
+        if (memoryMatch) {
+          const id = decodeURIComponent(memoryMatch[1]!);
+          if (method === "PUT") {
+            await route.fulfill({
+              json: { memory: memories.update(id, body as MemoryInput) },
+            });
+          } else if (method === "DELETE") {
+            memories.remove(id);
+            await route.fulfill({ json: { ok: true } });
+          }
+          return;
+        }
         if (pathname === "/api/calendar") {
           const date = url.searchParams.get("date") ?? localToday();
           const result =
@@ -401,7 +563,7 @@ export const test = base.extend<{ mockApi: MockApiFixture }>({
         await route.fulfill({ json: {} });
       });
 
-      await use({ chat, schedules });
+      await use({ chat, schedules, memories });
     },
     { auto: true },
   ],

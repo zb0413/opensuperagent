@@ -2,13 +2,15 @@ import { triggerText } from "../ingress/text.js";
 import type { DataPaths } from "../paths.js";
 import type { Store } from "../storage/index.js";
 import type { SessionManager } from "../session/manager.js";
-import type { AgentType, InboxItem, Run, Trigger } from "../types.js";
+import type { AgentType, InboxItem, Run, Task, Trigger } from "../types.js";
+import { scanWorkspaceArtifacts } from "../tasks/artifacts.js";
 import { resolveAgentType } from "../agent-type.js";
 import type { WorkerControls } from "./controls.js";
 import type { WorkerPredicate } from "./allowlist.js";
 import type { EventBus } from "../events/bus.js";
 import { emitTaskDiagnosticOnce } from "../events/diagnostics.js";
 import { currentClient } from "../storage/client.js";
+import type { McpClientManager, McpToolDescriptor } from "../mcp/index.js";
 
 const MAX_RESULT_FOLLOWUPS = 2;
 
@@ -26,6 +28,7 @@ export class WorkerLoop {
     private readonly redact = (message: string) => message,
     private readonly defaultAgentType: AgentType = "pizza",
     private readonly isWorkerEnabled: WorkerPredicate = () => true,
+    private readonly mcp?: McpClientManager,
   ) {}
 
   async tickAll(): Promise<number> {
@@ -95,6 +98,7 @@ export class WorkerLoop {
           task.definition.systemPrompt,
           task.definition.skills,
           agentType,
+          this.mcp?.toolsFor(task.definition) ?? [],
         ),
         model: task.definition.model,
         definition: task.definition,
@@ -140,12 +144,14 @@ export class WorkerLoop {
       try {
         await handle.prompt(batch.promptText);
       } catch (error) {
-        await this.store.runs.transition(batch.run.id, "submitted", "failed");
-        await this.failRun(
-          taskId,
-          batch.run,
-          this.redact(error instanceof Error ? error.message : String(error)),
+        const reason = this.redact(
+          error instanceof Error ? error.message : String(error),
         );
+        await this.store.runs.transition(batch.run.id, "submitted", "failed");
+        const preserved = /Model call budget exceeded/i.test(reason)
+          ? await this.preserveBudgetWork(task, batch.run, reason)
+          : null;
+        if (!preserved) await this.failRun(taskId, batch.run, reason);
         throw error;
       } finally {
         if ((await this.store.runs.get(batch.run.id))?.status === "submitted") {
@@ -188,6 +194,45 @@ export class WorkerLoop {
       payload: { runId, operationId: operation?.id ?? null, pending: pending.length },
     });
     return true;
+  }
+
+  /**
+   * A model-call budget is an internal guard, not a loss of the work already
+   * done. Register the files on disk as artifacts so the Task is terminal but
+   * resumable via Continue instead of ending with an empty failure result.
+   */
+  private async preserveBudgetWork(
+    task: Task,
+    run: Run,
+    reason: string,
+  ): Promise<{ paths: string[] } | null> {
+    const scan = scanWorkspaceArtifacts(task.workspacePath);
+    const summary = [
+      `模型调用预算已用尽，本轮已完成的工作已保存在工作区并登记为成果物。${reason}`,
+      scan.paths.length ? `成果物：${scan.paths.join(", ")}` : "",
+      scan.truncated ? "部分文件因大小或数量限制未登记到成果物清单。" : "",
+      "可点击“继续任务”，由新任务从这些成果物接着做。",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    const result = await this.controls.submitResult({
+      taskId: task.id,
+      sessionId: run.sessionId,
+      runId: run.id,
+      toolCallId: `system:partial-result:${run.id}`,
+      outcome: "failed",
+      notice: `模型调用预算用尽，已保存 ${scan.paths.length} 项已完成成果；可继续任务接着做。`,
+      summary,
+      artifacts: scan.paths,
+    });
+    if (!result.ok) return null;
+    this.events.emit({
+      scope: task.id,
+      kind: "continuation",
+      summary: `预算耗尽后已落盘 ${scan.paths.length} 项成果物，任务可续接。`,
+      payload: { runId: run.id, artifacts: scan.paths, truncated: scan.truncated },
+    });
+    return { paths: scan.paths };
   }
 
   private async failRun(taskId: string, run: Run, reason: string): Promise<boolean> {
@@ -321,6 +366,7 @@ function buildWorkerPrompt(
   systemPrompt: string,
   skills: string[],
   agentType: AgentType,
+  mcpTools: readonly McpToolDescriptor[] = [],
 ): string {
   const skillLines =
     skills.length === 0
@@ -332,7 +378,10 @@ function buildWorkerPrompt(
     agentType === "pi"
       ? "Tool interface: use Pi tools (read/write/edit and, when authorized, bash/powershell). File and shell operations run inside an AgentOS VM; prefer relative paths under the workspace (mounted at /workspace). Available skills are listed in the system prompt and mounted read-only at /skills. Submit the final result with the _submit_result tool: pass a JSON object with outcome (completed/failed/needs_input), notice and summary. A prose answer does not finish the Task: call _submit_result before ending your turn. Use needs_input only for a concrete question that requires a user answer."
       : "Tool interface: the only model tool is Pizza native cli. Use _read/_write/_edit for file operations, _skill list/load/read for skills, and authorized shell commands for execution. File and shell operations run inside an AgentOS VM; prefer relative paths under the workspace (mounted at /workspace), and skills are mounted read-only at /skills. cli.timeout is in milliseconds and commands wait for completion. Submit results with _submit_result --outcome completed --notice TEXT --summary TEXT; choose failed or needs_input when appropriate. A prose answer does not finish the Task: invoke _submit_result through cli before ending your turn. Use needs_input only for a concrete question that requires a user answer. Quote text values. Run _submit_result --help for JSON/heredoc input. It is always available.";
-  return `${systemPrompt}\n\n${toolInterface}${skillLines}`;
+  const mcpLines = mcpTools.length
+    ? `\n\nAvailable MCP tools (call directly by name with a JSON object of arguments):\n${mcpTools.map((tool) => `- ${tool.exposedName} (MCP server ${tool.server}): ${tool.description ?? tool.name}`).join("\n")}`
+    : "";
+  return `${systemPrompt}\n\n${toolInterface}${skillLines}${mcpLines}`;
 }
 
 function formatWorkerBatch(

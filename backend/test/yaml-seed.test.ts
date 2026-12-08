@@ -78,6 +78,35 @@ describe("YAML seed configuration", () => {
     }
   });
 
+  it("parses and validates a definition-level max_calls", () => {
+    const dir = mkdtempSync(join(tmpdir(), "osa-yamlbudget-"));
+    try {
+      const path = join(dir, "worker.yaml");
+      const write = (value: string) =>
+        writeFileSync(
+          path,
+          [
+            "id: custom",
+            'description: "A custom worker"',
+            'systemPrompt: "Do the work carefully."',
+            "model: worker-fast",
+            `max_calls: ${value}`,
+            "tools:",
+            "  - _read",
+            "skills: []",
+          ].join("\n"),
+        );
+      write("5");
+      assert.equal(parseDefinitionFile(path).max_calls, 5);
+      write("0");
+      assert.throws(() => parseDefinitionFile(path), /max_calls/);
+      write("1.5");
+      assert.throws(() => parseDefinitionFile(path), /max_calls/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("prefers YAML over JSON with the same base name", async () => {
     const dir = mkdtempSync(join(tmpdir(), "osa-yamlpriority-"));
     try {

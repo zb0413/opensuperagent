@@ -28,8 +28,11 @@ export const statusLabels: Record<TaskStatus, string> = {
 };
 export const sourceLabels: Record<string, string> = {
   console: "source.console",
+  delivery: "source.delivery",
   feishu: "source.feishu",
   github: "source.github",
+  handoff: "source.handoff",
+  router: "source.router",
   webhook: "source.webhook",
   system: "source.system",
 };

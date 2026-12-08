@@ -10,6 +10,7 @@ provider: "${DEFAULT_PROVIDER:- default}"
 # samplingParams:            # optional extra request fields (override temperature/topP)
 #   top_k: 20
 #   repetition_penalty: 1.05
+# max_calls: 40               # optional positive integer; overrides worker.max_calls
 agent_type: pizza
 tools:
   - _read

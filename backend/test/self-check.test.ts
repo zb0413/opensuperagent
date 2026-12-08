@@ -18,7 +18,7 @@ async function harness() {
   config.instance.data_root = dir;
   config.console.listen = "127.0.0.1:0";
   const app = await App.create(config, { legacyLlm: null });
-  await importSeed(app.store, resolve("seed"));
+  await importSeed(app.store, resolve("teams/seed"));
   const api = new ApiServer(app);
   await api.start();
   return {

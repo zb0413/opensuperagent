@@ -38,6 +38,8 @@ supervisor:
   
 router:
   instructions: ""
+  # Internal per-Run model-call budget, not an API rate limit. Positive integer.
+  max_calls: 16
   # Optional overrides; fall back to supervisor.agent_type / console routing.
   agent_type: pizza                      # pizza | pi
   provider: "${DEFAULT_PROVIDER}"                     # provider name (or derived id)
@@ -49,6 +51,7 @@ router:
   #   samplingParams: { top_k: 20 }
 
 # Optional Watchdog overrides. Model falls back to the Router route when unset.
+# Watchdog shares router.max_calls as its per-Run model-call budget.
 watchdog:
   agent_type: pizza                      # pizza | pi
   provider: "${DEFAULT_PROVIDER}"                     # provider name (or derived id)
@@ -58,6 +61,9 @@ watchdog:
 
 # Optional default Worker model route (worker definitions may override by profile).
 worker:
+  # Internal per-Run model-call budget, not an API rate limit. Positive integer.
+  # A worker definition may override this value with its own `max_calls:`.
+  max_calls: 40
   provider: "${DEFAULT_PROVIDER}"                     # provider name (or derived id)
   model: "${DEFAULT_MODEL}"                  # a name from that provider's models list
 #   model_params:
@@ -111,17 +117,10 @@ sources:
 #     callbackUrl: https://example.com/hooks/opensuperagent
 #     outboundSecret: "${WEBHOOK_OUTBOUND_SECRET}"
 
-# Worker whitelist. Only the definition ids listed here are started.
-# An empty list disables every worker.
-works:
-  - backend
-  - coding
-  - data
-  - docs
-  - frontend
-  - ops
-  - qa
-  - requirements-analysis
-  - research
-  - review
-  - triage
+# Team packs used to load worker definitions and skills at init/serve.
+# Each subdirectory of teams_dir may provide a team.yml with:
+#   id, description, triage, workers
+# Definitions are read from <team>/definitions and skills from <team>/skills.
+# Paths are relative to the backend/ directory; absolute paths also work.
+# Override with OPENSUPERAGENT_TEAMS_DIR (or a ${VAR:-fallback} reference).
+teams_dir: teams

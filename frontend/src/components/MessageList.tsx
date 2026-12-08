@@ -4,10 +4,28 @@ import {
   ArrowUpRightIcon,
   ArrowRightIcon,
   ArrowsSplitIcon,
+  PaperPlaneTiltIcon,
   RobotIcon,
 } from "@phosphor-icons/react";
 import { SourceIcon } from "./shared";
 import { sourceName, shortId, time } from "../lib/presentation";
+
+function deliveryStatusLabel(status: string) {
+  switch (status) {
+    case "pending":
+      return tr("delivery.status.pending");
+    case "sending":
+      return tr("delivery.status.sending");
+    case "sent":
+      return tr("delivery.status.sent");
+    case "failed":
+      return tr("delivery.status.failed");
+    case "unknown":
+      return tr("delivery.status.unknown");
+    default:
+      return status;
+  }
+}
 
 export function MessageList({
   messages,
@@ -43,16 +61,39 @@ export function MessageList({
                     : tr("connections.unassigned")}
                 </span>
               ) : (
-                m.routes.map((route) =>
-                  route.target === "router" ? (
-                    <span className="tag orange" key={route.target}>
+                m.routes.map((route, index) =>
+                  route.kind === "status" ? (
+                    <span
+                      className={`tag delivery-status delivery-${route.status}`}
+                      key={`${route.target}-${index}`}
+                    >
+                      <PaperPlaneTiltIcon size={12} />
+                      {route.label ?? route.target}
+                      · {deliveryStatusLabel(route.status)}
+                    </span>
+                  ) : route.target === "router" || route.kind === "router" ? (
+                    <span className="tag orange" key={`${route.target}-${index}`}>
                       <ArrowsSplitIcon size={12} />
                       Router
                     </span>
+                  ) : route.kind === "worker" ? (
+                    <button
+                      className="tag clickable"
+                      key={`${route.target}-${index}`}
+                      onClick={() => onTask(route.target)}
+                      title={`${route.workerId ?? route.label ?? route.target} · ${shortId(route.target)}`}
+                    >
+                      <RobotIcon size={12} />
+                      {tr("connections.forwardedToWorker")}{" "}
+                      {route.workerId ?? route.label ?? route.target}
+                      {" · #"}
+                      {shortId(route.target)}
+                      <ArrowUpRightIcon size={11} />
+                    </button>
                   ) : (
                     <button
                       className="tag clickable"
-                      key={route.target}
+                      key={`${route.target}-${index}`}
                       onClick={() => onTask(route.target)}
                     >
                       <RobotIcon size={12} />

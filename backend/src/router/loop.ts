@@ -4,7 +4,7 @@ import type { Store } from "../storage/index.js";
 import type { AppConfig } from "../config.js";
 import type { SessionManager } from "../session/manager.js";
 import type { EventBus } from "../events/bus.js";
-import type { InboxItem } from "../types.js";
+import type { InboxItem, TeamSpec, WorkerDefinitionSpec } from "../types.js";
 import type { RouterTools } from "./tools.js";
 import { buildRouterSystemPrompt, formatRouterBatch } from "./prompts.js";
 import {
@@ -35,7 +35,7 @@ export class RouterLoop {
     try {
       const pending = await this.store.inbox.listPending("router");
       const autoDispatched = await this.dispatchAutomaticHandoffs(pending);
-      const remaining = autoDispatched
+      let remaining = autoDispatched
         ? await this.store.inbox.listPending("router")
         : pending;
       const session = await this.sessions.ensureSession("router");
@@ -49,6 +49,21 @@ export class RouterLoop {
         this.isWorkerEnabled,
         await this.store.catalog.listActiveDefinitions(),
       );
+      const triage = await this.forwardToTeamTriage(
+        remaining,
+        defs,
+        this.config.teams ?? [],
+      );
+      if (triage.attemptedItemIds.length > 0) {
+        const attempted = new Set(triage.attemptedItemIds);
+        remaining = remaining.filter((item) => !attempted.has(item.id));
+        if (
+          remaining.length === 0 &&
+          !(await this.store.runs.findActive(session.id))
+        )
+          return true;
+      }
+
       const systemPrompt = buildRouterSystemPrompt(this.config, defs);
       const handle = await this.sessions.open("router", {
         systemPrompt,
@@ -115,6 +130,139 @@ export class RouterLoop {
     }
   }
 
+  /**
+   * With a single team, forward new inputs directly to that team's triage so
+   * the common case needs no Router LLM turn. With multiple teams, inputs are
+   * left for the Router LLM to pick a team via `start_task({ team })`.
+   * Handoffs keep their explicit target and are never re-triaged.
+   */
+  private async forwardToTeamTriage(
+    items: InboxItem[],
+    defs: WorkerDefinitionSpec[],
+    teams: readonly TeamSpec[],
+  ): Promise<{ forwarded: number; attemptedItemIds: string[] }> {
+    const none = { forwarded: 0, attemptedItemIds: [] as string[] };
+    if (!this.routerTools || items.length === 0 || teams.length !== 1) return none;
+    const team = teams[0]!;
+    if (!defs.some((definition) => definition.id === team.triage)) return none;
+
+    const groups = new Map<
+      string,
+      {
+        itemIds: string[];
+        triggerIds: string[];
+        primaryTriggerId: string;
+        objective: string;
+        continuation?: {
+          sourceTaskId: string;
+          parentTaskId: string;
+          traceId: string;
+          targetDefinition: string;
+        };
+      }
+    >();
+    for (const item of items) {
+      const trigger = await this.store.triggers.get(item.triggerId);
+      if (!trigger || trigger.source === "handoff") continue;
+      const payload = this.paths ? readTriggerPayload(this.paths, trigger) : null;
+      if (payload?.handoff && typeof payload.handoff === "object") continue;
+      const key = trigger.threadId
+        ? `thread:${trigger.threadId}`
+        : `trigger:${trigger.id}`;
+      const group = groups.get(key);
+      if (group) {
+        group.itemIds.push(item.id);
+        group.triggerIds.push(trigger.id);
+        continue;
+      }
+      const baseObjective =
+        typeof payload?.text === "string" ? payload.text : trigger.preview;
+      let continuation:
+        | {
+            sourceTaskId: string;
+            parentTaskId: string;
+            traceId: string;
+            targetDefinition: string;
+          }
+        | undefined;
+      const continueFrom =
+        typeof payload?.continueFromTaskId === "string"
+          ? payload.continueFromTaskId
+          : null;
+      if (continueFrom) {
+        const source = await this.store.tasks.get(continueFrom);
+        if (source) {
+          continuation = {
+            sourceTaskId: source.sourceTaskId || source.id,
+            parentTaskId: source.id,
+            traceId: source.traceId,
+            targetDefinition: source.definition.id,
+          };
+        }
+      }
+      const objective = continuation
+        ? [
+            baseObjective,
+            "",
+            "## Continuation relay (system)",
+            `This is a continuation of task ${continuation.parentTaskId} (worker ${continuation.targetDefinition}). Only relay it: do not re-classify, do not write files, and do not solve the work yourself.`,
+            `Submit a result with handoff { "targetDefinition": ${JSON.stringify(continuation.targetDefinition)}, "relationKind": "continue", "autoDispatch": true, "objective": ${JSON.stringify(baseObjective)} } so the Router creates the child Task with the original lineage and artifacts.`,
+          ].join("\n")
+        : baseObjective;
+      groups.set(key, {
+        itemIds: [item.id],
+        triggerIds: [trigger.id],
+        primaryTriggerId: trigger.id,
+        objective,
+        continuation,
+      });
+    }
+
+    let forwarded = 0;
+    const attemptedItemIds: string[] = [];
+    for (const [key, group] of groups) {
+      attemptedItemIds.push(...group.itemIds);
+      try {
+        const created = await this.routerTools.startTask({
+          sessionId: "router",
+          toolCallId: `triage-forward:${team.id}:${key}`,
+          runId: `triage-forward:${group.primaryTriggerId}`,
+          triggerIds: group.triggerIds,
+          team: team.id,
+          definition: team.triage,
+          objective: group.objective,
+          sourceTaskId: group.continuation?.sourceTaskId,
+          parentTaskId: group.continuation?.parentTaskId,
+          traceId: group.continuation?.traceId,
+        });
+        await this.store.inbox.markDone(group.itemIds);
+        for (const triggerId of group.triggerIds) {
+          this.events?.emit({
+            scope: "router",
+            kind: "router.triage_forwarded",
+            summary: `Forwarded ${triggerId} to team ${team.id} triage`,
+            payload: {
+              triggerId,
+              taskId: created.taskId,
+              created: created.created,
+              teamId: team.id,
+              definition: team.triage,
+            },
+          });
+        }
+        forwarded += group.triggerIds.length;
+      } catch (error) {
+        this.events?.emit({
+          scope: "router",
+          kind: "error",
+          summary: `Team ${team.id} triage forwarding failed: ${error instanceof Error ? error.message : String(error)}`,
+          payload: { triggerIds: group.triggerIds },
+        });
+      }
+    }
+    return { forwarded, attemptedItemIds };
+  }
+
   /** Deterministically dispatch worker handoffs that requested autoDispatch. */
   private async dispatchAutomaticHandoffs(items: InboxItem[]): Promise<number> {
     if (!this.routerTools) return 0;
@@ -132,6 +280,12 @@ export class RouterLoop {
           ? handoff.targetDefinition.trim()
           : "";
       if (!definition) continue;
+      const copyArtifactsFrom =
+        typeof handoff.continueFromTaskId === "string" && handoff.continueFromTaskId
+          ? handoff.continueFromTaskId
+          : typeof handoff.copyArtifactsFrom === "string" && handoff.copyArtifactsFrom
+            ? handoff.copyArtifactsFrom
+            : undefined;
 
       const toolCallId = `auto-dispatch:${trigger.id}`;
       try {
@@ -159,6 +313,7 @@ export class RouterLoop {
                   ? handoff.traceId
                   : undefined,
               handoffTriggerId: trigger.id,
+              copyArtifactsFrom,
             });
         await this.store.inbox.markDone([item.id]);
         this.events?.emit({
