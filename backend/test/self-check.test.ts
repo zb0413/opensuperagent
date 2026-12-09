@@ -12,11 +12,12 @@ import { importSeed } from "../src/catalog/index.js";
 import { loadConfig } from "../src/config.js";
 import { removeTempDir } from "./helpers/harness.js";
 
-async function harness() {
+async function harness(configure?: (config: ReturnType<typeof loadConfig>) => void) {
   const dir = mkdtempSync(join(tmpdir(), "osa-selfcheck-"));
   const config = loadConfig(resolve("config.example.yaml"));
   config.instance.data_root = dir;
   config.console.listen = "127.0.0.1:0";
+  configure?.(config);
   const app = await App.create(config, { legacyLlm: null });
   await importSeed(app.store, resolve("teams/seed"));
   const api = new ApiServer(app);
@@ -81,6 +82,37 @@ it("reports warnings when no model routes are configured", async () => {
     assert.equal(checks.get("worker")?.status, "warning");
     assert.equal(checks.get("worker:backend")?.status, "warning");
     assert.equal(checks.get("watchdog")?.status, "warning");
+    assert.equal(checks.get("mcp")?.status, "skipped");
+  } finally {
+    await h.close();
+  }
+});
+
+it("reports the connection state of configured MCP servers", async () => {
+  const h = await harness((config) => {
+    config.mcpServers = [
+      {
+        name: "broken",
+        description: "Unavailable MCP server",
+        enabled: true,
+        transport: { type: "stdio", command: "mcp-does-not-exist-12345" },
+      },
+      {
+        name: "off",
+        enabled: false,
+        transport: { type: "http", url: "https://mcp.example.com/mcp" },
+      },
+    ];
+  });
+  try {
+    const response = await h.run();
+    assert.equal(response.status, 200);
+    const report = (await response.json()) as SelfCheckReport;
+    const checks = byId(report);
+    assert.equal(checks.get("mcp:broken")?.status, "error");
+    assert.match(checks.get("mcp:broken")?.detail ?? "", /stdio/);
+    assert.equal(checks.get("mcp:off")?.status, "skipped");
+    assert.equal(report.status, "error");
   } finally {
     await h.close();
   }

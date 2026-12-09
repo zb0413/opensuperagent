@@ -21,6 +21,12 @@ export interface WorkerDefinition {
   mcpServers?: string[];
   mcpTools?: Record<string, string[]>;
 }
+export interface TeamView {
+  id: string;
+  description: string;
+  triage: string;
+  workers: string[];
+}
 export interface McpToolView {
   server: string;
   name: string;
@@ -205,6 +211,7 @@ export interface MessageRouteView {
 export interface Overview {
   tasks: Task[];
   definitions: WorkerDefinition[];
+  teams: TeamView[];
   mcpServers?: McpServerView[];
   skills: Skill[];
   sources: Source[];

@@ -61,3 +61,12 @@
 | 6.3 | 新建与必填校验 | 打开 `New memory` 弹窗 | 先留空 key 保存；再填写 key/title/content/importance 保存 | 不发出 POST；toast `Key is required.`；有效提交 POST `/api/memories` 载荷 `{key,title,content,importance}`；toast `Memory created`；新行出现 |
 | 6.4 | 编辑回填 | 列表已有记忆 | 点击目标行 `Edit memory` | 表单回填 key/title/content/importance；PUT `/api/memories/:id` 载荷完整；toast `Memory updated`；标题更新 |
 | 6.5 | 删除确认 | 列表已有记忆 | 点击 `Delete memory` 并接受 confirm | DELETE `/api/memories/:id`；toast `Memory deleted`；行消失 |
+
+## 7. MCP 配置页与系统自检
+
+| 编号 | 场景 | 前置 | 操作 | 预期 |
+| --- | --- | --- | --- | --- |
+| 7.1 | MCP 导航与概览 | 进入 `#overview` | 点击侧边栏 `MCP` | 跳转到 `#mcp`；标题 `MCP configuration.`；`.mcp-stats` 展示服务数、已连接数、方法数 |
+| 7.2 | 服务与方法展示 | 页面加载 | 查看 `.mcp-server-card` 与 `.mcp-tool-item` | 展示传输方式、命令、状态；方法显示 `mcp__<server>__<tool>` 名称、参数签名与说明 |
+| 7.3 | 输入参数结构 | 方法列表已有数据 | 点击 `.mcp-tool-schema summary` | 展开 `pre` 展示完整 JSON Schema |
+| 7.4 | 自检包含 MCP | 进入 `#system` | 点击 `Run self-check` | `.self-check-list` 出现 `MCP · <server>` 条目，状态与发现的工具数来自 `/api/system/self-check` |

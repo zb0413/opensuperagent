@@ -382,6 +382,70 @@ async function schedulerCheck(app: App): Promise<SelfCheckItem> {
   };
 }
 
+/** Read-only per-server MCP health: connection state and discovered tools. */
+async function mcpChecks(app: App): Promise<SelfCheckItem[]> {
+  const probe = await measure(async () => {
+    await app.mcp.initialize();
+    return app.mcp.listServers();
+  });
+  if (probe.error)
+    return [
+      {
+        id: "mcp",
+        label: "MCP",
+        status: "error",
+        detail: "MCP server state could not be read",
+        error: redacted(app, probe.error),
+        latencyMs: probe.latencyMs,
+      },
+    ];
+  const views = new Map(probe.value!.map((view) => [view.name, view]));
+  const servers = app.mcpRegistry.all();
+  if (servers.length === 0)
+    return [
+      {
+        id: "mcp",
+        label: "MCP",
+        status: "skipped",
+        detail: "No MCP servers configured",
+        latencyMs: probe.latencyMs,
+      },
+    ];
+  return servers.map((server): SelfCheckItem => {
+    const base = { id: `mcp:${server.name}`, label: `MCP · ${server.name}` };
+    const transport = server.transport.type;
+    const view = views.get(server.name);
+    if (!server.enabled)
+      return {
+        ...base,
+        status: "skipped",
+        detail: `${transport} · disabled`,
+        latencyMs: probe.latencyMs,
+      };
+    if (view?.status === "failed")
+      return {
+        ...base,
+        status: "error",
+        detail: `${transport} · connection failed`,
+        ...(view.error ? { error: redacted(app, view.error) } : {}),
+        latencyMs: probe.latencyMs,
+      };
+    if (!view || view.status === "pending")
+      return {
+        ...base,
+        status: "warning",
+        detail: `${transport} · not initialized`,
+        latencyMs: probe.latencyMs,
+      };
+    return {
+      ...base,
+      status: "ok",
+      detail: `${transport} · ${view.tools.length} tools discovered`,
+      latencyMs: probe.latencyMs,
+    };
+  });
+}
+
 function overallStatus(checks: readonly SelfCheckItem[]): SelfCheckStatus {
   if (checks.some((check) => check.status === "error")) return "error";
   if (checks.some((check) => check.status === "warning")) return "warning";
@@ -391,7 +455,7 @@ function overallStatus(checks: readonly SelfCheckItem[]): SelfCheckStatus {
 
 /** Read-only diagnostics; never mutates settings, tasks or schedules. */
 export async function runSelfCheck(app: App): Promise<SelfCheckReport> {
-  const [database, providers, router, worker, workerDefinitions, watchdog, scheduler] =
+  const [database, providers, router, worker, workerDefinitions, watchdog, scheduler, mcp] =
     await Promise.all([
       databaseCheck(app),
       providerChecks(app),
@@ -400,6 +464,7 @@ export async function runSelfCheck(app: App): Promise<SelfCheckReport> {
       workerDefinitionChecks(app),
       watchdogCheck(app),
       schedulerCheck(app),
+      mcpChecks(app),
     ]);
   const checks = [
     database,
@@ -409,6 +474,7 @@ export async function runSelfCheck(app: App): Promise<SelfCheckReport> {
     ...workerDefinitions,
     watchdog,
     scheduler,
+    ...mcp,
   ];
   return {
     checkedAt: new Date().toISOString(),

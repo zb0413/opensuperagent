@@ -103,11 +103,18 @@ const FlowCanvas = lazy(() =>
     default: module.FlowCanvas,
   })),
 );
+const WorkersPage = lazy(() =>
+  import("./pages/WorkersPage").then((module) => ({
+    default: module.WorkersPage,
+  })),
+);
+const McpPage = lazy(() =>
+  import("./pages/McpPage").then((module) => ({ default: module.McpPage })),
+);
 import {
   EventFeed,
   PageHeading,
   SectionTitle,
-  EmptyState,
   Status,
 } from "./components/shared";
 type Page =
@@ -121,6 +128,7 @@ type Page =
   | "router"
   | "workers"
   | "skills"
+  | "mcp"
   | "connections"
   | "memory"
   | "system";
@@ -188,6 +196,12 @@ const pages: {
     id: "skills",
     label: "nav.skills",
     icon: BooksIcon,
+    group: "nav.groupCapabilities",
+  },
+  {
+    id: "mcp",
+    label: "nav.mcp",
+    icon: PlugsConnectedIcon,
     group: "nav.groupCapabilities",
   },
   {
@@ -423,6 +437,12 @@ export default function App() {
                     {item.id === "skills" && (
                       <span className="nav-number">
                         {data?.skills.length ?? 0}
+                      </span>
+                    )}
+                    {item.id === "mcp" && (
+                      <span className="nav-number">
+                        {data?.mcpServers?.filter((s) => s.status === "connected")
+                          .length ?? 0}
                       </span>
                     )}
                   </a>
@@ -859,110 +879,26 @@ export default function App() {
                 </Suspense>
               )}
               {page === "workers" && (
-                <>
-                  <PageHeading
-                    eyebrow="WORKERS"
-                    title={tr("workers.title")}
-                    description={tr(
-                      "workers.description",
-                    )}
-                    action={
-                      <span className="subtle-tag">
-                        <RobotIcon size={15} />
-                        {data.definitions.length}
-                        {" "}{tr("workers.countDefinitions")}{" "}
-                      </span>
-                    }
-                  />
-                  <div className="catalog-grid">
-                    {data.definitions.map((d) => {
-                      const tasks = data.tasks.filter(
-                        (t) => t.definition.id === d.id,
-                      );
-                      return (
-                        <button
-                          className="worker-card"
-                          key={d.id}
-                          onClick={() => openWorker(d.id)}
-                        >
-                          <div className="worker-card-top">
-                            <span className="object-icon teal">
-                              <RobotIcon size={26} />
-                            </span>
-                            <ArrowUpRightIcon size={19} />
-                          </div>
-                          <h2>{d.id}</h2>
-                          <p>{tr(d.description)}</p>
-                          <div className="worker-spec">
-                            <div>
-                              <span>{tr("common.provider")}</span>
-                              <b>
-                                {d.resolvedProvider ??
-                                  d.provider ??
-                                  tr("common.default")}
-                              </b>
-                            </div>
-                            <div>
-                              <span>{tr("common.model")}</span>
-                              <b>{d.resolvedModel ?? d.model}</b>
-                            </div>
-                            <div>
-                              <span>{tr("common.agentType")}</span>
-                              <b>{d.agent_type ?? tr("common.default")}</b>
-                            </div>
-                          </div>
-                          <div className="worker-capabilities">
-                            <span>
-                              {d.tools.length}
-                              {" "}{tr("workers.countTools")}
-                            </span>
-                            <span>
-                              {d.skills.length}
-                              {" "}{tr("workers.countSkillRefs")}
-                            </span>
-                          </div>
-                          <div className="worker-skills">
-                            {d.skills.map((s) => (
-                              <span key={s}>{s}</span>
-                            ))}
-                          </div>
-                          <div className="worker-card-footer">
-                            <span>
-                              <i className="state-dot running" />
-                              {tr("common.enabled")}{" "}
-                            </span>
-                            <span>
-                              {
-                                tasks.filter((t) =>
-                                  ["active", "waiting", "pending"].includes(
-                                    t.status,
-                                  ),
-                                ).length
-                              }{" "}
-                              {tr("workers.tasksActive")}{" "}
-                              {tasks.length}
-                              {" "}{tr("common.count.tasks")}{" "}
-                            </span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {!data.definitions.length && (
-                    <EmptyState title={tr("workers.empty")}>
-                      {tr("workers.emptyHint")}{" "}
-                    </EmptyState>
-                  )}
-                  <div className="architecture-note">
-                    <ShieldCheckIcon size={22} />
-                    <div>
-                      <h3>{tr("workers.noteTitle")}</h3>
-                      <p>
-                        {tr("workers.noteBody")}{" "}
-                      </p>
+                <Suspense
+                  fallback={
+                    <div className="page-loading">
+                      <CircleNotchIcon className="spin" size={26} />
                     </div>
-                  </div>
-                </>
+                  }
+                >
+                  <WorkersPage data={data} onWorker={openWorker} />
+                </Suspense>
+              )}
+              {page === "mcp" && (
+                <Suspense
+                  fallback={
+                    <div className="page-loading">
+                      <CircleNotchIcon className="spin" size={26} />
+                    </div>
+                  }
+                >
+                  <McpPage servers={data.mcpServers} />
+                </Suspense>
               )}
               {page === "skills" && (
                 <SkillsPage

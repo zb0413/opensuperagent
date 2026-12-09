@@ -2,8 +2,11 @@ import { expect, test as base, type Request } from "@playwright/test";
 import type {
   InboundMessage,
   JournalEvent,
+  McpServerView,
   MemoryInput,
   Overview,
+  RuntimeSettings,
+  SelfCheckReport,
   Task,
   TaskFlow,
   WorkerDefinition,
@@ -21,6 +24,18 @@ const worker: WorkerDefinition = {
   model: "test-model",
   tools: [],
   skills: [],
+};
+
+const qaWorker: WorkerDefinition = {
+  ...worker,
+  id: "qa",
+  description: "Quality engineer",
+};
+
+const docsWorker: WorkerDefinition = {
+  ...worker,
+  id: "docs",
+  description: "Documentation writer",
 };
 
 const task: Task = {
@@ -76,7 +91,15 @@ const toolResultEvent: JournalEvent = {
 
 export const overviewFixture: Overview = {
   tasks: [task],
-  definitions: [worker],
+  definitions: [worker, qaWorker, docsWorker],
+  teams: [
+    {
+      id: "seed",
+      description: "Seed team",
+      triage: "backend",
+      workers: ["backend", "qa"],
+    },
+  ],
   skills: [{ name: "testing", description: "Testing skill", updatedAt }],
   sources: [
     {
@@ -149,6 +172,27 @@ export const overviewFixture: Overview = {
     nextRunAt: null,
   },
   events: [event],
+  mcpServers: [
+    {
+      name: "demo",
+      description: "Demo MCP server",
+      enabled: true,
+      status: "connected",
+      transport: { type: "stdio", command: "demo-mcp", args: ["--serve"], hasEnv: false },
+      tools: [
+        {
+          server: "demo",
+          name: "search",
+          exposedName: "mcp__demo__search",
+          description: "Search the workspace",
+          inputSchema: {
+            type: "object",
+            properties: { query: { type: "string" }, limit: { type: "number" } },
+          },
+        },
+      ],
+    },
+  ],
   agent: "pizza",
   generatedAt: updatedAt,
   stats: {
@@ -160,6 +204,48 @@ export const overviewFixture: Overview = {
     runs: 1,
     messages: 0,
   },
+};
+
+const mcpServersFixture: McpServerView[] = [
+  {
+    name: "demo",
+    description: "Demo MCP server",
+    enabled: true,
+    status: "connected",
+    transport: { type: "stdio", command: "demo-mcp", args: ["--serve"], hasEnv: false },
+    tools: [
+      {
+        server: "demo",
+        name: "search",
+        exposedName: "mcp__demo__search",
+        description: "Search the workspace",
+        inputSchema: {
+          type: "object",
+          properties: { query: { type: "string" }, limit: { type: "number" } },
+        },
+      },
+    ],
+  },
+];
+
+const settingsFixture: RuntimeSettings = {
+  revision: 1,
+  providers: [],
+  routing: { router: null, worker: null, watchdog: null, profiles: {} },
+  adapters: { github: {}, feishu: {}, webhook: {} },
+};
+
+const selfCheckFixture: SelfCheckReport = {
+  checkedAt: updatedAt,
+  status: "ok",
+  checks: [
+    {
+      id: "mcp:demo",
+      label: "MCP · demo",
+      status: "ok",
+      detail: "stdio · 1 tools discovered",
+    },
+  ],
 };
 
 const origin: InboundMessage = {
@@ -399,6 +485,35 @@ export const test = base.extend<{ mockApi: MockApiFixture }>({
           await route.fulfill({
             json: { ...overview, scheduler: { ...overview.scheduler, ...schedules.stats() } },
           });
+          return;
+        }
+        if (pathname === "/api/mcp/servers") {
+          await route.fulfill({ json: { servers: mcpServersFixture } });
+          return;
+        }
+        if (pathname === "/api/settings") {
+          await route.fulfill({ json: settingsFixture });
+          return;
+        }
+        if (pathname === "/api/system") {
+          await route.fulfill({
+            json: {
+              dataRoot: "/workspace",
+              listen: "127.0.0.1:7420",
+              maxActiveTasks: 2,
+              activeTasks: 1,
+              openTasks: 1,
+              unknownOps: 0,
+              pendingDeliveries: 0,
+              definitions: 3,
+              skills: 1,
+              agent: "pizza",
+            },
+          });
+          return;
+        }
+        if (pathname === "/api/system/self-check") {
+          await route.fulfill({ json: selfCheckFixture });
           return;
         }
         if (pathname === "/api/messages" && method === "GET") {

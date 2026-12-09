@@ -289,6 +289,12 @@ export class ConsoleView {
     return {
       tasks: taskViews,
       definitions: definitionViews,
+      teams: config.teams.map((team) => ({
+        id: team.id,
+        description: team.description,
+        triage: team.triage,
+        workers: [...team.workers],
+      })),
       mcpServers: this.app.mcp.listServers(),
       skills,
       sources,

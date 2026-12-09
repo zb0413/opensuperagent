@@ -9,25 +9,27 @@ import {
   Handle,
   Position,
   MarkerType,
-  BaseEdge,
-  EdgeLabelRenderer,
-  type EdgeProps,
   type Node,
   type NodeProps,
   type Edge,
 } from "@xyflow/react";
 import {
+  ActivityIcon,
   ArrowsSplitIcon,
-  RobotIcon,
-  BooksIcon,
-  ArrowBendUpLeftIcon,
-  PaperPlaneTiltIcon,
-  ArrowUpRightIcon,
   ArrowDownIcon,
-  ArrowClockwiseIcon,
+  ArrowUpRightIcon,
+  BrainIcon,
+  ClockIcon,
+  CpuIcon,
+  GitBranchIcon,
+  PlugsConnectedIcon,
+  RobotIcon,
+  ShieldCheckIcon,
+  StackIcon,
 } from "@phosphor-icons/react";
 import type { Overview } from "../api";
 import { SourceIcon } from "./shared";
+
 type FlowData = {
   title: string;
   subtitle: string;
@@ -38,24 +40,45 @@ type FlowData = {
   tags?: string[];
   onOpen?: () => void;
 };
-type FlowNode = Node<FlowData, "agent">;
-const AgentNode = memo(function AgentNode({ data }: NodeProps<FlowNode>) {
+type AgentNodeType = Node<FlowData, "agent">;
+type DividerNodeType = Node<{ label: string }, "divider">;
+
+function typeIcon(type: string, size: number) {
+  switch (type) {
+    case "connectors":
+      return <PlugsConnectedIcon size={size} />;
+    case "router":
+      return <ArrowsSplitIcon size={size} />;
+    case "teams":
+      return <RobotIcon size={size} />;
+    case "storage":
+      return <StackIcon size={size} />;
+    case "pump":
+      return <CpuIcon size={size} />;
+    case "memory":
+      return <BrainIcon size={size} />;
+    case "handoff":
+      return <GitBranchIcon size={size} />;
+    case "scheduler":
+      return <ClockIcon size={size} />;
+    case "supervisor":
+      return <ShieldCheckIcon size={size} />;
+    case "eventbus":
+      return <ActivityIcon size={size} />;
+    default:
+      return <SourceIcon source={type} size={size} />;
+  }
+}
+
+const AgentNode = memo(function AgentNode({ data }: NodeProps<AgentNodeType>) {
   useLocale();
-  const Icon =
-    data.type === "router"
-      ? ArrowsSplitIcon
-      : data.type === "worker"
-        ? RobotIcon
-        : data.type === "skill"
-          ? BooksIcon
-          : data.type === "delivery"
-            ? PaperPlaneTiltIcon
-            : null;
   return (
     <div
       className={`flow-node node-${data.type} ${data.disabled ? "node-disabled" : ""}`}
     >
       <Handle type="target" position={Position.Left} id="in" />
+      <Handle type="target" position={Position.Top} id="in-top" />
+      <Handle type="target" position={Position.Bottom} id="in-bottom" />
       <button
         className="node-button"
         onClick={data.onOpen}
@@ -63,11 +86,7 @@ const AgentNode = memo(function AgentNode({ data }: NodeProps<FlowNode>) {
       >
         <div className="node-top">
           <span className={`node-icon icon-${data.type}`}>
-            {Icon ? (
-              <Icon size={21} />
-            ) : (
-              <SourceIcon source={data.type} size={21} />
-            )}
+            {typeIcon(data.type, 21)}
           </span>
           <span className="node-title">
             <strong>{data.title}</strong>
@@ -91,50 +110,24 @@ const AgentNode = memo(function AgentNode({ data }: NodeProps<FlowNode>) {
         )}
       </button>
       <Handle type="source" position={Position.Right} id="out" />
-      {data.type === "worker" && (
-        <>
-          <Handle type="source" position={Position.Bottom} id="feedback" />
-          <Handle type="target" position={Position.Top} id="resume" />
-        </>
-      )}
-      {data.type === "router" && (
-        <Handle type="source" position={Position.Bottom} id="followup-out" />
-      )}
+      <Handle type="source" position={Position.Top} id="out-top" />
+      <Handle type="source" position={Position.Bottom} id="out-bottom" />
     </div>
   );
 });
-const nodeTypes = { agent: AgentNode };
-function IterationEdge({
-  id,
-  sourceX,
-  sourceY,
-  targetX,
-  targetY,
-  markerEnd,
-  style,
-}: EdgeProps) {
-  useLocale();
-  const x = sourceX - 150;
-  const path = `M ${sourceX},${sourceY} C ${sourceX},${sourceY + 48} ${x},${sourceY + 48} ${x},${sourceY} L ${x},${targetY} C ${x},${targetY - 48} ${targetX},${targetY - 48} ${targetX},${targetY}`;
+
+const DividerNode = memo(function DividerNode({
+  data,
+}: NodeProps<DividerNodeType>) {
   return (
-    <>
-      <BaseEdge id={id} path={path} markerEnd={markerEnd} style={style} />
-      <EdgeLabelRenderer>
-        <span
-          className="iteration-label"
-          style={{
-            transform: `translate(-100%, -50%) translate(${x - 8}px, ${(sourceY + targetY) / 2}px)`,
-          }}
-        >
-          {tr("flow.eventWake")}{" "}
-          <br />
-          {tr("flow.nextRun")}{" "}
-        </span>
-      </EdgeLabelRenderer>
-    </>
+    <div className="flow-divider">
+      <span>{data.label}</span>
+    </div>
   );
-}
-const edgeTypes = { iteration: IterationEdge };
+});
+
+const nodeTypes = { agent: AgentNode, divider: DividerNode };
+
 export function FlowCanvas({
   data,
   onNavigate,
@@ -154,45 +147,21 @@ export function FlowCanvas({
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
+
   const { nodes, edges } = useMemo(() => {
-    const nodes: FlowNode[] = [];
+    const nodes: (AgentNodeType | DividerNodeType)[] = [];
     const edges: Edge[] = [];
-    const recentDefinitions = [...data.definitions]
-      .sort((a, b) => {
-        const score = (id: string) => {
-          const tasks = data.tasks.filter((task) => task.definition.id === id);
-          const open = tasks.some((task) =>
-            ["active", "pending", "waiting"].includes(task.status),
-          );
-          const recent = tasks.reduce(
-            (latest, task) => Math.max(latest, Date.parse(task.updatedAt)),
-            0,
-          );
-          return { open: Number(open), recent };
-        };
-        const left = score(a.id),
-          right = score(b.id);
-        return (
-          right.open - left.open ||
-          right.recent - left.recent ||
-          Number(b.id === "coding") - Number(a.id === "coding") ||
-          a.id.localeCompare(b.id)
-        );
-      })
-      .slice(0, 3);
-    const definitions = recentDefinitions.length
-      ? recentDefinitions
-      : [
-          {
-            id: "empty",
-            description: tr("flow.importWorker"),
-            skills: [] as string[],
-          },
-        ];
-    const workerHeight = Math.max(360, definitions.length * 145);
-    const center = workerHeight / 2;
-    const node = (id: string, x: number, y: number, d: FlowData) =>
-      nodes.push({ id, type: "agent", position: { x, y }, data: d });
+    const node = (
+      id: string,
+      x: number,
+      y: number,
+      d: FlowData,
+    ): AgentNodeType => ({
+      id,
+      type: "agent",
+      position: { x, y },
+      data: d,
+    });
     const edge = (
       id: string,
       from: string,
@@ -203,225 +172,293 @@ export function FlowCanvas({
         id,
         source: from,
         target: to,
+        sourceHandle: "out",
+        targetHandle: "in",
         type: "smoothstep",
         markerEnd: {
           type: MarkerType.ArrowClosed,
-          width: 15,
-          height: 15,
+          width: 14,
+          height: 14,
           color: "#c5c9cc",
         },
         style: { stroke: "#c5c9cc", strokeWidth: 1.4 },
         ...opts,
       });
-    data.sources.slice(0, 5).forEach((source, i) => {
-      node(source.id, 0, i * 100, {
-        type: source.id,
-        title: sourceName(source.id, locale) ?? source.id,
-        subtitle:
-          source.transport === "available"
-            ? tr("common.messageChannel")
-            : tr("flow.externalSource"),
-        meta:
-          source.transport === "available"
-            ? tr("flow.messagesIn", { v0: source.count })
-            : sourceStatus(source),
-        disabled: source.transport !== "available",
+
+    const runtime = data.runtimeComponents;
+    const handoff = runtime?.handoff;
+    const activeWorkers = data.tasks.filter((task) =>
+      ["active", "pending", "waiting"].includes(task.status),
+    ).length;
+    const messages = data.sources.reduce((sum, source) => sum + source.count, 0);
+
+    // Main area: Connectors -> Router -> Teams -> Storage / Pump / Memory
+    nodes.push(
+      node("connectors", 0, 120, {
+        type: "connectors",
+        title: "Connectors",
+        subtitle: tr("flow.archConnectorsSubtitle"),
+        meta: tr("flow.messagesIn", { v0: messages }),
+        tags: data.sources
+          .slice(0, 3)
+          .map((source) => sourceName(source.id, locale) ?? source.id),
         onOpen: () => onNavigate("connections"),
-      });
-      edge(`${source.id}-router`, source.id, "router", {
-        animated: source.id === "console" && data.router.active,
-        style: {
-          stroke: source.id === "console" ? "#d5a18e" : "#d4d7da",
-          strokeDasharray: source.id === "console" ? undefined : "4 5",
-        },
-      });
-    });
-    node("router", 290, center - 58, {
-      type: "router",
-      title: "Router",
-      subtitle: data.router.model,
-      meta: data.router.active
-        ? tr("flow.assigning")
-        : tr("flow.routerMeta", {
-            v0: data.router.runs.length,
-            v1: data.router.queued,
-          }),
-      active: data.router.active,
-      onOpen: () => onNavigate("router"),
-    });
-    definitions.forEach((definition, i) => {
-      const tasks = data.tasks.filter((t) => t.definition.id === definition.id);
-      const active = tasks.filter((t) =>
-        ["active", "pending", "waiting"].includes(t.status),
-      ).length;
-      const y = center - (definitions.length * 145) / 2 + i * 145 + 15;
-      node(`worker-${definition.id}`, 610, y, {
-        type: "worker",
-        title: definition.id === "empty" ? "Worker" : definition.id,
-        subtitle: "Worker",
+      }),
+      node("router", 270, 120, {
+        type: "router",
+        title: "Router",
+        subtitle: data.router.model,
+        meta: data.router.active
+          ? tr("flow.assigning")
+          : tr("flow.routerMeta", {
+              v0: data.router.runs.length,
+              v1: data.router.queued,
+            }),
+        active: data.router.active,
+        onOpen: () => onNavigate("router"),
+      }),
+      node("teams", 540, 120, {
+        type: "teams",
+        title: "Teams",
+        subtitle: tr("flow.archTeamsSubtitle"),
         meta: tr("flow.workerMeta", {
-          v0: active,
-          v1: tasks.length,
+          v0: activeWorkers,
+          v1: data.definitions.length,
         }),
-        active: active > 0,
-        onOpen: () => onWorker(definition.id),
-      });
-      node(`skills-${definition.id}`, 925, y + 12, {
-        type: "skill",
-        title: "Skills",
-        subtitle: tr("flow.skillMeta"),
-        tags: definition.skills,
-        onOpen: () => onNavigate("skills"),
-      });
-      edge(`dispatch-${i}`, "router", `worker-${definition.id}`, {
-        label: i === 0 ? tr("flow.dispatch") : undefined,
-        animated: data.router.active,
-        style: { stroke: "#d48c74", strokeWidth: 1.6 },
-      });
-      edge(`skill-${i}`, `worker-${definition.id}`, `skills-${definition.id}`, {
-        label: tr("flow.reference"),
-        style: { stroke: "#baa373", strokeDasharray: "4 4" },
-      });
-      edge(`return-${i}`, "router", `worker-${definition.id}`, {
-        sourceHandle: "followup-out",
-        targetHandle: "resume",
-        label: i === 0 ? tr("flow.followup") : undefined,
-        style: { stroke: "#86aaa3", strokeDasharray: "5 5" },
-      });
-      // Background operation completion resumes the same Worker, bypassing Router.
-      edge(
-        `iterate-${i}`,
-        `worker-${definition.id}`,
-        `worker-${definition.id}`,
-        {
-          sourceHandle: "feedback",
-          targetHandle: "resume",
-          type: "iteration",
-          animated: active > 0,
-          style: { stroke: "#729c92", strokeDasharray: "4 4" },
-        },
-      );
-    });
-    const handoffTasks = data.tasks.filter((task) => task.parentTaskId);
-    if (handoffTasks.length > 0) {
-      handoffTasks.forEach((task, i) => {
-        const parent = data.tasks.find((t) => t.id === task.parentTaskId);
-        if (!parent) return;
-        edge(`handoff-${task.id}`, `worker-${parent.definition.id}`, `worker-${task.definition.id}`, {
-          label: i === 0 ? tr("flow.routerHandoff") : undefined,
-          animated: task.status === "pending" || task.status === "active",
-          style: { stroke: "#729c92", strokeDasharray: "5 5" },
-        });
-      });
-    } else if (
-      definitions.some((d) => d.id === "requirements-analysis") &&
-      definitions.some((d) => d.id === "coding")
-    ) {
-      edge("handoff-requirements-coding", "worker-requirements-analysis", "worker-coding", {
-        label: tr("flow.userConfirm"),
-        style: { stroke: "#729c92", strokeDasharray: "5 5" },
-      });
-    }
-    node("delivery", 290, workerHeight - 20, {
-      type: "delivery",
-      title: "Delivery",
-      subtitle: tr("flow.deliverySubtitle"),
-      meta: tr("flow.deliveryMeta", { v0: data.stats.completed }),
-      onOpen: () => onNavigate("connections"),
-    });
-    definitions.forEach((d, i) =>
-      edge(`delivery-${i}`, `worker-${d.id}`, "delivery", {
-        sourceHandle: "feedback",
-        label: i === 0 ? "_submit_result" : undefined,
-        style: { stroke: "#94a8a0" },
+        tags: data.definitions.slice(0, 3).map((definition) => definition.id),
+        active: activeWorkers > 0,
+        onOpen: () => onNavigate("workers"),
+      }),
+      node("storage", 850, 0, {
+        type: "storage",
+        title: "Storage",
+        subtitle: tr("flow.archStorageSubtitle"),
+        meta: tr("flow.archStorageMeta"),
+        onOpen: () => onNavigate("system"),
+      }),
+      node("pump", 850, 120, {
+        type: "pump",
+        title: "Pump",
+        subtitle: tr("flow.archPumpSubtitle"),
+        meta: tr("flow.archPumpMeta"),
+        active: data.router.active || activeWorkers > 0,
+        onOpen: () => onNavigate("system"),
+      }),
+      node("memory", 850, 240, {
+        type: "memory",
+        title: "Memory",
+        subtitle: tr("flow.archMemorySubtitle"),
+        meta: tr("flow.archMemoryMeta"),
+        onOpen: () => onNavigate("memory"),
       }),
     );
+
+    edge("connectors-router", "connectors", "router", {
+      label: tr("flow.edgeIngress"),
+      animated: data.router.active,
+      style: { stroke: "#d48c74", strokeWidth: 1.6 },
+    });
+    edge("router-teams", "router", "teams", {
+      label: tr("flow.edgeRoute"),
+      animated: data.router.active,
+      style: { stroke: "#d48c74", strokeWidth: 1.6 },
+    });
+    edge("teams-pump", "teams", "pump", {
+      label: tr("flow.dispatch"),
+      style: { stroke: "#d48c74", strokeWidth: 1.6 },
+    });
+    edge("pump-storage", "pump", "storage", {
+      sourceHandle: "out-top",
+      targetHandle: "in-bottom",
+      label: tr("flow.edgeState"),
+      style: { stroke: "#8fa9a1", strokeDasharray: "5 4" },
+    });
+    edge("pump-memory", "pump", "memory", {
+      sourceHandle: "out-bottom",
+      targetHandle: "in-top",
+      label: tr("flow.edgeMemory"),
+      style: { stroke: "#8fa9a1", strokeDasharray: "5 4" },
+    });
+
+    // Supporting services below the main flow.
+    nodes.push({
+      id: "support-divider",
+      type: "divider",
+      position: { x: 0, y: 352 },
+      data: { label: tr("flow.archSupportLabel") },
+      selectable: false,
+      draggable: false,
+    });
+    nodes.push(
+      node("handoff", 0, 378, {
+        type: "handoff",
+        title: "Handoff",
+        subtitle: tr("flow.archHandoffSubtitle"),
+        meta: tr("flow.archHandoffMeta", {
+          v0: handoff?.messageCount ?? 0,
+          v1: handoff?.pending ?? 0,
+        }),
+        active: handoff?.active,
+        onOpen: () => onNavigate("tasks"),
+      }),
+      node("scheduler", 270, 378, {
+        type: "scheduler",
+        title: "Scheduler",
+        subtitle: tr("flow.archSchedulerSubtitle"),
+        meta: tr("flow.archSchedulerMeta", {
+          v0: data.scheduler.enabled,
+          v1: data.scheduler.running,
+        }),
+        active: data.scheduler.active,
+        onOpen: () => onNavigate("schedules"),
+      }),
+      node("supervisor", 540, 378, {
+        type: "supervisor",
+        title: "Supervisor",
+        subtitle: tr("flow.archSupervisorSubtitle"),
+        meta: tr("flow.archSupervisorMeta"),
+        onOpen: () => onNavigate("system"),
+      }),
+      node("eventbus", 850, 378, {
+        type: "eventbus",
+        title: "EventBus",
+        subtitle: tr("flow.archEventBusSubtitle"),
+        meta: tr("flow.messagesCount", { v0: data.events.length }),
+        onOpen: () => onNavigate("tasks"),
+      }),
+    );
+
+    edge("handoff-router", "handoff", "router", {
+      sourceHandle: "out-top",
+      targetHandle: "in-bottom",
+      label: tr("flow.edgeHandoff"),
+      animated: handoff?.active,
+      style: { stroke: "#729c92", strokeDasharray: "5 5" },
+    });
+    edge("scheduler-connectors", "scheduler", "connectors", {
+      sourceHandle: "out-top",
+      targetHandle: "in-bottom",
+      label: tr("flow.edgeSchedule"),
+      style: { stroke: "#c3a879", strokeDasharray: "5 5" },
+    });
+    edge("supervisor-teams", "supervisor", "teams", {
+      sourceHandle: "out-top",
+      targetHandle: "in-bottom",
+      label: tr("flow.edgeAbort"),
+      style: { stroke: "#b99b8b", strokeDasharray: "5 5" },
+    });
+    edge("eventbus-pump", "eventbus", "pump", {
+      sourceHandle: "out-top",
+      targetHandle: "in-bottom",
+      label: tr("flow.edgeEvents"),
+      style: { stroke: "#8fa9a1", strokeDasharray: "5 5" },
+    });
+
     return { nodes, edges };
-  }, [data, onNavigate, onWorker, locale]);
+  }, [data, onNavigate, locale]);
+
   if (compact)
     return (
       <div className="mobile-flow">
-        <div className="mobile-sources">
-          {data.sources.slice(0, 4).map((source) => (
-            <button key={source.id} onClick={() => onNavigate("connections")}>
-              <SourceIcon source={source.id} size={16} />
-              <b>{sourceName(source.id, locale) ?? source.id}</b>
-              <span>
-                {source.transport === "available"
-                  ? tr("flow.messagesCount", { v0: source.count })
-                  : sourceStatus(source)}
-              </span>
-            </button>
-          ))}
+        <div className="mobile-flow-group">
+          <span className="mobile-group-label">Connectors</span>
+          <div className="mobile-sources">
+            {data.sources.slice(0, 4).map((source) => (
+              <button key={source.id} onClick={() => onNavigate("connections")}>
+                <SourceIcon source={source.id} size={16} />
+                <b>{sourceName(source.id, locale) ?? source.id}</b>
+                <span>
+                  {source.transport === "available"
+                    ? tr("flow.messagesCount", { v0: source.count })
+                    : sourceStatus(source)}
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
         <div className="mobile-flow-arrow">
           <ArrowDownIcon size={17} />
-          {tr("flow.routerStep")}{" "}
+          {tr("flow.edgeRoute")}{" "}
         </div>
-        <button className="mobile-router" onClick={() => onNavigate("router")}>
-          <span className="node-icon icon-router">
-            <ArrowsSplitIcon size={20} />
-          </span>
-          <span>
-            <strong>Router</strong>
-            <small>
-              {data.router.runs.length}
-              {" "}{tr("flow.routerRoundsSuffix")}{" "}
-              {data.router.active ? tr("flow.dispatching") : tr("common.waitingRequest")}
-            </small>
-          </span>
-          <ArrowUpRightIcon size={16} />
-        </button>
-        <div className="mobile-flow-arrow">
-          <ArrowDownIcon size={17} />
-          {tr("flow.dispatchStep")}{" "}
-        </div>
-        <div className="mobile-workers">
-          {data.definitions.map((worker) => (
-            <div key={worker.id}>
-              <button onClick={() => onWorker(worker.id)}>
+        <div className="mobile-flow-group">
+          <span className="mobile-group-label">Router → Teams</span>
+          <button className="mobile-router" onClick={() => onNavigate("router")}>
+            <span className="node-icon icon-router">
+              <ArrowsSplitIcon size={20} />
+            </span>
+            <span>
+              <strong>Router</strong>
+              <small>
+                {data.router.runs.length}
+                {" "}{tr("flow.routerRoundsSuffix")}{" "}
+                {data.router.active ? tr("flow.dispatching") : tr("common.waitingRequest")}
+              </small>
+            </span>
+            <ArrowUpRightIcon size={16} />
+          </button>
+          <div className="mobile-workers">
+            {data.definitions.slice(0, 4).map((worker) => (
+              <button key={worker.id} onClick={() => onWorker(worker.id)}>
                 <RobotIcon size={18} />
                 <strong>{worker.id}</strong>
                 <span>
                   {
                     data.tasks.filter(
-                      (t) =>
-                        t.definition.id === worker.id &&
-                        ["active", "waiting", "pending"].includes(t.status),
+                      (task) =>
+                        task.definition.id === worker.id &&
+                        ["active", "waiting", "pending"].includes(task.status),
                     ).length
                   }{" "}
                   {tr("common.inProgress")}{" "}
                 </span>
                 <ArrowUpRightIcon size={14} />
               </button>
-              <div>
-                <span>
-                  <ArrowClockwiseIcon size={13} />
-                  {tr("flow.wakeNext")}{" "}
-                </span>
-                <button onClick={() => onNavigate("skills")}>
-                  <BooksIcon size={13} />
-                  {worker.skills.length} Skills
-                </button>
-              </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
         <div className="mobile-flow-arrow">
           <ArrowDownIcon size={17} />
-          _submit_result
+          Storage / Pump / Memory{" "}
         </div>
-        <button
-          className="mobile-delivery"
-          onClick={() => onNavigate("connections")}
-        >
-          <PaperPlaneTiltIcon size={19} />
-          <strong>Delivery</strong>
-          <span>{tr("flow.deliverySubtitle")}</span>
-          <ArrowUpRightIcon size={15} />
-        </button>
+        <div className="mobile-trio">
+          <button onClick={() => onNavigate("system")}>
+            <StackIcon size={17} />
+            <strong>Storage</strong>
+            <small>{tr("flow.archStorageSubtitle")}</small>
+          </button>
+          <button onClick={() => onNavigate("system")}>
+            <CpuIcon size={17} />
+            <strong>Pump</strong>
+            <small>{tr("flow.archPumpSubtitle")}</small>
+          </button>
+          <button onClick={() => onNavigate("memory")}>
+            <BrainIcon size={17} />
+            <strong>Memory</strong>
+            <small>{tr("flow.archMemorySubtitle")}</small>
+          </button>
+        </div>
+        <div className="mobile-flow-divider">{tr("flow.archSupportLabel")}</div>
+        <div className="mobile-support-grid">
+          <button onClick={() => onNavigate("tasks")}>
+            <GitBranchIcon size={16} />
+            <strong>Handoff</strong>
+          </button>
+          <button onClick={() => onNavigate("schedules")}>
+            <ClockIcon size={16} />
+            <strong>Scheduler</strong>
+          </button>
+          <button onClick={() => onNavigate("system")}>
+            <ShieldCheckIcon size={16} />
+            <strong>Supervisor</strong>
+          </button>
+          <button onClick={() => onNavigate("tasks")}>
+            <ActivityIcon size={16} />
+            <strong>EventBus</strong>
+          </button>
+        </div>
       </div>
     );
+
   return (
     <div className="flow-canvas">
       {data.definitions.length > 3 && (
@@ -429,9 +466,7 @@ export function FlowCanvas({
           className="canvas-catalog-link"
           onClick={() => onNavigate("workers")}
         >
-          {tr("flow.catalogLink", {
-            v0: data.definitions.length,
-          })}
+          {tr("flow.catalogLink", { v0: data.definitions.length })}
           <ArrowUpRightIcon size={13} />
         </button>
       )}
@@ -446,7 +481,6 @@ export function FlowCanvas({
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
         fitView
         fitViewOptions={{ padding: 0.11 }}
         minZoom={0.35}
@@ -467,21 +501,17 @@ export function FlowCanvas({
         <Controls showInteractive={false} />
       </ReactFlow>
       <div className="canvas-caption">
-        <ArrowBendUpLeftIcon size={15} />
-        <span>{tr("flow.followupCaption")}</span>
+        <ArrowsSplitIcon size={15} />
+        <span>{tr("flow.archCaption")}</span>
       </div>
       <div className="canvas-legend">
         <span>
           <i className="legend-orange" />
-          {tr("flow.legendDispatch")}{" "}
+          {tr("flow.legendCore")}{" "}
         </span>
         <span>
-          <i className="legend-green" />
-          {tr("flow.legendIterate")}{" "}
-        </span>
-        <span>
-          <i className="legend-dashed" />
-          {tr("flow.legendSkills")}{" "}
+          <i className="legend-support" />
+          {tr("flow.legendSupport")}{" "}
         </span>
       </div>
     </div>

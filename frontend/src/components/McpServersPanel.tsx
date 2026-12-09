@@ -9,18 +9,34 @@ function statusClass(status: McpServerView["status"]): string {
   return "status-pill warning";
 }
 
-export function McpServersPanel() {
+function parameterSummary(schema: Record<string, unknown>): string {
+  const properties = schema.properties;
+  if (!properties || typeof properties !== "object" || Array.isArray(properties))
+    return "";
+  return Object.entries(properties)
+    .map(([name, value]) => {
+      const type =
+        value && typeof value === "object" && "type" in value
+          ? String((value as { type?: unknown }).type ?? "any")
+          : "any";
+      return `${name}: ${type}`;
+    })
+    .join(", ");
+}
+
+export function McpServersPanel({ servers: provided }: { servers?: McpServerView[] | null }) {
   useLocale();
-  const [servers, setServers] = useState<McpServerView[] | null>(null);
+  const [fetched, setFetched] = useState<McpServerView[] | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
+    if (provided) return;
     let cancelled = false;
     api
       .mcpServers()
       .then((response) => {
         if (!cancelled) {
-          setServers(response.servers);
+          setFetched(response.servers);
           setError("");
         }
       })
@@ -30,7 +46,8 @@ export function McpServersPanel() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [provided]);
+  const servers = provided ?? fetched;
 
   return (
     <div className="settings-grid">
@@ -43,9 +60,9 @@ export function McpServersPanel() {
         )}
         {servers?.length === 0 && <p className="muted">{tr("mcp.empty")}</p>}
         {servers && servers.length > 0 && (
-          <div className="tool-chain">
+          <div className="mcp-server-list">
             {servers.map((server) => (
-              <div key={server.name} className="panel settings-panel">
+              <div key={server.name} className="panel settings-panel mcp-server-card">
                 <h2>
                   <code>{server.name}</code>{" "}
                   <span className={statusClass(server.status)}>
@@ -94,13 +111,27 @@ export function McpServersPanel() {
                 {server.tools.length === 0 ? (
                   <p className="muted">{tr("mcp.noTools")}</p>
                 ) : (
-                  <ul>
-                    {server.tools.map((tool) => (
-                      <li key={tool.exposedName}>
-                        <code>{tool.exposedName}</code>
-                        {tool.description && ` — ${tool.description}`}
-                      </li>
-                    ))}
+                  <ul className="mcp-tool-list">
+                    {server.tools.map((tool) => {
+                      const signature = parameterSummary(tool.inputSchema);
+                      return (
+                        <li className="mcp-tool-item" key={tool.exposedName}>
+                          <div className="mcp-tool-head">
+                            <code>{tool.exposedName}</code>
+                            {signature && (
+                              <span className="mcp-tool-signature">({signature})</span>
+                            )}
+                            {tool.description && (
+                              <span className="muted"> — {tool.description}</span>
+                            )}
+                          </div>
+                          <details className="mcp-tool-schema">
+                            <summary>{tr("mcp.schema")}</summary>
+                            <pre>{JSON.stringify(tool.inputSchema, null, 2)}</pre>
+                          </details>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </div>
