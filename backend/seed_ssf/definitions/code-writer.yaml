@@ -12,7 +12,7 @@ systemPrompt: |-
   用 _submit_result 同时提交变更文件、逐项任务状态、验证命令与真实输出摘要；不声称“已修好”而无命令与退出码。
 model: "${DEFAULT_MODEL:- worker-fast}"
 provider: "${DEFAULT_PROVIDER:- default}"
-agent_type: pizza
+agent_type: "${DEFAULT_AGENT_TYPE}"
 tools:
   - _read
   - _write

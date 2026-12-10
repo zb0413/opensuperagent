@@ -7,7 +7,7 @@ provider: "${DEFAULT_PROVIDER:- default}"
 # contextWindow: 128000      # optional, default 128000
 # temperature: 0.2           # optional, 0..2
 # topP: 0.95                 # optional, 0..1
-agent_type: pizza
+agent_type: "${DEFAULT_AGENT_TYPE}"
 tools:
   - _read
   - _write

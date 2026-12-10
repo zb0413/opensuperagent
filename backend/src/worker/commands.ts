@@ -4,6 +4,9 @@ import type { WorkerControls } from "./controls.js";
 import type { HandoffDirective, SubmitOutcome, TaskQuestion } from "../types.js";
 import { validateToolArguments } from "../llm/tool-validation.js";
 
+export const QUESTION_HINT =
+  "For needs_input always include questions: each needs type and prompt (id is optional); prefer single or multi with 2-12 concrete options when choices can be inferred, otherwise use text; keep notice as a short summary.";
+
 export const RESULT_SCHEMA: Record<string, unknown> = {
   type: "object",
   properties: {
@@ -24,7 +27,7 @@ export const RESULT_SCHEMA: Record<string, unknown> = {
           required: { type: "boolean" },
           placeholder: { type: "string" },
         },
-        required: ["id", "type", "prompt"],
+        required: ["type", "prompt"],
         additionalProperties: false,
       },
     },
@@ -89,12 +92,12 @@ export function submitResultCommand(input: {
 }): CliCommandDefinition<Record<string, unknown>> {
   return {
     name: "_submit_result",
-    description: "Submit this Task's result and notify its user.",
+    description: `Submit this Task's result and notify its user. ${QUESTION_HINT}`,
     help: [
       "_submit_result --outcome completed|failed|needs_input --notice TEXT --summary TEXT [--artifact PATH ...]",
       "Or: _submit_result --json '<JSON object>'",
       "Or: _submit_result --json <<'RESULT'\n{\"outcome\":\"completed\",\"notice\":\"Done\",\"summary\":\"Verified\",\"artifacts\":[],\"artifactTypes\":[]}\nRESULT",
-      "Structured questions: with --outcome needs_input add \"questions\":[{\"id\":\"q1\",\"type\":\"single|multi|text\",\"prompt\":\"...\",\"options\":[\"...\"],\"required\":true}] so the user answers with choices or free text on the Waiting for input page.",
+      `Structured questions: ${QUESTION_HINT} The Waiting for input page renders choices or free text.`,
       "Optional handoff: add \"handoff\":{\"targetDefinition\":\"coding\",\"objective\":\"...\",\"artifactTypes\":[\"requirements-document\"]} to route the next stage through the Router.",
       "Deferred handoff: with --outcome needs_input the handoff is stored on the Task and routed only after the user confirms from the Waiting for input list (no autoDispatch).",
       "Automatic reassignment: add \"autoDispatch\":true,\"relationKind\":\"reassign\",\"reason\":\"...\" inside handoff; Router creates the child Task immediately and keeps sourceTaskId/parentTaskId/traceId lineage.",

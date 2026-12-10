@@ -2,6 +2,7 @@ import type { Store } from "../storage/index.js";
 import type { DeliveryService } from "../delivery/index.js";
 import type { EventBus } from "../events/bus.js";
 import { emitTaskDiagnosticOnce } from "../events/diagnostics.js";
+import { normalizeTaskQuestions } from "../tasks/questions.js";
 import type {
   HandoffDirective,
   SubmitOutcome,
@@ -123,13 +124,19 @@ export class WorkerControls {
       }
     }
 
+    const normalizedQuestions = normalizeTaskQuestions({
+      questions: input.questions,
+      notice: input.notice,
+      summary: input.summary,
+    });
+    const persistQuestions = input.outcome === "needs_input" || !!input.questions?.length;
     const taskResult = {
       outcome: input.outcome,
       notice: input.notice,
       summary: input.summary,
       artifacts: input.artifacts,
       artifactTypes: input.artifactTypes,
-      ...(input.questions?.length ? { questions: input.questions } : {}),
+      ...(persistQuestions ? { questions: normalizedQuestions } : {}),
       ...(input.handoff ? { handoff: input.handoff } : {}),
     };
     const status =

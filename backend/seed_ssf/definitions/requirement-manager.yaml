@@ -12,7 +12,7 @@ systemPrompt: |-
   用 _submit_result 提交路径选择、产物路径、批准状态、同步与归档结果及最终状态；任何失败保留真实记录，不以 needs_input 伪装批准。
 model: "${DEFAULT_MODEL:- worker-fast}"
 provider: "${DEFAULT_PROVIDER:- default}"
-agent_type: pizza
+agent_type: "${DEFAULT_AGENT_TYPE}"
 tools:
   - _read
   - _write

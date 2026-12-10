@@ -39,6 +39,7 @@ opensuperagent serve
 | --- | --- |
 | Worker：角色、工具权限与模型 | [`backend/seed/definitions`](backend/seed/definitions)（支持 `.yaml`/`.yml`/`.json`，同名 YAML 优先） |
 | Skill：可复用的操作说明与资源 | [`backend/seed/skills`](backend/seed/skills)（`SKILL.md` frontmatter 可用 `skill.yaml` 覆盖） |
+| Team：worker 分组与远程技能 | [`backend/teams`](backend/teams)（每个 pack 用 `team.yml` 或 `config.yml` 声明） |
 | 实例配置 | [`backend/config.example.yaml`](backend/config.example.yaml) |
 
 ```sh
@@ -47,6 +48,8 @@ opensuperagent skill import ./my-skill
 ```
 
 Worker 定义同时支持 YAML 与 JSON；当同名文件并存（如 `backend.yaml` 与 `backend.json`）时，YAML 优先。不同文件 ID 冲突时，YAML 定义最后导入并覆盖 JSON 定义。Skill 目录下的 `skill.yaml`/`skill.yml` 可覆盖 `SKILL.md` frontmatter 中的 `name` 与 `description`。
+
+Team pack 可在自己的 `config.yml` 中声明 `remoteSkills`，例如 `backend/teams/requirements/config.yml` 会从 `mattpocock/skills` 安装 `grill-with-docs`、`grilling` 和 `domain-modeling`。`init` / `serve` 启动时自动执行 `npx skills add`，把技能安装到该 pack 的 `skills/` 目录并写入技能目录；已有 lock 时会跳过重复下载，`OPENSUPERAGENT_SKIP_REMOTE_SKILL_INSTALL=1` 可在离线或测试环境跳过安装。技能是否对某个 Worker 可见仍由该 Worker 定义中的 `skills` 白名单决定。
 
 实例配置中的 `works` 是 Worker 白名单：只有列出的定义 ID 才会出现在 Router 的可选列表、API 与控制台中并被执行；留空或未配置则不启动任何 Worker。`backend/config.example.yaml` 默认列出全部 10 个内置 Worker，按需删减即可停用对应角色。修改后需重启进程。
 

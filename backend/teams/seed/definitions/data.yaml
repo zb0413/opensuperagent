@@ -10,7 +10,7 @@ provider: "${DEFAULT_PROVIDER:- default}"
 # samplingParams:            # optional extra request fields (override temperature/topP)
 #   top_k: 20
 #   repetition_penalty: 1.05
-agent_type: pizza
+agent_type: "${DEFAULT_AGENT_TYPE}"
 tools:
   - _read
   - _write

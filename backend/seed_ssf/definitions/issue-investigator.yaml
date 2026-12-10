@@ -10,7 +10,7 @@ systemPrompt: |-
   用 _submit_result 提交根因或审查结论、证据路径、覆盖的 Git range、稳定 issue ID 清单、最小修复建议与验证结果；失败尝试保留真实记录。
 model: "${DEFAULT_MODEL:- worker-fast}"
 provider: "${DEFAULT_PROVIDER:- default}"
-agent_type: pizza
+agent_type: "${DEFAULT_AGENT_TYPE}"
 tools:
   - _read
   - _skill

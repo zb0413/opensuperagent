@@ -50,6 +50,7 @@ import type { LlmConfig } from "./llm/types.js";
 import type { IngressResult } from "./ingress/index.js";
 import { HandoffService } from "./handoff/index.js";
 import { collectTeamWorkerIds } from "./team/index.js";
+import { normalizeTaskQuestions } from "./tasks/questions.js";
 import { AgentMemoryService } from "./memory/service.js";
 import {
   McpClientManager,
@@ -530,19 +531,24 @@ export class App {
     });
   }
 
-  /** Collect structured answers from the waiting page and update the requirement. */
+  /** Collect structured answers, resume the original task, and let its worker continue. */
   async submitTaskAnswers(input: {
     taskId: string;
     answers: TaskAnswer[];
-  }): Promise<{ task: Task; updated: boolean }> {
+  }): Promise<{ task: Task; updated: boolean; resumed: boolean }> {
     const task = await this.store.tasks.get(input.taskId);
     if (!task) throw new HttpError(404, "Task not found");
     if (task.status !== "waiting")
       throw new HttpError(409, "Task is not waiting for input");
-    const questions = task.result?.questions ?? [];
-    if (!questions.length)
-      throw new HttpError(409, "Task has no structured questions");
-    const answers = input.answers ?? [];
+    const questions = normalizeTaskQuestions({
+      questions: task.result?.questions,
+      notice: task.result?.notice,
+      summary: task.result?.summary,
+    });
+    const questionIds = new Set(questions.map((question) => question.id));
+    const answers = (input.answers ?? []).filter((answer) =>
+      questionIds.has(answer?.id),
+    );
     for (const question of questions) {
       const answer = answers.find((item) => item.id === question.id);
       const value = answer?.value;
@@ -552,6 +558,10 @@ export class App {
       if (question.required && empty)
         throw new HttpError(400, `Answer required for ${question.id}`);
       if (value === undefined) continue;
+      if (typeof value !== "string" && !Array.isArray(value))
+        throw new HttpError(400, `${question.id} has an invalid answer`);
+      if (Array.isArray(value) && value.some((item) => typeof item !== "string"))
+        throw new HttpError(400, `${question.id} has an invalid answer`);
       if (question.type === "single") {
         if (Array.isArray(value))
           throw new HttpError(400, `${question.id} must be a single value`);
@@ -570,15 +580,45 @@ export class App {
       }
     }
     const objective = applyAnswersToObjective(task.objective, questions, answers);
-    const updated = await this.store.tasks.saveAnswers(task.id, answers, objective);
-    if (!updated) throw new HttpError(409, "Task is no longer waiting");
+    const externalId = `task-answers:${task.id}:${task.updatedAt}`;
+    let updated: Task | null = null;
+    await this.store.transaction(async () => {
+      updated = await this.store.tasks.saveAnswersAndResume(
+        task.id,
+        answers,
+        objective,
+        questions,
+      );
+      if (!updated) throw new HttpError(409, "Task is no longer waiting");
+      const trigger =
+        (await this.store.triggers.findByExternal("system", externalId)) ??
+        (await this.store.triggers.insert({
+          source: "system",
+          externalId,
+          threadId: null,
+          actorId: "system",
+          payloadRef: `task:${task.id}`,
+          preview:
+            "User submitted answers on the waiting page. Continue the original objective using the updated requirements.",
+          status: "routed",
+        }));
+      await this.store.inbox.insertOrGet({
+        target: task.id,
+        triggerId: trigger.id,
+      });
+    });
+    const resumed = updated;
+    if (!resumed) throw new HttpError(409, "Task is no longer waiting");
     this.events.emit({
       scope: task.id,
       kind: "answers.submitted",
       summary: `User answers collected for ${answers.length} question(s)`,
-      payload: { answers, objective },
+      payload: {
+        questionCount: questions.length,
+        answerCount: answers.length,
+      },
     });
-    return { task: updated, updated: true };
+    return { task: resumed, updated: true, resumed: true };
   }
 
   async submitScheduled(input: ScheduledSubmitInput): Promise<IngressResult> {

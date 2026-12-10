@@ -6,6 +6,7 @@ import type { AgentType, InboxItem, Run, Task, Trigger } from "../types.js";
 import { scanWorkspaceArtifacts } from "../tasks/artifacts.js";
 import { resolveAgentType } from "../agent-type.js";
 import type { WorkerControls } from "./controls.js";
+import { QUESTION_HINT } from "./commands.js";
 import type { WorkerPredicate } from "./allowlist.js";
 import type { EventBus } from "../events/bus.js";
 import { emitTaskDiagnosticOnce } from "../events/diagnostics.js";
@@ -33,14 +34,33 @@ export class WorkerLoop {
 
   async tickAll(): Promise<number> {
     const openTasks = await this.store.tasks.listOpen();
+    const candidates = await Promise.all(
+      openTasks.map(async (task) => ({
+        id: task.id,
+        allowed:
+          this.isWorkerEnabled(task.definition.id) ||
+          (await this.hasAnswerResume(task.id)),
+      })),
+    );
     const outcomes = await Promise.allSettled(
-      openTasks
-        .filter((task) => this.isWorkerEnabled(task.definition.id))
-        .map((task) => this.tick(task.id)),
+      candidates.filter((task) => task.allowed).map((task) => this.tick(task.id)),
     );
     const failure = outcomes.find((r) => r.status === "rejected");
     if (failure?.status === "rejected") throw failure.reason;
     return outcomes.filter((r) => r.status === "fulfilled" && r.value).length;
+  }
+
+  private async hasAnswerResume(taskId: string): Promise<boolean> {
+    const pending = await this.store.inbox.listPending(taskId);
+    for (const item of pending) {
+      const trigger = await this.store.triggers.get(item.triggerId);
+      if (
+        trigger?.source === "system" &&
+        trigger.externalId.startsWith(`task-answers:${taskId}:`)
+      )
+        return true;
+    }
+    return false;
   }
 
   async tick(taskId: string): Promise<boolean> {
@@ -50,7 +70,11 @@ export class WorkerLoop {
     try {
       const task = await this.store.tasks.get(taskId);
       if (!task || this.store.tasks.isTerminal(task.status)) return false;
-      if (!this.isWorkerEnabled(task.definition.id)) return false;
+      if (
+        !this.isWorkerEnabled(task.definition.id) &&
+        !(await this.hasAnswerResume(taskId))
+      )
+        return false;
       if (
         (await this.store.tasks.hasSubscription(taskId)) &&
         !(await this.store.tasks.isExecutor(taskId))
@@ -316,7 +340,7 @@ export class WorkerLoop {
           threadId: null,
           actorId: "system",
           payloadRef: `run:${run.id}`,
-          preview: `Your previous Run ended without submitting a Task result. This is automatic follow-up ${attempt}/${MAX_RESULT_FOLLOWUPS}. Continue the original goal using the existing workspace and conversation; do not repeat completed side effects. If the work is finished, call the cli tool now with _submit_result --outcome completed --notice 'Short user-facing outcome' --summary 'Your full findings and evidence'. A prose answer alone does not finish the Task. Use needs_input only if you need a specific answer from the user, and include the question in notice and summary. Use failed if you cannot proceed. Reply in the user's language.`,
+          preview: `Your previous Run ended without submitting a Task result. This is automatic follow-up ${attempt}/${MAX_RESULT_FOLLOWUPS}. Continue the original goal using the existing workspace and conversation; do not repeat completed side effects. If the work is finished, call the cli tool now with _submit_result --outcome completed --notice 'Short user-facing outcome' --summary 'Your full findings and evidence'. A prose answer alone does not finish the Task. Use needs_input only if you need a specific answer from the user, and include the question in notice and summary. Use failed if you cannot proceed. ${QUESTION_HINT} Reply in the user's language.`,
           status: "routed",
         }));
       await this.store.inbox.insertOrGet({ target: taskId, triggerId: trigger.id });
@@ -376,8 +400,8 @@ function buildWorkerPrompt(
         : `\n\nAvailable skills (use _skill through cli, or read the snapshot files listed by Pizza):\n${skills.map((s) => `- ${s}`).join("\n")}`;
   const toolInterface =
     agentType === "pi"
-      ? "Tool interface: use Pi tools (read/write/edit and, when authorized, bash/powershell). File and shell operations run inside an AgentOS VM; prefer relative paths under the workspace (mounted at /workspace). Available skills are listed in the system prompt and mounted read-only at /skills. Submit the final result with the _submit_result tool: pass a JSON object with outcome (completed/failed/needs_input), notice and summary. A prose answer does not finish the Task: call _submit_result before ending your turn. Use needs_input only for a concrete question that requires a user answer."
-      : "Tool interface: the only model tool is Pizza native cli. Use _read/_write/_edit for file operations, _skill list/load/read for skills, and authorized shell commands for execution. File and shell operations run inside an AgentOS VM; prefer relative paths under the workspace (mounted at /workspace), and skills are mounted read-only at /skills. cli.timeout is in milliseconds and commands wait for completion. Submit results with _submit_result --outcome completed --notice TEXT --summary TEXT; choose failed or needs_input when appropriate. A prose answer does not finish the Task: invoke _submit_result through cli before ending your turn. Use needs_input only for a concrete question that requires a user answer. Quote text values. Run _submit_result --help for JSON/heredoc input. It is always available.";
+      ? `Tool interface: use Pi tools (read/write/edit and, when authorized, bash/powershell). File and shell operations run inside an AgentOS VM; prefer relative paths under the workspace (mounted at /workspace). Available skills are listed in the system prompt and mounted read-only at /skills. Submit the final result with the _submit_result tool: pass a JSON object with outcome (completed/failed/needs_input), notice and summary. A prose answer does not finish the Task: call _submit_result before ending your turn. Use needs_input only for a concrete question that requires a user answer. ${QUESTION_HINT}`
+      : `Tool interface: the only model tool is Pizza native cli. Use _read/_write/_edit for file operations, _skill list/load/read for skills, and authorized shell commands for execution. File and shell operations run inside an AgentOS VM; prefer relative paths under the workspace (mounted at /workspace), and skills are mounted read-only at /skills. cli.timeout is in milliseconds and commands wait for completion. Submit results with _submit_result --outcome completed --notice TEXT --summary TEXT; choose failed or needs_input when appropriate. A prose answer does not finish the Task: invoke _submit_result through cli before ending your turn. Use needs_input only for a concrete question that requires a user answer. ${QUESTION_HINT} Quote text values. Run _submit_result --help for JSON/heredoc input. It is always available.`;
   const mcpLines = mcpTools.length
     ? `\n\nAvailable MCP tools (call directly by name with a JSON object of arguments):\n${mcpTools.map((tool) => `- ${tool.exposedName} (MCP server ${tool.server}): ${tool.description ?? tool.name}`).join("\n")}`
     : "";

@@ -52,12 +52,26 @@ export type AgentType = "pizza" | "pi";
 export type McpTransport = McpTransportConfig;
 export type McpServerSpec = McpServerConfig;
 
-/** A team pack loaded from <teams_dir>/<id>/team.yml. */
+/** A remote skill source declared by a team pack's config.yml. */
+export interface RemoteSkillSpec {
+  /** CLI-native source: owner/repo, owner/repo@ref, Git URL, local path, etc. */
+  source: string;
+  /** Skill names or glob patterns passed to `skills add --skill`. */
+  skills: string[];
+  /** Target agent directory used by the skills CLI; defaults to `codex`. */
+  agent?: string;
+}
+
+/** A team pack loaded from <teams_dir>/<id>/team.yml or config.yml. */
 export interface TeamSpec {
   id: string;
   description: string;
   triage: string;
   workers: string[];
+  /** Whether the pack is enabled; the loader only keeps `active: true`. */
+  active?: boolean;
+  /** Remote skills installed into this pack's local skills/ directory on startup. */
+  remoteSkills?: RemoteSkillSpec[];
   /** Absolute path of the team pack; filled by the loader, not by team.yml. */
   root?: string;
 }

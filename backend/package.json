@@ -11,6 +11,7 @@
     "dev": "tsx src/cli.ts",
     "prisma:generate": "prisma generate --schema prisma/sqlite/schema.prisma && prisma generate --schema prisma/postgresql/schema.prisma",
     "build": "npm run prisma:generate && tsc -p tsconfig.json && node -e \"require('fs').cpSync('src/generated','dist/generated',{recursive:true})\"",
+    "build:js": "tsc -p tsconfig.json && node -e \"require('fs').cpSync('src/generated','dist/generated',{recursive:true})\"",
     "start": "node dist/cli.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "tsx --test test/**/*.test.ts",

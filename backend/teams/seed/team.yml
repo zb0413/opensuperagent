@@ -1,3 +1,4 @@
+active: false
 id: seed
 description: "seed 默认团队：分诊、需求分析、调研、前后端开发、质量验证、代码审查、数据分析、文档编写与运行诊断；新输入先由 triage 分诊，再按任务类型分派给对应 worker。"
 triage: triage

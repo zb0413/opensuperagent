@@ -29,6 +29,7 @@ function fixture(t: TestContext) {
   delete env.OPENSUPERAGENT_CONFIG;
   delete env.OPENSUPERAGENT_DATA_ROOT;
   delete env.OPENSUPERAGENT_ADMIN_TOKEN;
+  env.OPENSUPERAGENT_SKIP_REMOTE_SKILL_INSTALL = "1";
   const options = { cwd, env };
   const globalConfig = join(home, ".opensuperagent", "config.yaml");
   const localConfig = join(cwd, "config.yaml");

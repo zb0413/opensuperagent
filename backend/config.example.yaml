@@ -81,7 +81,7 @@ execution:
 supervisor:
   # Default agent runtime for router, watchdog and workers: pizza or pi.
   # Router/Watchdog/worker definitions may override via their own agent_type.
-  agent_type: pizza
+  agent_type: "${DEFAULT_AGENT_TYPE}"
   max_turn_duration_sec: 1200
   stall_after_sec: 1800
   interval_sec: 60
@@ -149,9 +149,18 @@ sources:
 #         Authorization: "Bearer ${MCP_REMOTE_TOKEN}"
 
 # Team packs used to load worker definitions and skills at init/serve.
-# Each subdirectory of teams_dir may provide a team.yml with:
-#   id, description, triage, workers
+# Each subdirectory of teams_dir may provide team.yml/config.yaml with:
+#   active: true, id, description, triage, workers
+# Optional remoteSkills are installed into <team>/skills at startup via
+# `npx skills add` and then imported like local skills:
+#   remoteSkills:
+#     - source: mattpocock/skills   # owner/repo, URL, local path, etc.
+#       skills: [grill-with-docs]   # names/globs passed to --skill
+#       agent: codex                # target agent, defaults to codex
+# Only packs with `active: true` are loaded into the runtime environment.
 # Definitions are read from <team>/definitions and skills from <team>/skills.
+# A lock file in the pack skips reinstall while the declaration is unchanged.
+# Set OPENSUPERAGENT_SKIP_REMOTE_SKILL_INSTALL=1 for offline/test runs.
 # Paths are relative to the backend/ directory; absolute paths also work.
 # Override with OPENSUPERAGENT_TEAMS_DIR (or a ${VAR:-fallback} reference).
 teams_dir: teams

@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { resolveAgentType } from "../src/agent-type.js";
-import { RESULT_SCHEMA, validateResult } from "../src/worker/commands.js";
+import {
+  QUESTION_HINT,
+  RESULT_SCHEMA,
+  validateResult,
+} from "../src/worker/commands.js";
 import { AgentMemoryService } from "../src/memory/service.js";
 import { piHarness } from "./helpers/pi.js";
 import { setFixtureTeams, temporaryStore } from "./helpers/harness.js";
@@ -30,6 +34,16 @@ describe("Pi agent type", () => {
       /_submit_result/,
     );
     assert.equal((RESULT_SCHEMA as { required: string[] }).required.length, 3);
+    assert.match(QUESTION_HINT, /needs_input/);
+    assert.match(QUESTION_HINT, /single or multi/);
+    assert.doesNotThrow(() =>
+      validateResult({
+        outcome: "needs_input",
+        notice: "Need input",
+        summary: "Need input",
+        questions: [{ type: "text", prompt: "Explain" }],
+      }),
+    );
   });
 
   it("records Pi run receipts for recovery", async () => {

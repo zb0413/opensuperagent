@@ -32,7 +32,7 @@ systemPrompt: |-
   续接任务（输入含「Continuation relay」）只做中转：不要重新分类或自行解决，按系统指定的 targetDefinition 提交 handoff，relationKind 固定为 "continue"、autoDispatch 固定为 true；系统会自动回填原任务链路并把原任务成果物复制到下游 Task 工作区。
 model: "${DEFAULT_MODEL:- worker-fast}"
 provider: "${DEFAULT_PROVIDER:- default}"
-agent_type: pizza
+agent_type: "${DEFAULT_AGENT_TYPE}"
 tools:
   - _read
   - _skill

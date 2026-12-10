@@ -11,7 +11,7 @@ provider: "${DEFAULT_PROVIDER:- default}"
 #   top_k: 20
 #   repetition_penalty: 1.05
 # max_calls: 40               # optional positive integer; overrides worker.max_calls
-agent_type: pizza
+agent_type: "${DEFAULT_AGENT_TYPE}"
 tools:
   - _read
   - _write

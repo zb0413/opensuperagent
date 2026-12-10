@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import { collectTeamWorkerIds, loadTeams, parseTeamFile } from "../src/team/index.js";
 
-const VALID_TEAM = `id: ssf
+const VALID_TEAM = `active: true
+id: ssf
 description: "Spec flow team"
 triage: triage
 workers:
@@ -31,6 +32,7 @@ describe("team loader", () => {
     const file = join(pack, "team.yml");
     writeFileSync(file, VALID_TEAM, "utf8");
     assert.deepEqual(parseTeamFile(file), {
+      active: true,
       id: "ssf",
       description: "Spec flow team",
       triage: "triage",
@@ -60,6 +62,77 @@ describe("team loader", () => {
       "utf8",
     );
     assert.throws(() => parseTeamFile(file), /must also be listed in workers/);
+  });
+
+  it("skips packs whose active flag is not true", () => {
+    const root = tempRoot();
+    roots.push(root);
+    const active = join(root, "on");
+    const inactive = join(root, "off");
+    const missing = join(root, "missing");
+    mkdirSync(active);
+    mkdirSync(inactive);
+    mkdirSync(missing);
+    writeFileSync(join(active, "team.yml"), VALID_TEAM, "utf8");
+    writeFileSync(join(inactive, "team.yml"), VALID_TEAM.replace("active: true", "active: false"), "utf8");
+    writeFileSync(join(missing, "config.yml"), VALID_TEAM.replace("active: true\n", ""), "utf8");
+    const teams = loadTeams(root);
+    assert.equal(teams.length, 1);
+    assert.equal(teams[0]!.id, "ssf");
+    assert.equal(teams[0]!.root, active);
+  });
+
+  it("rejects a non-boolean active flag", () => {
+    const root = tempRoot();
+    roots.push(root);
+    const file = join(root, "team.yml");
+    writeFileSync(file, VALID_TEAM.replace("active: true", 'active: "yes"'), "utf8");
+    assert.throws(() => parseTeamFile(file), /active must be a boolean/);
+  });
+
+  it("parses remoteSkills from a team config.yml", () => {
+    const root = tempRoot();
+    roots.push(root);
+    const pack = join(root, "remote");
+    mkdirSync(pack);
+    const file = join(pack, "config.yml");
+    writeFileSync(
+      file,
+      `${VALID_TEAM}remoteSkills:
+  - source: mattpocock/skills
+    skills:
+      - grill-with-docs
+      - grilling
+`,
+      "utf8",
+    );
+    const expected = [
+      {
+        source: "mattpocock/skills",
+        skills: ["grill-with-docs", "grilling"],
+        agent: "codex",
+      },
+    ];
+    assert.deepEqual(parseTeamFile(file).remoteSkills, expected);
+    const teams = loadTeams(root);
+    assert.equal(teams.length, 1);
+    assert.deepEqual(teams[0]!.remoteSkills, expected);
+    assert.equal(teams[0]!.root, pack);
+  });
+
+  it("rejects invalid remoteSkills entries", () => {
+    const root = tempRoot();
+    roots.push(root);
+    const file = join(root, "team.yml");
+    writeFileSync(
+      file,
+      `${VALID_TEAM}remoteSkills:
+  - source: mattpocock/skills
+    skills: []
+`,
+      "utf8",
+    );
+    assert.throws(() => parseTeamFile(file), /remoteSkills\[0\]\.skills must be a non-empty list/);
   });
 
   it("skips packs without team.yml and reports duplicate ids", () => {

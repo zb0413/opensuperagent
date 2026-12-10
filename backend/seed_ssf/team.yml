@@ -1,3 +1,4 @@
+active: true
 id: ssf
 description: "spec-superflow 四角色团队：需求管理、写代码、问题调查与执行测试；新输入先由 triage 分诊，再转交对应执行 worker。"
 triage: triage

@@ -31,7 +31,7 @@ providers:
 supervisor:
   # Default agent runtime: pizza or pi. Router/Watchdog/worker definitions
   # may override this value via their own agent_type field.
-  agent_type: pizza
+  agent_type: "${DEFAULT_AGENT_TYPE}"
   max_turn_duration_sec: 1200
   stall_after_sec: 1800
   interval_sec: 60
@@ -41,7 +41,7 @@ router:
   # Internal per-Run model-call budget, not an API rate limit. Positive integer.
   max_calls: 16
   # Optional overrides; fall back to supervisor.agent_type / console routing.
-  agent_type: pizza                      # pizza | pi
+  agent_type: "${DEFAULT_AGENT_TYPE}"                      # pizza | pi
   provider: "${DEFAULT_PROVIDER}"                     # provider name (or derived id)
   model: "${DEFAULT_MODEL}"                  # a name from that provider's models list
   # model_params:                          # override the provider's model params
@@ -53,7 +53,7 @@ router:
 # Optional Watchdog overrides. Model falls back to the Router route when unset.
 # Watchdog shares router.max_calls as its per-Run model-call budget.
 watchdog:
-  agent_type: pizza                      # pizza | pi
+  agent_type: "${DEFAULT_AGENT_TYPE}"                      # pizza | pi
   provider: "${DEFAULT_PROVIDER}"                     # provider name (or derived id)
   model: "${DEFAULT_MODEL}"                  # a name from that provider's models list
 #   model_params:
@@ -119,7 +119,8 @@ sources:
 
 # Team packs used to load worker definitions and skills at init/serve.
 # Each subdirectory of teams_dir may provide a team.yml with:
-#   id, description, triage, workers
+#   active: true, id, description, triage, workers
+# Only packs with `active: true` are loaded into the runtime environment.
 # Definitions are read from <team>/definitions and skills from <team>/skills.
 # Paths are relative to the backend/ directory; absolute paths also work.
 # Override with OPENSUPERAGENT_TEAMS_DIR (or a ${VAR:-fallback} reference).

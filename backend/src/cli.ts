@@ -11,7 +11,7 @@ import {
 import { DataPaths } from "./paths.js";
 import { Store } from "./storage/index.js";
 import { importSeed, importDefinitionFile, importSkillDir } from "./catalog/index.js";
-import { loadTeams } from "./team/index.js";
+import { installTeamRemoteSkills, loadTeams } from "./team/index.js";
 import { ensureDataDirs, App } from "./app.js";
 import { ApiServer } from "./api/index.js";
 
@@ -91,6 +91,7 @@ async function importTeamPacks(store: Store, config: AppConfig) {
   const skills: string[] = [];
   for (const team of teams) {
     const packRoot = team.root ?? join(teamsRoot, team.id);
+    await installTeamRemoteSkills({ ...team, root: packRoot });
     const imported = await importSeed(store, packRoot);
     for (const id of imported.definitions)
       if (!definitions.includes(id)) definitions.push(id);

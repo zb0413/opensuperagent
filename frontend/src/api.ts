@@ -646,7 +646,7 @@ export const api = {
       body: JSON.stringify({ text }),
     }),
   answer: (id: string, answers: TaskAnswer[]) =>
-    req<{ task: Task; updated: boolean }>(
+    req<{ task: Task; updated: boolean; resumed?: boolean }>(
       `/api/tasks/${encodeURIComponent(id)}/answers`,
       {
         method: "POST",

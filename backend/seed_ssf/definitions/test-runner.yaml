@@ -11,7 +11,7 @@ systemPrompt: |-
   用 _submit_result 提交验证状态、命令与退出码、输出摘要、覆盖范围与证据路径；任何失败保留真实记录，不以 needs_input 伪装通过。
 model: "${DEFAULT_MODEL:- worker-fast}"
 provider: "${DEFAULT_PROVIDER:- default}"
-agent_type: pizza
+agent_type: "${DEFAULT_AGENT_TYPE}"
 tools:
   - _read
   - _write

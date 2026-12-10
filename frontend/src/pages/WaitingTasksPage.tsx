@@ -110,7 +110,31 @@ export function WaitingTasksPage({
       ? selectedId
       : (waitingTasks[0]?.id ?? null);
   const selected = waitingTasks.find((task) => task.id === activeId) ?? null;
-  const questions: TaskQuestion[] = selected?.result?.questions ?? [];
+  const questions: TaskQuestion[] = (() => {
+    const stored = (selected?.result?.questions ?? []).filter((question) =>
+      question?.prompt?.trim(),
+    );
+    const normalized = stored.map((question) => {
+      const options = (question.options ?? []).filter(Boolean);
+      const selectable =
+        (question.type === "single" || question.type === "multi") &&
+        options.length >= 2;
+      return {
+        ...question,
+        type: selectable ? question.type : "text",
+        ...(selectable ? { options } : { options: undefined }),
+      };
+    });
+    if (normalized.length) return normalized;
+    return [
+      {
+        id: "notice",
+        type: "text",
+        prompt: selected?.result?.notice?.trim() || tr("waiting.askFallback"),
+        required: true,
+      },
+    ];
+  })();
   const hasQuestions = questions.length > 0;
   const answersReady =
     !hasQuestions ||
@@ -190,10 +214,15 @@ export function WaitingTasksPage({
       .filter((answer): answer is TaskAnswer => answer.value !== undefined);
     setSubmittingAnswers(true);
     try {
-      await api.answer(activeId, payload);
+      const result = await api.answer(activeId, payload);
       setAnswersSubmitted(true);
-      notify(tr("waiting.answersSaved"));
-      setFlow(await api.flow(activeId));
+      notify(
+        result.resumed ? tr("waiting.answersResumed") : tr("waiting.answersSaved"),
+      );
+      setSelectedId(null);
+      setDraft("");
+      setAnswers({});
+      setAnswersSubmitted(false);
       await refresh();
     } catch (e) {
       notify(e instanceof Error ? e.message : String(e), true);

@@ -4,6 +4,7 @@ import type {
   SubscriptionRole,
   Task,
   TaskAnswer,
+  TaskQuestion,
   TaskResult,
   TaskStatus,
   WorkerDefinitionSpec,
@@ -170,6 +171,30 @@ export class TaskRepo {
       data: { objective, result: JSON.stringify(result), updatedAt: nowIso() },
     });
     return res.count > 0 ? { ...task, objective, result } : null;
+  }
+
+  /** Atomically record answers, normalize questions, and resume the original Task. */
+  async saveAnswersAndResume(
+    id: string,
+    answers: TaskAnswer[],
+    objective: string,
+    questions: TaskQuestion[],
+  ): Promise<Task | null> {
+    const task = await this.get(id);
+    if (!task || task.status !== "waiting" || !task.result) return null;
+    const result: TaskResult = { ...task.result, questions, answers };
+    const res = await currentClient().task.updateMany({
+      where: { id, status: "waiting" },
+      data: {
+        objective,
+        result: JSON.stringify(result),
+        status: "active",
+        updatedAt: nowIso(),
+      },
+    });
+    return res.count > 0
+      ? { ...task, objective, result, status: "active" }
+      : null;
   }
 
   async list(filter?: { status?: TaskStatus }): Promise<Task[]> {

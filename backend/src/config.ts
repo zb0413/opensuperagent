@@ -47,6 +47,12 @@ const SourceSchema = z.object({
   source: z.string(),
 });
 
+const RemoteSkillSchema = z.object({
+  source: z.string().min(1),
+  skills: z.array(z.string().min(1)).min(1),
+  agent: z.string().min(1).optional(),
+});
+
 /** Config providers omit `id`; it is derived from `name` when seeding. */
 const ConfigProviderSchema = ProviderSchema.omit({ id: true });
 export type ConfigProvider = z.infer<typeof ConfigProviderSchema>;
@@ -158,12 +164,14 @@ const ConfigSchema = z.object({
   // definitions/ and skills/. Relative paths resolve against the backend
   // package directory; absolute paths are used as-is.
   teams_dir: z.string().min(1).default("teams"),
-  // Populated from team.yml files at loadConfig time; not read from YAML.
+  // Populated from active team config files at loadConfig time; not read from YAML.
   teams: z.array(z.object({
     id: z.string().min(1),
     description: z.string().min(1),
     triage: z.string().min(1),
     workers: z.array(z.string().min(1)).min(1),
+    active: z.boolean().optional(),
+    remoteSkills: z.array(RemoteSkillSchema).optional(),
     root: z.string().optional(),
   })).default([]),
   agent: z
@@ -308,9 +316,14 @@ export function loadConfig(configPath?: string): AppConfig {
   if (rawConfig.teams_dir !== undefined) {
     rawConfig.teams_dir = expandEnvReferences(rawConfig.teams_dir, "teams_dir");
   }
-  // Role routes reference providers/models by name; expand their env refs too,
-  // so configured routes can be resolved at runtime.
-  for (const section of ["router", "watchdog", "worker"] as const) {
+  // Supervisor and role routes reference providers/models by name; expand their
+  // env refs too, so configured routes can be resolved at runtime.
+  for (const section of [
+    "supervisor",
+    "router",
+    "watchdog",
+    "worker",
+  ] as const) {
     if (rawConfig[section] !== undefined) {
       rawConfig[section] = expandEnvReferences(rawConfig[section], section);
     }

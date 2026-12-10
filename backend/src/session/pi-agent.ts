@@ -25,7 +25,11 @@ import {
   WATCHDOG_CHAT_TOOLS,
   executeRouterTool,
 } from "../llm/tools-router.js";
-import { RESULT_SCHEMA, validateResult } from "../worker/commands.js";
+import {
+  QUESTION_HINT,
+  RESULT_SCHEMA,
+  validateResult,
+} from "../worker/commands.js";
 import { validateWorkerTools } from "../worker/definition.js";
 import { validateToolArguments } from "../llm/tool-validation.js";
 import type { AgentMemoryService } from "../memory/service.js";
@@ -314,11 +318,9 @@ export function createPiFacadeFactory(deps: {
       ? coding.defineTool({
           name: "_submit_result",
           label: "_submit_result",
-          description:
-            "Submit this Task's result and notify its user. Add an optional handoff directive to route the next stage through the Router.",
+          description: `Submit this Task's result and notify its user. ${QUESTION_HINT} Add an optional handoff directive to route the next stage through the Router.`,
           parameters: toolSchema(coding, RESULT_SCHEMA),
-          promptSnippet:
-            "Submit the final task outcome; required to finish a task. Use the optional handoff field to delegate the next stage.",
+          promptSnippet: `Submit the final task outcome; required to finish a task. ${QUESTION_HINT} Use the optional handoff field to delegate the next stage.`,
           async execute(toolCallId: ToolExecuteArgs[0], params: ToolExecuteArgs[1]) {
             const args = validateResult(params);
             const result = await deps.workerControls.submitResult({

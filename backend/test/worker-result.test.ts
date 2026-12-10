@@ -138,6 +138,38 @@ it("reserves waiting for explicit needs_input and does not reuse an older reques
   }
 });
 
+it("normalizes needs_input questions at the core result boundary", async () => {
+  const h = await pizzaHarness(() => ({
+    calls: [
+      submitResultCall(
+        {
+          outcome: "needs_input",
+          notice: "Choose one: A. Markdown B. JSON",
+          summary: "Need the output format",
+        },
+        "needs-input-questions",
+      ),
+    ],
+  }));
+  try {
+    const id = await h.task();
+    await h.app.workerLoop.tick(id);
+    const task = (await h.app.store.tasks.get(id))!;
+    assert.equal(task.status, "waiting");
+    assert.deepEqual(task.result?.questions, [
+      {
+        id: "q1",
+        type: "single",
+        prompt: "Choose one: A. Markdown B. JSON",
+        options: ["Markdown", "JSON"],
+        required: true,
+      },
+    ]);
+  } finally {
+    await h.close();
+  }
+});
+
 it("marks interrupted model execution failed and allows an explicit retry in the same workspace", async () => {
   let retry = false;
   const h = await pizzaHarness(() =>
