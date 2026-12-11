@@ -19,11 +19,23 @@ import {
   CaretRightIcon,
   ChatCircleIcon,
   CircleNotchIcon,
+  ClockIcon,
+  GitBranchIcon,
   MagnifyingGlassIcon,
   PaperPlaneTiltIcon,
   RobotIcon,
 } from "@phosphor-icons/react";
 import { Button } from "../components/ui/button";
+import { useWorkspaceFiles } from "../components/workspace/useWorkspaceFiles";
+import { WorkspaceFileList } from "../components/workspace/WorkspaceFileList";
+import { WorkspaceFilePreview } from "../components/workspace/WorkspaceFilePreview";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "../components/ui/dialog";
 import {
   EmptyState,
   PageHeading,
@@ -31,6 +43,7 @@ import {
   Status,
 } from "../components/shared";
 import { shortId, sourceName, time } from "../lib/presentation";
+import { buildHandoffTargets } from "../lib/handoffTargets";
 
 interface TimelineItem {
   id: string;
@@ -85,12 +98,27 @@ export function WaitingTasksPage({
   embedded?: boolean;
 }) {
   useLocale();
-  const waitingTasks = useMemo(
+  const queueTasks = useMemo(
     () =>
       data.tasks
-        .filter((task) => task.status === "waiting")
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+        .filter((task) => task.status === "waiting" || task.status === "active")
+        .sort((a, b) => {
+          if (a.status !== b.status) return a.status === "waiting" ? -1 : 1;
+          return b.updatedAt.localeCompare(a.updatedAt);
+        }),
     [data.tasks],
+  );
+  const waitingCount = queueTasks.filter(
+    (task) => task.status === "waiting",
+  ).length;
+  const runningCount = queueTasks.length - waitingCount;
+  const handoffGroups = useMemo(
+    () => buildHandoffTargets(data.teams ?? [], data.definitions ?? []),
+    [data.teams, data.definitions],
+  );
+  const handoffTargets = useMemo(
+    () => handoffGroups.flatMap((group) => group.targets),
+    [handoffGroups],
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -100,17 +128,30 @@ export function WaitingTasksPage({
   const [answersSubmitted, setAnswersSubmitted] = useState(false);
   const [sending, setSending] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [handoffOpen, setHandoffOpen] = useState(false);
+  const [handoffTarget, setHandoffTarget] = useState<string | null>(null);
+  const [handoffSubmitting, setHandoffSubmitting] = useState(false);
   const [flow, setFlow] = useState<TaskFlow | null>(null);
   const [loadedId, setLoadedId] = useState("");
   const [error, setError] = useState("");
+  const [detailsOpen, setDetailsOpen] = useState(
+    () => queueTasks[0]?.status !== "active",
+  );
   const request = useRef(0);
 
   const activeId =
-    selectedId && waitingTasks.some((task) => task.id === selectedId)
+    selectedId && queueTasks.some((task) => task.id === selectedId)
       ? selectedId
-      : (waitingTasks[0]?.id ?? null);
-  const selected = waitingTasks.find((task) => task.id === activeId) ?? null;
-  const questions: TaskQuestion[] = (() => {
+      : (queueTasks[0]?.id ?? null);
+  const selected = queueTasks.find((task) => task.id === activeId) ?? null;
+  const isWaiting = selected?.status === "waiting";
+  const workspace = useWorkspaceFiles({
+    taskId: activeId,
+    tasksStamp: data.generatedAt,
+    notify,
+    defaultTab: "changes",
+  });
+  const questions: TaskQuestion[] = !isWaiting ? [] : (() => {
     const stored = (selected?.result?.questions ?? []).filter((question) =>
       question?.prompt?.trim(),
     );
@@ -147,11 +188,25 @@ export function WaitingTasksPage({
   const firstActivityIndex = timeline.findIndex(
     (item) => item.kind === "activity",
   );
-  const visibleTasks = waitingTasks.filter((task) =>
+  const visibleTasks = queueTasks.filter((task) =>
     `${task.objective} ${task.id} ${task.result?.notice ?? ""}`
       .toLowerCase()
       .includes(search.toLowerCase()),
   );
+  const detailMeta = selected ? (
+    <span className="inline-meta">
+      <SourceIcon source={selected.source} size={15} />
+      {sourceName(selected.source)}
+      <span>·</span>
+      <RobotIcon size={14} />
+      {selected.definition.id}
+      <span>·</span>
+      {selected.runCount}
+      {" "}{tr("common.count.runs")}{" "}
+      <span>·</span>
+      {time(selected.updatedAt, true)}
+    </span>
+  ) : null;
 
   useEffect(() => {
     if (!activeId) return;
@@ -247,6 +302,31 @@ export function WaitingTasksPage({
     }
   }
 
+  function openHandoff() {
+    const deferred = selected?.result?.handoff?.targetDefinition;
+    const preferred =
+      deferred && handoffTargets.some((target) => target.definitionId === deferred)
+        ? deferred
+        : (handoffTargets[0]?.definitionId ?? null);
+    setHandoffTarget(preferred);
+    setHandoffOpen(true);
+  }
+
+  async function submitHandoff() {
+    if (!activeId || !handoffTarget || handoffSubmitting) return;
+    setHandoffSubmitting(true);
+    try {
+      await api.handoff(activeId, { targetDefinition: handoffTarget });
+      notify(tr("waiting.handoffSubmitted", { v0: handoffTarget }));
+      setHandoffOpen(false);
+      await refresh();
+    } catch (e) {
+      notify(e instanceof Error ? e.message : String(e), true);
+    } finally {
+      setHandoffSubmitting(false);
+    }
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (
       event.key === "Enter" &&
@@ -266,11 +346,16 @@ export function WaitingTasksPage({
           title={tr("waiting.title")}
           description="waiting.description"
           action={
-            <span className="subtle-tag">
-              <RobotIcon size={15} />
-              {waitingTasks.length}
-              {" "}{tr("waiting.count")}{" "}
-            </span>
+            <div className="waiting-counts">
+              <span className="subtle-tag waiting-count status-waiting">
+                <ClockIcon size={14} />
+                {waitingCount} {tr("status.waiting")}
+              </span>
+              <span className="subtle-tag waiting-count status-active">
+                <CircleNotchIcon className="spin" size={14} />
+                {runningCount} {tr("status.active")}
+              </span>
+            </div>
           }
         />
       )}
@@ -278,7 +363,7 @@ export function WaitingTasksPage({
         <aside className="aichat-panel">
           <div className="aichat-panel-head">
             <span>{tr("waiting.listTitle")}</span>
-            <span className="subtle-tag">{waitingTasks.length}</span>
+            <span className="subtle-tag">{queueTasks.length}</span>
           </div>
           <div className="search-input aichat-search">
             <MagnifyingGlassIcon size={16} />
@@ -299,13 +384,19 @@ export function WaitingTasksPage({
                   setDraft("");
                   setAnswers({});
                   setAnswersSubmitted((task.result?.answers?.length ?? 0) > 0);
+                  setDetailsOpen(task.status !== "active");
                 }}
               >
                 <span className="aichat-session-top">
                   <strong>{task.objective}</strong>
+                  <Status status={task.status} />
                 </span>
-                <span className="waiting-session-question">
-                  {task.result?.notice || tr("waiting.askFallback")}
+                <span
+                  className={`waiting-session-question${task.status === "active" ? " running" : ""}`}
+                >
+                  {task.status === "active"
+                    ? task.result?.summary || tr("waiting.runningHint")
+                    : task.result?.notice || tr("waiting.askFallback")}
                 </span>
                 <span className="aichat-session-meta">
                   <span>#{shortId(task.id)}</span>
@@ -316,20 +407,29 @@ export function WaitingTasksPage({
             {!visibleTasks.length && (
               <EmptyState
                 title={
-                  waitingTasks.length
+                  queueTasks.length
                     ? tr("waiting.noMatch")
                     : tr("waiting.empty")
                 }
               >
-                {waitingTasks.length
+                {queueTasks.length
                   ? tr("tasks.tryOther")
                   : tr("waiting.emptyHint")}
               </EmptyState>
             )}
           </div>
         </aside>
-        <section className="aichat-panel aichat-thread waiting-detail">
-          <header className="aichat-thread-head">
+        <section className="aichat-panel aichat-thread waiting-detail waiting-middle">
+          <details
+            className="waiting-details"
+            open={detailsOpen}
+            onToggle={(event) => setDetailsOpen(event.currentTarget.open)}
+          >
+            <summary className="waiting-details-summary">
+              <span>{tr("waiting.details")}</span>
+              <CaretRightIcon size={14} aria-hidden="true" />
+            </summary>
+            <header className="aichat-thread-head">
             <div>
               <small>{tr("waiting.detailEyebrow")}</small>
               <h2>{selected ? selected.objective : tr("waiting.selectTask")}</h2>
@@ -337,6 +437,10 @@ export function WaitingTasksPage({
             {selected && (
               <div className="aichat-thread-actions">
                 <Status status={selected.status} />
+                <Button variant="ghost" size="sm" onClick={openHandoff}>
+                  <GitBranchIcon />
+                  {tr("waiting.handoff")}
+                </Button>
                 <Button variant="ghost" size="sm" onClick={() => onTask(selected.id)}>
                   <ArrowUpRightIcon />
                   {tr("aichat.openTask")}
@@ -353,6 +457,7 @@ export function WaitingTasksPage({
           {selected && (
             <>
               <div className="aichat-messages">
+                {isWaiting ? (
                 <div className="waiting-question">
                   <h3>{tr("waiting.askTitle")}</h3>
                   <p>{selected.result?.notice || tr("waiting.askFallback")}</p>
@@ -443,20 +548,19 @@ export function WaitingTasksPage({
                       </div>
                     </div>
                   )}
-                  <span className="inline-meta">
-                    <SourceIcon source={selected.source} size={15} />
-                    {sourceName(selected.source)}
-                    <span>·</span>
-                    <RobotIcon size={14} />
-                    {selected.definition.id}
-                    <span>·</span>
-                    {selected.runCount}
-                    {" "}{tr("common.count.runs")}{" "}
-                    <span>·</span>
-                    {time(selected.updatedAt, true)}
-                  </span>
+                  {detailMeta}
                 </div>
-                {selected.result?.handoff && (
+                ) : (
+                  <div className="waiting-question waiting-running">
+                    <h3 className="waiting-running-title">
+                      <CircleNotchIcon className="spin" size={14} />
+                      {tr("waiting.runningTitle")}
+                    </h3>
+                    <p>{selected.result?.summary || tr("waiting.runningHint")}</p>
+                    {detailMeta}
+                  </div>
+                )}
+                {isWaiting && selected.result?.handoff && (
                   <div className="waiting-confirm">
                     <p className="muted">
                       {answersReady
@@ -533,8 +637,14 @@ export function WaitingTasksPage({
                     value={draft}
                     onChange={(event) => setDraft(event.target.value)}
                     onKeyDown={onKeyDown}
-                    placeholder={tr("waiting.replyPlaceholder")}
-                    aria-label={tr("waiting.reply")}
+                    placeholder={
+                      isWaiting
+                        ? tr("waiting.replyPlaceholder")
+                        : tr("waiting.followUpPlaceholder")
+                    }
+                    aria-label={
+                      isWaiting ? tr("waiting.reply") : tr("waiting.followUp")
+                    }
                     rows={3}
                   />
                   <div className="aichat-composer-foot">
@@ -545,15 +655,115 @@ export function WaitingTasksPage({
                       ) : (
                         <PaperPlaneTiltIcon />
                       )}
-                      {sending ? tr("aichat.sending") : tr("waiting.reply")}
+                      {sending
+                        ? tr("aichat.sending")
+                        : isWaiting
+                          ? tr("waiting.reply")
+                          : tr("waiting.followUp")}
                     </Button>
                   </div>
                 </form>
               )}
             </>
           )}
+          </details>
+          <WorkspaceFileList
+            files={workspace.files}
+            tab={workspace.tab}
+            selectedFile={workspace.selectedFile}
+            loading={workspace.loading}
+            hint={workspace.hint}
+            onTabChange={workspace.switchTab}
+            onOpenFile={workspace.openFile}
+            showHeader
+            title={tr("waiting.filesTitle")}
+          />
         </section>
+        <div className="waiting-files waiting-preview">
+          <aside className="aichat-panel aichat-results">
+            <WorkspaceFilePreview
+              selectedFile={workspace.selectedFile}
+              fileView={workspace.fileView}
+              fileLoading={workspace.fileLoading}
+              onClose={workspace.closeFile}
+              showHeader
+              title={tr("waiting.previewTitle")}
+            />
+          </aside>
+        </div>
       </section>
+      <Dialog
+        open={handoffOpen}
+        onOpenChange={(open) => {
+          if (!handoffSubmitting) setHandoffOpen(open);
+        }}
+      >
+        <DialogContent className="handoff-dialog-content">
+          <DialogHeader>
+            <DialogTitle>{tr("waiting.handoffTitle")}</DialogTitle>
+            <DialogDescription>{tr("waiting.handoffHint")}</DialogDescription>
+          </DialogHeader>
+          <div className="handoff-target-groups">
+            {handoffGroups.map((group) => (
+              <section className="handoff-target-group" key={group.id}>
+                <header>
+                  <strong>{tr(group.label)}</strong>
+                  <small>{tr(group.description)}</small>
+                </header>
+                <div className="handoff-target-list">
+                  {group.targets.map((target) => (
+                    <button
+                      type="button"
+                      key={target.key}
+                      className={`handoff-target${handoffTarget === target.definitionId ? " selected" : ""}`}
+                      aria-pressed={handoffTarget === target.definitionId}
+                      onClick={() => setHandoffTarget(target.definitionId)}
+                    >
+                      <span className="handoff-target-icon">
+                        <RobotIcon size={16} />
+                      </span>
+                      <span className="handoff-target-copy">
+                        <strong>{target.definitionId}</strong>
+                        <small>{tr(target.description)}</small>
+                      </span>
+                      {target.isTriage && (
+                        <span className="handoff-target-triage">
+                          {tr("waiting.handoffTriage")}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ))}
+            {!handoffGroups.length && (
+              <div className="handoff-empty">{tr("waiting.handoffNoTargets")}</div>
+            )}
+          </div>
+          <div className="handoff-dialog-actions">
+            <Button
+              variant="ghost"
+              onClick={() => setHandoffOpen(false)}
+              disabled={handoffSubmitting}
+            >
+              {tr("waiting.handoffCancel")}
+            </Button>
+            <Button
+              onClick={() => void submitHandoff()}
+              disabled={!handoffTarget || handoffSubmitting}
+            >
+              {handoffSubmitting ? (
+                <CircleNotchIcon className="spin" />
+              ) : (
+                <GitBranchIcon />
+              )}
+              {handoffSubmitting
+                ? tr("waiting.handoffSubmitting")
+                : tr("waiting.handoffConfirm")}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

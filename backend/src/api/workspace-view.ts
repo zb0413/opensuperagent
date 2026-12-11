@@ -211,8 +211,6 @@ export function workspaceFile(
     return { ...base, message: "missing" };
   }
   if (!absolute) throw new WorkspacePathError("Path escapes task workspace");
-  if (!existsSync(absolute) || !statSync(absolute).isFile())
-    return { ...base, message: "missing" };
 
   if (kind === "change" && !status?.includes("?")) {
     try {
@@ -223,6 +221,9 @@ export function workspaceFile(
       // A workspace may stop being a git repository between snapshot and read.
     }
   }
+
+  if (!existsSync(absolute) || !statSync(absolute).isFile())
+    return { ...base, message: "missing" };
 
   const buffer = readFileSync(absolute);
   return {

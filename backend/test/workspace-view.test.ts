@@ -1,7 +1,7 @@
 import { it } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Task } from "../src/types.js";
@@ -91,6 +91,27 @@ it("lists git changes and reads diffs or untracked content", () => {
 
     const untracked = workspaceFile(task, "new.txt", "change", "??");
     assert.equal(untracked.content, "new content\n");
+  });
+});
+
+it("returns a diff for deleted tracked files", () => {
+  withTempDir((dir) => {
+    git(dir, ["init", "-q"]);
+    git(dir, ["config", "user.email", "test@example.com"]);
+    git(dir, ["config", "user.name", "Test"]);
+    writeFileSync(join(dir, "deleted.txt"), "remove me\n");
+    git(dir, ["add", "deleted.txt"]);
+    git(dir, ["commit", "-qm", "initial"]);
+    unlinkSync(join(dir, "deleted.txt"));
+
+    const task = taskAt(dir);
+    const snapshot = workspaceSnapshot(task);
+    assert.ok(snapshot.changes.some((change) => change.path === "deleted.txt"));
+
+    const diff = workspaceFile(task, "deleted.txt", "change", "D");
+    assert.equal(diff.message, null);
+    assert.ok(diff.content.includes("--- a/deleted.txt"));
+    assert.ok(diff.content.includes("-remove me"));
   });
 });
 

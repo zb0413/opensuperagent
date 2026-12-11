@@ -1,9 +1,11 @@
 active: true
 id: requirements
-description: "需求分析团队：用 grill-with-docs 对方案做追问式澄清，沉淀 CONTEXT.md 术语表与 ADR 决策记录，不进入实现阶段。"
-triage: requirements-grill
+description: "需求团队：triage 负责任务路由，requirements-grill 用 grill-with-docs 追问澄清并沉淀需求文档、术语表与 ADR，requirements-review 只读检查需求完整性并给出是否可转交开发团队的结论；不进入实现阶段。"
+triage: requirements-triage
 workers:
+  - requirements-triage
   - requirements-grill
+  - requirements-review
 remoteSkills:
   - source: mattpocock/skills
     skills:
