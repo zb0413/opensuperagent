@@ -645,23 +645,31 @@ export const test = base.extend<{ mockApi: MockApiFixture }>({
           return;
         }
         if (pathname === "/api/memories") {
+          const workspaceKey = url.searchParams.get("workspaceKey");
           if (method === "POST") {
             const memory = memories.create(body as MemoryInput);
             await route.fulfill({ status: 201, json: { memory } });
           } else {
-            await route.fulfill({ json: { memories: memories.list() } });
+            await route.fulfill({
+              json: {
+                workspaces: memories.workspaces(),
+                workspaceKey,
+                memories: memories.list(workspaceKey),
+              },
+            });
           }
           return;
         }
         const memoryMatch = pathname.match(/^\/api\/memories\/([^/]+)$/);
         if (memoryMatch) {
           const id = decodeURIComponent(memoryMatch[1]!);
+          const workspaceKey = url.searchParams.get("workspaceKey");
           if (method === "PUT") {
             await route.fulfill({
-              json: { memory: memories.update(id, body as MemoryInput) },
+              json: { memory: memories.update(id, body as MemoryInput, workspaceKey) },
             });
           } else if (method === "DELETE") {
-            memories.remove(id);
+            memories.remove(id, workspaceKey);
             await route.fulfill({ json: { ok: true } });
           }
           return;

@@ -17,12 +17,14 @@ const CONTENT_LIMIT = 4000;
 export function MemoryEditorDialog({
   open,
   memory,
+  workspaceKey,
   onClose,
   onSaved,
   notify,
 }: {
   open: boolean;
   memory: MemoryView | null;
+  workspaceKey: string | null;
   onClose: () => void;
   onSaved: () => void;
   notify: (text: string, error?: boolean) => void;
@@ -50,6 +52,7 @@ export function MemoryEditorDialog({
         title: title.trim().slice(0, TITLE_LIMIT),
         content: content.trim().slice(0, CONTENT_LIMIT),
         importance: Math.max(0, Math.min(10, Math.trunc(importance))),
+        workspaceKey: memory?.workspaceKey ?? workspaceKey ?? undefined,
       };
       if (memory) await api.updateMemory(memory.id, input);
       else await api.createMemory(input);
@@ -74,6 +77,12 @@ export function MemoryEditorDialog({
           <DialogDescription>{tr("memoryEditor.hint")}</DialogDescription>
         </DialogHeader>
         <div className="memory-editor-form">
+          {memory && (
+            <label className="field">
+              <span>{tr("memoryEditor.kind")}</span>
+              <input value={tr(`memories.kind.${memory.kind ?? "fact"}`)} readOnly />
+            </label>
+          )}
           <label className="field">
             <span>{tr("memoryEditor.key")}</span>
             <input

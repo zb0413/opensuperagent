@@ -24200,6 +24200,7 @@ export namespace Prisma {
     title: string | null
     content: string | null
     source: string | null
+    kind: string | null
     sessionId: string | null
     runId: string | null
     importance: number | null
@@ -24216,6 +24217,7 @@ export namespace Prisma {
     title: string | null
     content: string | null
     source: string | null
+    kind: string | null
     sessionId: string | null
     runId: string | null
     importance: number | null
@@ -24232,6 +24234,7 @@ export namespace Prisma {
     title: number
     content: number
     source: number
+    kind: number
     sessionId: number
     runId: number
     importance: number
@@ -24260,6 +24263,7 @@ export namespace Prisma {
     title?: true
     content?: true
     source?: true
+    kind?: true
     sessionId?: true
     runId?: true
     importance?: true
@@ -24276,6 +24280,7 @@ export namespace Prisma {
     title?: true
     content?: true
     source?: true
+    kind?: true
     sessionId?: true
     runId?: true
     importance?: true
@@ -24292,6 +24297,7 @@ export namespace Prisma {
     title?: true
     content?: true
     source?: true
+    kind?: true
     sessionId?: true
     runId?: true
     importance?: true
@@ -24395,6 +24401,7 @@ export namespace Prisma {
     title: string
     content: string
     source: string
+    kind: string
     sessionId: string | null
     runId: string | null
     importance: number
@@ -24430,6 +24437,7 @@ export namespace Prisma {
     title?: boolean
     content?: boolean
     source?: boolean
+    kind?: boolean
     sessionId?: boolean
     runId?: boolean
     importance?: boolean
@@ -24446,6 +24454,7 @@ export namespace Prisma {
     title?: boolean
     content?: boolean
     source?: boolean
+    kind?: boolean
     sessionId?: boolean
     runId?: boolean
     importance?: boolean
@@ -24462,6 +24471,7 @@ export namespace Prisma {
     title?: boolean
     content?: boolean
     source?: boolean
+    kind?: boolean
     sessionId?: boolean
     runId?: boolean
     importance?: boolean
@@ -24478,6 +24488,7 @@ export namespace Prisma {
     title?: boolean
     content?: boolean
     source?: boolean
+    kind?: boolean
     sessionId?: boolean
     runId?: boolean
     importance?: boolean
@@ -24487,7 +24498,7 @@ export namespace Prisma {
     updatedAt?: boolean
   }
 
-  export type AgentMemoryOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "workspaceKey" | "key" | "title" | "content" | "source" | "sessionId" | "runId" | "importance" | "useCount" | "lastUsedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["agentMemory"]>
+  export type AgentMemoryOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "workspaceKey" | "key" | "title" | "content" | "source" | "kind" | "sessionId" | "runId" | "importance" | "useCount" | "lastUsedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["agentMemory"]>
 
   export type $AgentMemoryPayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     name: "AgentMemory"
@@ -24499,6 +24510,7 @@ export namespace Prisma {
       title: string
       content: string
       source: string
+      kind: string
       sessionId: string | null
       runId: string | null
       importance: number
@@ -24935,6 +24947,7 @@ export namespace Prisma {
     readonly title: FieldRef<"AgentMemory", 'String'>
     readonly content: FieldRef<"AgentMemory", 'String'>
     readonly source: FieldRef<"AgentMemory", 'String'>
+    readonly kind: FieldRef<"AgentMemory", 'String'>
     readonly sessionId: FieldRef<"AgentMemory", 'String'>
     readonly runId: FieldRef<"AgentMemory", 'String'>
     readonly importance: FieldRef<"AgentMemory", 'Int'>
@@ -25580,6 +25593,7 @@ export namespace Prisma {
     title: 'title',
     content: 'content',
     source: 'source',
+    kind: 'kind',
     sessionId: 'sessionId',
     runId: 'runId',
     importance: 'importance',
@@ -26930,6 +26944,7 @@ export namespace Prisma {
     title?: StringFilter<"AgentMemory"> | string
     content?: StringFilter<"AgentMemory"> | string
     source?: StringFilter<"AgentMemory"> | string
+    kind?: StringFilter<"AgentMemory"> | string
     sessionId?: StringNullableFilter<"AgentMemory"> | string | null
     runId?: StringNullableFilter<"AgentMemory"> | string | null
     importance?: IntFilter<"AgentMemory"> | number
@@ -26946,6 +26961,7 @@ export namespace Prisma {
     title?: SortOrder
     content?: SortOrder
     source?: SortOrder
+    kind?: SortOrder
     sessionId?: SortOrderInput | SortOrder
     runId?: SortOrderInput | SortOrder
     importance?: SortOrder
@@ -26966,6 +26982,7 @@ export namespace Prisma {
     title?: StringFilter<"AgentMemory"> | string
     content?: StringFilter<"AgentMemory"> | string
     source?: StringFilter<"AgentMemory"> | string
+    kind?: StringFilter<"AgentMemory"> | string
     sessionId?: StringNullableFilter<"AgentMemory"> | string | null
     runId?: StringNullableFilter<"AgentMemory"> | string | null
     importance?: IntFilter<"AgentMemory"> | number
@@ -26982,6 +26999,7 @@ export namespace Prisma {
     title?: SortOrder
     content?: SortOrder
     source?: SortOrder
+    kind?: SortOrder
     sessionId?: SortOrderInput | SortOrder
     runId?: SortOrderInput | SortOrder
     importance?: SortOrder
@@ -27006,6 +27024,7 @@ export namespace Prisma {
     title?: StringWithAggregatesFilter<"AgentMemory"> | string
     content?: StringWithAggregatesFilter<"AgentMemory"> | string
     source?: StringWithAggregatesFilter<"AgentMemory"> | string
+    kind?: StringWithAggregatesFilter<"AgentMemory"> | string
     sessionId?: StringNullableWithAggregatesFilter<"AgentMemory"> | string | null
     runId?: StringNullableWithAggregatesFilter<"AgentMemory"> | string | null
     importance?: IntWithAggregatesFilter<"AgentMemory"> | number
@@ -28409,6 +28428,7 @@ export namespace Prisma {
     title: string
     content: string
     source: string
+    kind?: string
     sessionId?: string | null
     runId?: string | null
     importance?: number
@@ -28425,6 +28445,7 @@ export namespace Prisma {
     title: string
     content: string
     source: string
+    kind?: string
     sessionId?: string | null
     runId?: string | null
     importance?: number
@@ -28441,6 +28462,7 @@ export namespace Prisma {
     title?: StringFieldUpdateOperationsInput | string
     content?: StringFieldUpdateOperationsInput | string
     source?: StringFieldUpdateOperationsInput | string
+    kind?: StringFieldUpdateOperationsInput | string
     sessionId?: NullableStringFieldUpdateOperationsInput | string | null
     runId?: NullableStringFieldUpdateOperationsInput | string | null
     importance?: IntFieldUpdateOperationsInput | number
@@ -28457,6 +28479,7 @@ export namespace Prisma {
     title?: StringFieldUpdateOperationsInput | string
     content?: StringFieldUpdateOperationsInput | string
     source?: StringFieldUpdateOperationsInput | string
+    kind?: StringFieldUpdateOperationsInput | string
     sessionId?: NullableStringFieldUpdateOperationsInput | string | null
     runId?: NullableStringFieldUpdateOperationsInput | string | null
     importance?: IntFieldUpdateOperationsInput | number
@@ -28473,6 +28496,7 @@ export namespace Prisma {
     title: string
     content: string
     source: string
+    kind?: string
     sessionId?: string | null
     runId?: string | null
     importance?: number
@@ -28489,6 +28513,7 @@ export namespace Prisma {
     title?: StringFieldUpdateOperationsInput | string
     content?: StringFieldUpdateOperationsInput | string
     source?: StringFieldUpdateOperationsInput | string
+    kind?: StringFieldUpdateOperationsInput | string
     sessionId?: NullableStringFieldUpdateOperationsInput | string | null
     runId?: NullableStringFieldUpdateOperationsInput | string | null
     importance?: IntFieldUpdateOperationsInput | number
@@ -28505,6 +28530,7 @@ export namespace Prisma {
     title?: StringFieldUpdateOperationsInput | string
     content?: StringFieldUpdateOperationsInput | string
     source?: StringFieldUpdateOperationsInput | string
+    kind?: StringFieldUpdateOperationsInput | string
     sessionId?: NullableStringFieldUpdateOperationsInput | string | null
     runId?: NullableStringFieldUpdateOperationsInput | string | null
     importance?: IntFieldUpdateOperationsInput | number
@@ -29445,6 +29471,7 @@ export namespace Prisma {
     title?: SortOrder
     content?: SortOrder
     source?: SortOrder
+    kind?: SortOrder
     sessionId?: SortOrder
     runId?: SortOrder
     importance?: SortOrder
@@ -29466,6 +29493,7 @@ export namespace Prisma {
     title?: SortOrder
     content?: SortOrder
     source?: SortOrder
+    kind?: SortOrder
     sessionId?: SortOrder
     runId?: SortOrder
     importance?: SortOrder
@@ -29482,6 +29510,7 @@ export namespace Prisma {
     title?: SortOrder
     content?: SortOrder
     source?: SortOrder
+    kind?: SortOrder
     sessionId?: SortOrder
     runId?: SortOrder
     importance?: SortOrder

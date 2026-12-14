@@ -1,5 +1,6 @@
 import type { ChatTool } from "../llm/types.js";
 import type { AgentMemoryService } from "./service.js";
+import type { AgentMemoryKind } from "./types.js";
 
 export const MEMORY_CHAT_TOOLS: ChatTool[] = [
   {
@@ -7,7 +8,7 @@ export const MEMORY_CHAT_TOOLS: ChatTool[] = [
     function: {
       name: "memory_save",
       description:
-        "Persist a durable fact for this workspace. Use key to update an existing memory.",
+        "Persist a durable fact for this workspace. Use key to update an existing memory. Save stable facts, confirmed decisions, or reusable conventions; do not save transient progress.",
       parameters: {
         type: "object",
         properties: {
@@ -24,13 +25,54 @@ export const MEMORY_CHAT_TOOLS: ChatTool[] = [
   {
     type: "function",
     function: {
+      name: "memory_decision_save",
+      description:
+        "Persist a confirmed decision for this workspace. Newer decisions on the same topic supersede older ones and are summarized at agent startup to keep execution aligned.",
+      parameters: {
+        type: "object",
+        properties: {
+          topic: { type: "string" },
+          decision: { type: "string" },
+          rationale: { type: "string" },
+          key: { type: "string" },
+          importance: { type: "number" },
+        },
+        required: ["decision"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "memory_pitfall_save",
+      description:
+        "Persist a resolved failure as a reusable lesson: what went wrong and what avoided it. Pitfalls are recalled automatically when a similar error happens again.",
+      parameters: {
+        type: "object",
+        properties: {
+          error: { type: "string" },
+          resolution: { type: "string" },
+          toolName: { type: "string" },
+          key: { type: "string" },
+          importance: { type: "number" },
+        },
+        required: ["error", "resolution"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "memory_recall",
       description:
-        "Search persisted workspace memories by keywords and return the most relevant ones.",
+        "Search persisted workspace memories by keywords and return the most relevant ones. Call at the start of a task or whenever prior workspace facts could help.",
       parameters: {
         type: "object",
         properties: {
           query: { type: "string" },
+          kind: { type: "string", enum: ["fact", "decision", "pitfall"] },
           limit: { type: "number" },
         },
         additionalProperties: false,
@@ -41,7 +83,8 @@ export const MEMORY_CHAT_TOOLS: ChatTool[] = [
     type: "function",
     function: {
       name: "memory_delete",
-      description: "Delete one workspace memory by id or key.",
+      description:
+        "Delete one workspace memory by id or key. Use only when explicitly asked or when a stored fact is clearly obsolete.",
       parameters: {
         type: "object",
         properties: {
@@ -55,6 +98,28 @@ export const MEMORY_CHAT_TOOLS: ChatTool[] = [
 ];
 
 const MEMORY_TOOL_NAMES = new Set(MEMORY_CHAT_TOOLS.map((tool) => tool.function.name));
+
+export const MEMORY_TOOL_GUIDELINES: Record<string, string[]> = {
+  memory_save: [
+    "Use memory_save when the user confirms a durable preference or decision, or when you discover a stable, reusable workspace fact.",
+    "Do not use memory_save for transient progress, guesses, or anything already recorded in files.",
+  ],
+  memory_decision_save: [
+    "Call memory_decision_save when the user confirms a durable direction, architecture choice, or convention that should steer later runs.",
+    "Write only the latest conclusion for a topic; newer decisions automatically supersede older ones.",
+  ],
+  memory_pitfall_save: [
+    "Call memory_pitfall_save after an error is resolved; record the error and the resolution that actually worked.",
+    "Do not store transient stack traces, secrets, or guesses; summarize the reusable lesson.",
+  ],
+  memory_recall: [
+    "Use memory_recall at the start of a task and whenever prior workspace facts could change the answer; pass short keywords.",
+    "If memory_recall returns no matches, continue normally instead of inventing remembered facts.",
+  ],
+  memory_delete: [
+    "Use memory_delete only when the user asks to remove a memory or a saved fact is demonstrably obsolete.",
+  ],
+};
 
 export function isMemoryTool(name: string): boolean {
   return MEMORY_TOOL_NAMES.has(name);
@@ -80,6 +145,12 @@ function stringArg(value: unknown): string | undefined {
 
 function numberArg(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function kindArg(value: unknown): AgentMemoryKind | undefined {
+  return value === "fact" || value === "decision" || value === "pitfall"
+    ? value
+    : undefined;
 }
 
 function result(details: Record<string, unknown>): MemoryToolResult {
@@ -113,10 +184,58 @@ export async function executeMemoryTool(input: ExecuteMemoryToolInput): Promise<
     });
   }
 
+  if (name === "memory_decision_save") {
+    const decision = stringArg(args.decision);
+    if (!decision) throw new Error("memory_decision_save requires decision");
+    const record = await service.saveDecision({
+      workspaceKey,
+      topic: stringArg(args.topic),
+      decision,
+      rationale: stringArg(args.rationale),
+      key: stringArg(args.key),
+      source: "agent-decision",
+      sessionId,
+      runId,
+      importance: numberArg(args.importance),
+    });
+    return result({
+      ok: true,
+      id: record.id,
+      key: record.key,
+      topic: record.title,
+      updatedAt: record.updatedAt,
+    });
+  }
+
+  if (name === "memory_pitfall_save") {
+    const error = stringArg(args.error);
+    const resolution = stringArg(args.resolution);
+    if (!error || !resolution)
+      throw new Error("memory_pitfall_save requires error and resolution");
+    const record = await service.savePitfall({
+      workspaceKey,
+      error,
+      resolution,
+      toolName: stringArg(args.toolName),
+      key: stringArg(args.key),
+      source: "agent-pitfall",
+      sessionId,
+      runId,
+      importance: numberArg(args.importance),
+    });
+    return result({
+      ok: true,
+      id: record.id,
+      key: record.key,
+      updatedAt: record.updatedAt,
+    });
+  }
+
   if (name === "memory_recall") {
     const records = await service.recall({
       workspaceKey,
       query: stringArg(args.query),
+      kind: kindArg(args.kind),
       limit: numberArg(args.limit),
       trackUsage: true,
     });
@@ -163,8 +282,24 @@ export function sanitizeMemoryToolArgs(toolName: string, args: unknown): unknown
       contentOmitted: true,
     };
   }
+  if (toolName === "memory_decision_save") {
+    return {
+      topic: object.topic,
+      key: object.key,
+      importance: object.importance,
+      contentOmitted: true,
+    };
+  }
+  if (toolName === "memory_pitfall_save") {
+    return {
+      toolName: object.toolName,
+      key: object.key,
+      importance: object.importance,
+      contentOmitted: true,
+    };
+  }
   if (toolName === "memory_recall") {
-    return { query: object.query, limit: object.limit };
+    return { query: object.query, kind: object.kind, limit: object.limit };
   }
   return { id: object.id, key: object.key };
 }

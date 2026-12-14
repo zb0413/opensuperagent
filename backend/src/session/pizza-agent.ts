@@ -35,6 +35,7 @@ import {
   sanitizeMemoryToolArgs,
   sanitizeMemoryToolResult,
 } from "../memory/tools.js";
+import { createMemoryRuntimeHooks } from "../memory/runtime-hooks.js";
 import { workerCliGuard } from "./native-worker-tools.js";
 import {
   createAgentOsCliCommands,
@@ -235,6 +236,11 @@ export function createPizzaFacadeFactory(deps: {
     ];
 
     let activeRunId = "";
+    const memoryHooks = createMemoryRuntimeHooks({
+      service: deps.memory,
+      workspaceKey: workDir,
+      getRunId: () => activeRunId,
+    });
     let yielded = false;
     let toolTail: Promise<unknown> = Promise.resolve();
     let facade: Awaited<ReturnType<Pizza["createSessionFacade"]>>["facade"];
@@ -479,6 +485,7 @@ export function createPizzaFacadeFactory(deps: {
         }
         case "TOOL_EXECUTION_END": {
           const toolName = String(payload.tool_name ?? "tool");
+          const runId = activeRunId;
           const logged = sanitizeMemoryToolResult(toolName, toolResult(payload));
           deps.events.emit({
             scope: owner,
@@ -492,15 +499,40 @@ export function createPizzaFacadeFactory(deps: {
               result: logged,
             },
           });
+          if (payload.is_error && runId && !yielded && !aborted) {
+            void memoryHooks
+              .onToolError({
+                toolName,
+                errorText: redact(summarize(logged)),
+                runId,
+              })
+              .then((block) => {
+                if (block && activeRunId === runId && !yielded && !aborted)
+                  facade.steer(block);
+              })
+              .catch(() => undefined);
+          }
           break;
         }
-        case "AGENT_ERROR":
+        case "AGENT_ERROR": {
+          const runId = activeRunId;
+          const errorText = redact(String(payload.error ?? "agent error"));
           deps.events.emit({
             scope: owner,
             kind: "error",
-            summary: redact(String(payload.error ?? "agent error")),
+            summary: errorText,
           });
+          if (runId && !yielded && !aborted) {
+            void memoryHooks
+              .onToolError({ toolName: "agent", errorText, runId })
+              .then((block) => {
+                if (block && activeRunId === runId && !yielded && !aborted)
+                  facade.steer(block);
+              })
+              .catch(() => undefined);
+          }
           break;
+        }
       }
     });
 
@@ -533,13 +565,16 @@ export function createPizzaFacadeFactory(deps: {
         const memoryBlock = await deps.memory.buildPromptBlock({
           workspaceKey: workDir,
         });
-        dynamicSystemPrompt = memoryBlock
-          ? `${basePrompt}\n\n${memoryBlock}`.trim()
+        const startupBlock = await memoryHooks.buildStartupBlock();
+        const memorySections = [memoryBlock, startupBlock].filter(Boolean);
+        dynamicSystemPrompt = memorySections.length
+          ? `${basePrompt}\n\n${memorySections.join("\n\n")}`.trim()
           : basePrompt;
         if (!facade.resourceLoader)
           throw new Error("Pizza resource loader is unavailable");
         await facade.resourceLoader.reload();
         activeRunId = active.id;
+        memoryHooks.beginRun(active.id);
         tagging.beginRun(active.id);
         deps.events.emit({
           scope: owner,

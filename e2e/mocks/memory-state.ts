@@ -1,13 +1,18 @@
-import type { MemoryInput, MemoryView } from "../../frontend/src/api";
+import type {
+  MemoryInput,
+  MemoryView,
+  MemoryWorkspaceView,
+} from "../../frontend/src/api";
 
-const WORKSPACE_KEY = "/workspace/e2e";
+const WORKSPACE_A = "/workspace/e2e";
+const WORKSPACE_B = "/workspace/second";
 const CREATED_AT = "2026-01-01T10:00:00.000Z";
 const UPDATED_AT = "2026-01-02T10:00:00.000Z";
 
 const SEED_MEMORIES: MemoryView[] = [
   {
     id: "memory-e2e-0001",
-    workspaceKey: WORKSPACE_KEY,
+    workspaceKey: WORKSPACE_A,
     key: "deploy-target",
     title: "Deploy target",
     content: "Staging deploys use the eu-west cluster",
@@ -22,7 +27,7 @@ const SEED_MEMORIES: MemoryView[] = [
   },
   {
     id: "memory-e2e-0002",
-    workspaceKey: WORKSPACE_KEY,
+    workspaceKey: WORKSPACE_B,
     key: "review-style",
     title: "Review style",
     content: "Prefer small pull requests with a focused summary",
@@ -45,15 +50,35 @@ export class MemoryState {
   private memories: MemoryView[] = SEED_MEMORIES.map(copy);
   private sequence = 2;
 
-  list(): MemoryView[] {
-    return this.memories.map(copy);
+  workspaces(): MemoryWorkspaceView[] {
+    const counts = new Map<string, number>();
+    for (const memory of this.memories) {
+      counts.set(memory.workspaceKey, (counts.get(memory.workspaceKey) ?? 0) + 1);
+    }
+    return Array.from(counts, ([workspaceKey, count]) => ({
+      workspaceKey,
+      count,
+    })).sort(
+      (a, b) => b.count - a.count || a.workspaceKey.localeCompare(b.workspaceKey),
+    );
+  }
+
+  list(workspaceKey?: string | null): MemoryView[] {
+    return this.memories
+      .filter((memory) => !workspaceKey || memory.workspaceKey === workspaceKey)
+      .sort(
+        (a, b) =>
+          b.importance - a.importance ||
+          b.updatedAt.localeCompare(a.updatedAt),
+      )
+      .map(copy);
   }
 
   create(input: MemoryInput): MemoryView {
     const now = new Date().toISOString();
     const record: MemoryView = {
       id: `memory-e2e-${String(++this.sequence).padStart(4, "0")}`,
-      workspaceKey: WORKSPACE_KEY,
+      workspaceKey: input.workspaceKey || WORKSPACE_A,
       key: String(input.key ?? ""),
       title: String(input.title ?? "") || String(input.content ?? "").slice(0, 200),
       content: String(input.content ?? ""),
@@ -70,8 +95,11 @@ export class MemoryState {
     return copy(record);
   }
 
-  update(id: string, input: MemoryInput): MemoryView | null {
-    const index = this.memories.findIndex((memory) => memory.id === id);
+  update(id: string, input: MemoryInput, workspaceKey?: string | null): MemoryView | null {
+    const index = this.memories.findIndex(
+      (memory) =>
+        memory.id === id && (!workspaceKey || memory.workspaceKey === workspaceKey),
+    );
     if (index < 0) return null;
     const current = this.memories[index]!;
     this.memories[index] = {
@@ -85,9 +113,13 @@ export class MemoryState {
     return copy(this.memories[index]!);
   }
 
-  remove(id: string): boolean {
+  remove(id: string, workspaceKey?: string | null): boolean {
     const before = this.memories.length;
-    this.memories = this.memories.filter((memory) => memory.id !== id);
+    this.memories = this.memories.filter(
+      (memory) =>
+        memory.id !== id ||
+        (!!workspaceKey && memory.workspaceKey !== workspaceKey),
+    );
     return this.memories.length < before;
   }
 }

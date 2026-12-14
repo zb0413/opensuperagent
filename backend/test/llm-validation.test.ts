@@ -3,7 +3,13 @@ import assert from "node:assert/strict";
 import { pizzaHarness, submitResultCall } from "./helpers/pizza.js";
 import { currentClient } from "../src/storage/client.js";
 
-const memoryTools = new Set(["memory_save", "memory_recall", "memory_delete"]);
+const memoryTools = new Set([
+  "memory_save",
+  "memory_recall",
+  "memory_delete",
+  "memory_decision_save",
+  "memory_pitfall_save",
+]);
 
 it("Pizza rejects malformed submissions before side effects and accepts a valid retry", async () => {
   const valid = {

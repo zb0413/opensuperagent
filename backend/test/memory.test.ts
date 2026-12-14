@@ -40,6 +40,10 @@ describe("agent memory", () => {
         importance: 1,
       });
 
+      assert.deepEqual(await service.listWorkspaces(), [
+        { workspaceKey: "/proj", count: 2 },
+      ]);
+
       const ranked = await service.recall({ workspaceKey: "/proj", limit: 10 });
       assert.equal(ranked[0]?.key, "db");
       assert.match(ranked[0]!.content, /\[redacted\]/);
@@ -209,6 +213,34 @@ describe("agent memory", () => {
         true,
       );
       assert.equal((await service.list({ workspaceKey: "/manage" })).length, 12);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("stores and filters by memory kind without changing generic recall", async () => {
+    const h = await temporaryStore();
+    try {
+      const service = new AgentMemoryService(h.store.agentMemories);
+      await service.save({
+        workspaceKey: "/kinds",
+        key: "fact-1",
+        content: "A durable workspace fact",
+      });
+      await service.saveDecision({
+        workspaceKey: "/kinds",
+        topic: "runtime",
+        decision: "Use Pi by default",
+      });
+
+      const facts = await service.recall({ workspaceKey: "/kinds", kind: "fact" });
+      assert.deepEqual(facts.map((record) => record.key), ["fact-1"]);
+      const decisions = await service.recall({
+        workspaceKey: "/kinds",
+        kind: "decision",
+      });
+      assert.equal(decisions[0]?.kind, "decision");
+      assert.equal((await service.recall({ workspaceKey: "/kinds" })).length, 2);
     } finally {
       await h.close();
     }

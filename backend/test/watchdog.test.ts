@@ -24,7 +24,13 @@ it("exposes Router and Watchdog function tools through Pizza with separate permi
         return { text: "Tools verified" };
     }
   });
-  const memoryTools = new Set(["memory_save", "memory_recall", "memory_delete"]);
+  const memoryTools = new Set([
+    "memory_save",
+    "memory_recall",
+    "memory_delete",
+    "memory_decision_save",
+    "memory_pitfall_save",
+  ]);
   const toolNames = (request: { tools: ChatTool[] }) =>
     request.tools
       .map((tool) => tool.function.name)

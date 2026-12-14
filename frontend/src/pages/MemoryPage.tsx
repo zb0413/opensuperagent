@@ -1,6 +1,10 @@
 import { t as tr, useLocale } from "../i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, type MemoryView } from "../api";
+import {
+  api,
+  type MemoryView,
+  type MemoryWorkspaceView,
+} from "../api";
 import { time } from "../lib/presentation";
 import {
   ArrowClockwiseIcon,
@@ -13,6 +17,7 @@ import {
 import { Button } from "../components/ui/button";
 import { EmptyState, PageHeading, SectionTitle } from "../components/shared";
 import { MemoryEditorDialog } from "../components/MemoryEditorDialog";
+import { MemoryWorkspaceSidebar } from "../components/MemoryWorkspaceSidebar";
 
 function importanceLevel(value: number): "high" | "medium" | "low" {
   if (value >= 8) return "high";
@@ -26,6 +31,8 @@ export function MemoryPage({
   notify: (text: string, error?: boolean) => void;
 }) {
   useLocale();
+  const [workspaces, setWorkspaces] = useState<MemoryWorkspaceView[]>([]);
+  const [selectedWorkspaceKey, setSelectedWorkspaceKey] = useState<string | null>(null);
   const [memories, setMemories] = useState<MemoryView[]>([]);
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<MemoryView | null>(null);
@@ -33,10 +40,20 @@ export function MemoryPage({
   const [loadError, setLoadError] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (workspaceKey: string | null) => {
     setLoading(true);
     try {
-      const result = await api.memories();
+      let result = await api.memories(workspaceKey ?? undefined);
+      const active =
+        workspaceKey &&
+        result.workspaces.some((item) => item.workspaceKey === workspaceKey)
+          ? workspaceKey
+          : (result.workspaces[0]?.workspaceKey ?? null);
+      if (active !== workspaceKey) {
+        result = await api.memories(active ?? undefined);
+      }
+      setWorkspaces(result.workspaces);
+      setSelectedWorkspaceKey(active);
       setMemories(result.memories);
       setLoadError(false);
     } finally {
@@ -45,12 +62,19 @@ export function MemoryPage({
   }, []);
 
   useEffect(() => {
-    void load().catch((error) => {
-      console.error(error);
-      setLoadError(true);
-      setLoading(false);
+    queueMicrotask(() => {
+      void load(selectedWorkspaceKey).catch((error) => {
+        console.error(error);
+        setLoadError(true);
+        setLoading(false);
+      });
     });
-  }, [load]);
+  }, [load, selectedWorkspaceKey]);
+
+  function selectWorkspace(workspaceKey: string) {
+    setSearch("");
+    setSelectedWorkspaceKey(workspaceKey);
+  }
 
   const visible = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -71,6 +95,7 @@ export function MemoryPage({
     .at(-1);
 
   function openCreate() {
+    if (!selectedWorkspaceKey) return;
     setEditing(null);
     setEditorOpen(true);
   }
@@ -83,9 +108,9 @@ export function MemoryPage({
   async function remove(memory: MemoryView) {
     if (!window.confirm(tr("memories.confirmDelete"))) return;
     try {
-      await api.deleteMemory(memory.id);
+      await api.deleteMemory(memory.id, selectedWorkspaceKey ?? undefined);
       notify(tr("memories.deleted"));
-      await load();
+      await load(selectedWorkspaceKey);
     } catch (error) {
       console.error(error);
       notify(String(error), true);
@@ -99,12 +124,25 @@ export function MemoryPage({
         title={tr("memories.title")}
         description={tr("memories.description")}
         action={
-          <Button onClick={openCreate} className="primary-action">
+          <Button
+            onClick={openCreate}
+            className="primary-action"
+            disabled={!selectedWorkspaceKey}
+            title={selectedWorkspaceKey ? undefined : tr("memories.newDisabled")}
+          >
             <PlusIcon />
             {tr("memories.new")}
           </Button>
         }
       />
+      <div className="memory-layout">
+        <MemoryWorkspaceSidebar
+          workspaces={workspaces}
+          selectedWorkspaceKey={selectedWorkspaceKey}
+          onSelect={selectWorkspace}
+          loading={loading}
+        />
+        <div className="memory-detail">
       <div className="stats-strip memory-stats">
         <div className="stat">
           <div>
@@ -139,7 +177,7 @@ export function MemoryPage({
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => void load().catch((error) => {
+              onClick={() => void load(selectedWorkspaceKey).catch((error) => {
                 console.error(error);
                 notify(tr("memories.loadError"), true);
               })}
@@ -174,10 +212,14 @@ export function MemoryPage({
             </div>
             {visible.map((memory) => {
               const level = importanceLevel(memory.importance);
+              const kind = memory.kind ?? "fact";
               return (
                 <div className="memory-row" key={memory.id}>
                   <div className="memory-key">
                     <code>{memory.key}</code>
+                    <span className={`memory-kind-badge ${kind}`}>
+                      {tr(`memories.kind.${kind}`)}
+                    </span>
                     <small>{tr("memories.count", { v0: memory.useCount })}</small>
                   </div>
                   <div className="memory-title" title={memory.title}>
@@ -226,20 +268,33 @@ export function MemoryPage({
             {memories.length ? (
               tr("memories.tryOther")
             ) : (
-              <Button variant="outline" onClick={openCreate}>
-                {tr("memories.new")}
-              </Button>
+              <>
+                <Button
+                  variant="outline"
+                  onClick={openCreate}
+                  disabled={!selectedWorkspaceKey}
+                  title={selectedWorkspaceKey ? undefined : tr("memories.newDisabled")}
+                >
+                  {tr("memories.new")}
+                </Button>
+                {!selectedWorkspaceKey && (
+                  <span className="memory-empty-hint">{tr("memories.newDisabled")}</span>
+                )}
+              </>
             )}
           </EmptyState>
         )}
-      </section>
+          </section>
+        </div>
+      </div>
       {editorOpen && (
         <MemoryEditorDialog
           key={editing?.id ?? "new"}
           open
           memory={editing}
+          workspaceKey={selectedWorkspaceKey}
           onClose={() => setEditorOpen(false)}
-          onSaved={() => void load().catch(console.error)}
+          onSaved={() => void load(selectedWorkspaceKey).catch(console.error)}
           notify={notify}
         />
       )}

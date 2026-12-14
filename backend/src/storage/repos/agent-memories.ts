@@ -1,5 +1,6 @@
 import { currentClient } from "../client.js";
 import { newId, nowIso } from "../../ids.js";
+import type { AgentMemoryKind } from "../../memory/types.js";
 
 export interface AgentMemoryRecord {
   id: string;
@@ -8,6 +9,7 @@ export interface AgentMemoryRecord {
   title: string;
   content: string;
   source: string;
+  kind: AgentMemoryKind;
   sessionId: string | null;
   runId: string | null;
   importance: number;
@@ -17,10 +19,17 @@ export interface AgentMemoryRecord {
   updatedAt: string;
 }
 
-type MemoryRow = AgentMemoryRecord;
+type MemoryRow = Omit<AgentMemoryRecord, "kind"> & { kind: string };
+
+export interface WorkspaceSummary {
+  workspaceKey: string;
+  count: number;
+}
 
 function mapRow(row: MemoryRow): AgentMemoryRecord {
-  return { ...row };
+  const kind: AgentMemoryKind =
+    row.kind === "decision" || row.kind === "pitfall" ? row.kind : "fact";
+  return { ...row, kind };
 }
 
 export class AgentMemoryRepo {
@@ -30,6 +39,7 @@ export class AgentMemoryRepo {
     title: string;
     content: string;
     source: string;
+    kind?: AgentMemoryKind;
     sessionId?: string | null;
     runId?: string | null;
     importance: number;
@@ -47,6 +57,7 @@ export class AgentMemoryRepo {
         title: input.title,
         content: input.content,
         source: input.source,
+        kind: input.kind ?? "fact",
         sessionId: input.sessionId ?? null,
         runId: input.runId ?? null,
         importance: input.importance,
@@ -59,6 +70,7 @@ export class AgentMemoryRepo {
         title: input.title,
         content: input.content,
         source: input.source,
+        kind: input.kind ?? "fact",
         sessionId: input.sessionId ?? null,
         runId: input.runId ?? null,
         importance: input.importance,
@@ -68,22 +80,46 @@ export class AgentMemoryRepo {
     return mapRow(row);
   }
 
-  async listCandidates(workspaceKey: string, limit: number): Promise<AgentMemoryRecord[]> {
+  async listCandidates(
+    workspaceKey: string,
+    limit: number,
+    kind?: AgentMemoryKind,
+  ): Promise<AgentMemoryRecord[]> {
     const rows = await currentClient().agentMemory.findMany({
-      where: { workspaceKey },
+      where: { workspaceKey, ...(kind ? { kind } : {}) },
       orderBy: [{ importance: "desc" }, { updatedAt: "desc" }],
       take: limit,
     });
     return rows.map(mapRow);
   }
 
-  async listAll(workspaceKey: string, limit: number): Promise<AgentMemoryRecord[]> {
+  async listAll(
+    workspaceKey: string,
+    limit: number,
+    kind?: AgentMemoryKind,
+  ): Promise<AgentMemoryRecord[]> {
     const rows = await currentClient().agentMemory.findMany({
-      where: { workspaceKey },
+      where: { workspaceKey, ...(kind ? { kind } : {}) },
       orderBy: [{ importance: "desc" }, { updatedAt: "desc" }],
       take: limit,
     });
     return rows.map(mapRow);
+  }
+
+  async listWorkspaces(): Promise<WorkspaceSummary[]> {
+    const groups = await currentClient().agentMemory.groupBy({
+      by: ["workspaceKey"],
+      _count: { _all: true },
+    });
+    return groups
+      .map((group) => ({
+        workspaceKey: group.workspaceKey,
+        count: group._count._all,
+      }))
+      .sort(
+        (a, b) =>
+          b.count - a.count || a.workspaceKey.localeCompare(b.workspaceKey),
+      );
   }
 
   async getById(workspaceKey: string, id: string): Promise<AgentMemoryRecord | null> {

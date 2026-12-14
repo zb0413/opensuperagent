@@ -36,11 +36,12 @@ import type { AgentMemoryService } from "../memory/service.js";
 import type { McpClientManager } from "../mcp/index.js";
 import {
   MEMORY_CHAT_TOOLS,
-  executeMemoryTool,
   isMemoryTool,
   sanitizeMemoryToolArgs,
   sanitizeMemoryToolResult,
 } from "../memory/tools.js";
+import { createMemoryExtension } from "../memory/pi-extension.js";
+import { createMemoryRuntimeHooks } from "../memory/runtime-hooks.js";
 import {
   createAgentOsOperations,
   createAgentOsPiTools,
@@ -214,6 +215,52 @@ export function createPiFacadeFactory(deps: {
     };
 
     const initialModel = resolveModel();
+    let activeRunId = "";
+    const memoryHooks = createMemoryRuntimeHooks({
+      service: deps.memory,
+      workspaceKey: workDir,
+      getRunId: () => activeRunId,
+    });
+    let startupMemoryBlock = "";
+    let yielded = false;
+    let toolTail: Promise<unknown> = Promise.resolve();
+    let aborted = false;
+    let llmCalls = 0;
+    let overBudget = false;
+    let abortRun = () => {};
+    const maxCalls = isAgent
+      ? (deps.maxCalls?.("router") ?? DEFAULT_ROUTER_MAX_CALLS)
+      : (deps.maxCalls?.("worker", definition) ?? DEFAULT_WORKER_MAX_CALLS);
+
+    function guardTool(tool: ToolDefinition) {
+      const execute = tool.execute;
+      tool.execute = (...args) => {
+        const runId = activeRunId;
+        const execution = toolTail.then(async () => {
+          args[2]?.throwIfAborted();
+          if (runId !== activeRunId) throw new Error("Tool belongs to an earlier Run");
+          if (
+            !runId ||
+            yielded ||
+            (await deps.store.runs.get(runId))?.status !== "submitted"
+          )
+            throw new Error("Run is no longer active");
+          if (!isAgent && deps.store.tasks.isTerminal((await deps.store.tasks.get(owner))!.status))
+            throw new Error("Task is closed");
+          const invalid = validateToolArguments(args[1], tool.parameters as Record<string, unknown>);
+          if (invalid) throw new Error(`Invalid tool arguments: ${invalid}`);
+          const result = await execute(...args);
+          if (!yielded && llmCalls >= maxCalls) {
+            overBudget = true;
+            queueMicrotask(abortRun);
+          }
+          return result;
+        });
+        toolTail = execution.catch(() => undefined);
+        return execution as ReturnType<ToolDefinition["execute"]>;
+      };
+    }
+
     const settingsManager = coding.SettingsManager.inMemory({
       cacheWarming: "off",
     });
@@ -235,8 +282,24 @@ export function createPiFacadeFactory(deps: {
       noThemes: true,
       noContextFiles: true,
       systemPrompt: systemPrompt ?? "",
-      systemPromptOverride: (base) => dynamicSystemPrompt || base,
       skillsOverride: () => skills,
+      extensionFactories: [
+        (pi) => {
+          pi.on("before_agent_start", async (event) =>
+            dynamicSystemPrompt && dynamicSystemPrompt !== event.systemPrompt
+              ? { systemPrompt: dynamicSystemPrompt }
+              : undefined,
+          );
+        },
+        createMemoryExtension({
+          service: deps.memory,
+          workspaceKey: workDir,
+          sessionId: session.id,
+          getRunId: () => activeRunId,
+          guardTool,
+          getStartupBlock: () => startupMemoryBlock,
+        }),
+      ],
     });
     await loader.reload();
 
@@ -254,22 +317,12 @@ export function createPiFacadeFactory(deps: {
       ? createAgentOsPiTools({ cwd: workDir, operations, allowShell })
       : [];
 
-    let activeRunId = "";
-    let yielded = false;
-    let toolTail: Promise<unknown> = Promise.resolve();
-    let aborted = false;
-    let llmCalls = 0;
-    let overBudget = false;
-    const maxCalls = isAgent
-      ? (deps.maxCalls?.("router") ?? DEFAULT_ROUTER_MAX_CALLS)
-      : (deps.maxCalls?.("worker", definition) ?? DEFAULT_WORKER_MAX_CALLS);
     const chatTools = [
       ...(isRouter
         ? ROUTER_CHAT_TOOLS
         : isWatchdog
           ? WATCHDOG_CHAT_TOOLS
           : []),
-      ...MEMORY_CHAT_TOOLS,
     ];
 
     const controlTools: ToolDefinition[] = chatTools.map((tool) =>
@@ -281,16 +334,6 @@ export function createPiFacadeFactory(deps: {
         promptSnippet: tool.function.description,
         async execute(toolCallId: ToolExecuteArgs[0], params: ToolExecuteArgs[1]) {
           const args = (params ?? {}) as Record<string, unknown>;
-          if (isMemoryTool(tool.function.name)) {
-            return await executeMemoryTool({
-              name: tool.function.name,
-              args,
-              service: deps.memory,
-              workspaceKey: workDir,
-              sessionId: session.id,
-              runId: activeRunId,
-            });
-          }
           const result = await executeRouterTool({
             tools: deps.routerTools,
             store: deps.store,
@@ -384,38 +427,11 @@ export function createPiFacadeFactory(deps: {
     const toolNames = [
       ...piToolNames,
       ...controlTools.map((tool) => tool.name),
+      ...MEMORY_CHAT_TOOLS.map((tool) => tool.function.name),
       ...mcpTools.map((tool) => tool.name),
       ...(submitTool ? [submitTool.name] : []),
     ];
 
-    function guardTool(tool: ToolDefinition) {
-      const execute = tool.execute;
-      tool.execute = (...args) => {
-        const runId = activeRunId;
-        const execution = toolTail.then(async () => {
-          args[2]?.throwIfAborted();
-          if (runId !== activeRunId) throw new Error("Tool belongs to an earlier Run");
-          if (
-            !runId ||
-            yielded ||
-            (await deps.store.runs.get(runId))?.status !== "submitted"
-          )
-            throw new Error("Run is no longer active");
-          if (!isAgent && deps.store.tasks.isTerminal((await deps.store.tasks.get(owner))!.status))
-            throw new Error("Task is closed");
-          const invalid = validateToolArguments(args[1], tool.parameters as Record<string, unknown>);
-          if (invalid) throw new Error(`Invalid tool arguments: ${invalid}`);
-          const result = await execute(...args);
-          if (!yielded && llmCalls >= maxCalls) {
-            overBudget = true;
-            queueMicrotask(() => void agentSession.abort());
-          }
-          return result;
-        });
-        toolTail = execution.catch(() => undefined);
-        return execution as ReturnType<ToolDefinition["execute"]>;
-      };
-    }
     controlTools.forEach(guardTool);
     agentOsTools.forEach(guardTool);
     mcpTools.forEach(guardTool);
@@ -439,6 +455,7 @@ export function createPiFacadeFactory(deps: {
       settingsManager,
     });
     agentSession.agent.toolExecution = "sequential";
+    abortRun = () => void agentSession.abort();
 
     if (definition) {
       const previousGuard = agentSession.agent.beforeToolCall;
@@ -487,6 +504,7 @@ export function createPiFacadeFactory(deps: {
         }
         case "tool_execution_end": {
           const toolName = String(e.toolName ?? "tool");
+          const runId = activeRunId;
           const result = e.result;
           const rawResult =
             (result as { details?: { result?: unknown } })?.details?.result ?? result;
@@ -505,6 +523,15 @@ export function createPiFacadeFactory(deps: {
               result: logged,
             },
           });
+          if (e.isError && runId && !yielded && !aborted) {
+            void memoryHooks
+              .onToolError({ toolName, errorText: redact(summarize(rawResult)), runId })
+              .then((block) => {
+                if (block && activeRunId === runId && !yielded && !aborted)
+                  void agentSession.steer(block);
+              })
+              .catch(() => undefined);
+          }
           break;
         }
       }
@@ -521,19 +548,15 @@ export function createPiFacadeFactory(deps: {
         llmCalls = 0;
         overBudget = false;
         activeRunId = active.id;
+        memoryHooks.beginRun(active.id);
         const runModel = resolveModel();
         await agentSession.setModel(runModel, {});
         const basePrompt =
           isRouter && deps.routerSystemPrompt
             ? await deps.routerSystemPrompt()
             : (systemPrompt ?? "");
-        const memoryBlock = await deps.memory.buildPromptBlock({
-          workspaceKey: workDir,
-        });
-        dynamicSystemPrompt = memoryBlock
-          ? `${basePrompt}\n\n${memoryBlock}`.trim()
-          : basePrompt;
-        await loader.reload();
+        dynamicSystemPrompt = basePrompt;
+        startupMemoryBlock = await memoryHooks.buildStartupBlock();
         agentSession.setActiveToolsByName(toolNames);
         deps.events.emit({
           scope: owner,

@@ -6,7 +6,13 @@ import { pizzaHarness, submitResultCall } from "./helpers/pizza.js";
 import { currentClient } from "../src/storage/client.js";
 
 const cli = (command: string) => ({ name: "cli", args: { command } });
-const memoryTools = new Set(["memory_save", "memory_recall", "memory_delete"]);
+const memoryTools = new Set([
+  "memory_save",
+  "memory_recall",
+  "memory_delete",
+  "memory_decision_save",
+  "memory_pitfall_save",
+]);
 const modelToolNames = (tools: { function: { name: string } }[]) =>
   tools.map((tool) => tool.function.name).filter((name) => !memoryTools.has(name));
 const results = async (h: Awaited<ReturnType<typeof pizzaHarness>>, id: string) =>

@@ -321,6 +321,7 @@ exports.Prisma.AgentMemoryScalarFieldEnum = {
   title: 'title',
   content: 'content',
   source: 'source',
+  kind: 'kind',
   sessionId: 'sessionId',
   runId: 'runId',
   importance: 'importance',

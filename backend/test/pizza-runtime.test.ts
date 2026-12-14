@@ -318,10 +318,17 @@ it("persists memory tool calls and injects workspace memories", async () => {
       source: "test",
       importance: 7,
     });
+    await memory.saveDecision({
+      workspaceKey: task.workspacePath,
+      topic: "runtime",
+      decision: "Pizza keeps the staging URL",
+    });
 
     await h.app.workerLoop.tick(id);
     const names = h.requests[0].tools.map((t: any) => t.function.name);
     assert.ok(names.includes("memory_save"));
+    assert.ok(names.includes("memory_decision_save"));
+    assert.ok(names.includes("memory_pitfall_save"));
     assert.equal(
       (
         await h.app.store.agentMemories.getByKey(
@@ -333,6 +340,8 @@ it("persists memory tool calls and injects workspace memories", async () => {
     );
     assert.match(JSON.stringify(h.requests[0].messages), /Seeded workspace fact/);
     assert.match(JSON.stringify(h.requests[0].messages), /Workspace memory/);
+    assert.match(JSON.stringify(h.requests[0].messages), /## Active decisions/);
+    assert.match(JSON.stringify(h.requests[0].messages), /Pizza keeps the staging URL/);
   } finally {
     await h.close();
   }
@@ -352,7 +361,7 @@ it("rejects invalid native CLI arguments before writes and only exposes native C
     assert.deepEqual(
       names.filter(
         (name: string) =>
-          !["memory_save", "memory_recall", "memory_delete"].includes(name),
+          !name.startsWith("memory_"),
       ),
       ["cli"],
     );

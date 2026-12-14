@@ -278,6 +278,7 @@ model AgentMemory {
   title       String
   content     String
   source      String
+  kind        String  @default("fact")
   sessionId   String? @map("session_id")
   runId       String? @map("run_id")
   importance  Int     @default(5)
@@ -289,5 +290,6 @@ model AgentMemory {
   @@unique([workspaceKey, key], map: "agent_memories_workspace_key")
   @@index([workspaceKey, updatedAt(sort: Desc)], map: "agent_memories_workspace_updated")
   @@index([workspaceKey, importance, updatedAt(sort: Desc)], map: "agent_memories_workspace_rank")
+  @@index([workspaceKey, kind, updatedAt(sort: Desc)], map: "agent_memories_workspace_kind")
   @@map("agent_memories")
 }

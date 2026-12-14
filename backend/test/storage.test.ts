@@ -86,6 +86,42 @@ describe("storage + routing", () => {
     }
   });
 
+  it("aggregates agent memories by workspace", async () => {
+    const h = await temporaryStore();
+    try {
+      await h.store.agentMemories.save({
+        workspaceKey: "workspace-a",
+        key: "one",
+        title: "One",
+        content: "First fact",
+        source: "test",
+        importance: 5,
+      });
+      await h.store.agentMemories.save({
+        workspaceKey: "workspace-a",
+        key: "two",
+        title: "Two",
+        content: "Second fact",
+        source: "test",
+        importance: 5,
+      });
+      await h.store.agentMemories.save({
+        workspaceKey: "workspace-b",
+        key: "one",
+        title: "Other",
+        content: "Other fact",
+        source: "test",
+        importance: 5,
+      });
+      assert.deepEqual(await h.store.agentMemories.listWorkspaces(), [
+        { workspaceKey: "workspace-a", count: 2 },
+        { workspaceKey: "workspace-b", count: 1 },
+      ]);
+    } finally {
+      await h.close();
+    }
+  });
+
   it("rejects obsolete tools on catalog definitions", async () => {
     const h = await temporaryStore();
     try {

@@ -12,6 +12,14 @@ function memoryRows(page: Page) {
   return page.locator(".memory-table .memory-row:not(.memory-row-head)");
 }
 
+function workspaceItems(page: Page) {
+  return page.locator(".memory-workspace-item");
+}
+
+async function selectWorkspace(page: Page, label: string) {
+  await page.locator(".memory-workspace-item", { hasText: label }).click();
+}
+
 test("navigates to memory management from the sidebar", async ({ page }) => {
   await page.goto("/#overview");
   await page.getByRole("link", { name: "Memory" }).click();
@@ -19,7 +27,10 @@ test("navigates to memory management from the sidebar", async ({ page }) => {
   await expect(
     page.getByRole("heading", { level: 1, name: "Remember what matters." }),
   ).toBeVisible();
-  await expect(memoryRows(page)).toHaveCount(2);
+  await expect(workspaceItems(page)).toHaveCount(2);
+  await expect(workspaceItems(page).first()).toHaveClass(/active/);
+  await expect(memoryRows(page)).toHaveCount(1);
+  await expect(memoryRows(page).first()).toContainText("Deploy target");
   await expect(page.locator(".memory-stats .stat")).toHaveCount(3);
 });
 
@@ -36,7 +47,17 @@ test("filters memories by keyword and shows an empty state", async ({ page }) =>
   ).toBeVisible();
 });
 
-test("creates a memory and validates required fields", async ({ page }) => {
+test("switches workspaces from the sidebar", async ({ page }) => {
+  await openMemories(page);
+  await expect(memoryRows(page).first()).toContainText("Deploy target");
+  await selectWorkspace(page, "second");
+  await expect(workspaceItems(page).nth(1)).toHaveClass(/active/);
+  await expect(memoryRows(page)).toHaveCount(1);
+  await expect(memoryRows(page).first()).toContainText("Review style");
+  await expect(memoryRows(page).first()).not.toContainText("Deploy target");
+});
+
+test("creates a memory in the selected workspace and validates fields", async ({ page }) => {
   await openMemories(page);
   await page.getByRole("button", { name: "New memory" }).first().click();
 
@@ -65,15 +86,18 @@ test("creates a memory and validates required fields", async ({ page }) => {
     title: "Session timeout",
     content: "Idle sessions expire after 30 minutes",
     importance: 7,
+    workspaceKey: "/workspace/e2e",
   });
   await expect(page.locator(".toast")).toContainText("Memory created");
+  await expect(memoryRows(page)).toHaveCount(2);
   await expect(
     memoryRows(page).filter({ hasText: "Session timeout" }),
   ).toBeVisible();
 });
 
-test("edits an existing memory", async ({ page }) => {
+test("edits an existing memory in its workspace", async ({ page }) => {
   await openMemories(page);
+  await selectWorkspace(page, "second");
   const row = memoryRows(page).filter({ hasText: "Review style" });
   await row.getByRole("button", { name: "Edit memory" }).click();
 
@@ -95,6 +119,7 @@ test("edits an existing memory", async ({ page }) => {
     title: "Review preferences",
     content: "Prefer small pull requests with a focused summary",
     importance: 9,
+    workspaceKey: "/workspace/second",
   });
   await expect(page.locator(".toast")).toContainText("Memory updated");
   await expect(
@@ -102,18 +127,30 @@ test("edits an existing memory", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("deletes a memory after confirmation", async ({ page }) => {
+test("deletes memories and disables creation when no workspace remains", async ({ page }) => {
   await openMemories(page);
-  const row = memoryRows(page).filter({ hasText: "Review style" });
+  await selectWorkspace(page, "second");
   const request = page.waitForRequest(
     (req) =>
       req.url().includes("/api/memories/memory-e2e-0002") &&
       req.method() === "DELETE",
   );
   page.once("dialog", (dialog) => void dialog.accept());
-  await row.getByRole("button", { name: "Delete memory" }).click();
+  await memoryRows(page)
+    .filter({ hasText: "Review style" })
+    .getByRole("button", { name: "Delete memory" })
+    .click();
 
-  await request;
+  const deleted = await request;
+  expect(deleted.url()).toContain("workspaceKey=%2Fworkspace%2Fsecond");
   await expect(page.locator(".toast")).toContainText("Memory deleted");
-  await expect(memoryRows(page)).toHaveCount(1);
+  await expect(workspaceItems(page)).toHaveCount(1);
+
+  page.once("dialog", (dialog) => void dialog.accept());
+  await memoryRows(page)
+    .filter({ hasText: "Deploy target" })
+    .getByRole("button", { name: "Delete memory" })
+    .click();
+  await expect(workspaceItems(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New memory" }).first()).toBeDisabled();
 });

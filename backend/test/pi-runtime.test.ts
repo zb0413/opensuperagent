@@ -98,13 +98,19 @@ describe("Pi agent type", () => {
     try {
       const id = await h.task();
       const task = (await h.app.store.tasks.get(id))!;
-      await new AgentMemoryService(h.app.store.agentMemories).save({
+      const memory = new AgentMemoryService(h.app.store.agentMemories);
+      await memory.save({
         workspaceKey: task.workspacePath,
         key: "pi.memory",
         title: "Pi memory",
         content: "Pi workspace remembers the staging URL",
         source: "test",
         importance: 8,
+      });
+      await memory.saveDecision({
+        workspaceKey: task.workspacePath,
+        topic: "runtime",
+        decision: "Pi keeps the staging URL",
       });
 
       await h.app.workerLoop.tick(id);
@@ -115,6 +121,24 @@ describe("Pi agent type", () => {
       assert.ok(toolNames.includes("memory_save"));
       assert.ok(toolNames.includes("memory_recall"));
       assert.ok(toolNames.includes("memory_delete"));
+      assert.ok(toolNames.includes("memory_decision_save"));
+      assert.ok(toolNames.includes("memory_pitfall_save"));
+      assert.match(
+        JSON.stringify(h.requests[0].messages),
+        /## Active decisions/,
+      );
+      assert.match(
+        JSON.stringify(h.requests[0].messages),
+        /Pi keeps the staging URL/,
+      );
+      assert.match(
+        JSON.stringify(h.requests[0].messages),
+        /Use memory_recall at the start of a task/,
+      );
+      assert.match(
+        JSON.stringify(h.requests[0].messages),
+        /Use memory_save when the user confirms/,
+      );
       assert.match(
         JSON.stringify(h.requests[0].messages),
         /Pi workspace remembers the staging URL/,

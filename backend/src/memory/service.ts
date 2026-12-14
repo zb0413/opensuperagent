@@ -2,8 +2,25 @@ import { newId } from "../ids.js";
 import {
   AgentMemoryRepo,
   type AgentMemoryRecord,
+  type WorkspaceSummary,
 } from "../storage/repos/agent-memories.js";
 import { normalizeWorkspaceKey } from "./workspace.js";
+import type {
+  AgentMemoryKind,
+  PitfallQuery,
+  SaveDecisionInput,
+  SavePitfallInput,
+} from "./types.js";
+import {
+  buildDecisionBlock as buildDecisionBlockFrom,
+  DECISION_LIMITS,
+} from "./decision-memory.js";
+import {
+  buildPitfallBlock as buildPitfallBlockFrom,
+  errorFingerprint,
+  PITFALL_LIMITS,
+  rankPitfalls,
+} from "./pitfall-memory.js";
 
 export const MEMORY_LIMITS = {
   maxMemoriesPerWorkspace: 200,
@@ -23,6 +40,7 @@ export interface SaveMemoryInput {
   title?: string;
   content: string;
   source?: string;
+  kind?: AgentMemoryKind;
   sessionId?: string;
   runId?: string;
   importance?: number;
@@ -31,8 +49,15 @@ export interface SaveMemoryInput {
 export interface RecallMemoryInput {
   workspaceKey: string;
   query?: string;
+  kind?: AgentMemoryKind;
   limit?: number;
   trackUsage?: boolean;
+}
+
+export interface DecisionBlockInput {
+  workspaceKey: string;
+  limit?: number;
+  maxChars?: number;
 }
 
 export interface PromptMemoryInput {
@@ -90,7 +115,20 @@ function score(record: AgentMemoryRecord, terms: string[], haystack: string): nu
   return matched * 6 + record.importance * 2 + recency + Math.min(record.useCount, 20) * 0.5;
 }
 
+function normalizeKind(value: AgentMemoryKind | undefined): AgentMemoryKind {
+  if (!value) return "fact";
+  if (value === "fact" || value === "decision" || value === "pitfall") return value;
+  throw new MemoryError("Invalid memory kind.", 400);
+}
+
+function prefixedKey(kind: AgentMemoryKind, key: string): string {
+  if (kind === "fact" || key.startsWith(`${kind}:`)) return key;
+  return `${kind}:${key}`;
+}
+
 export class AgentMemoryService {
+  private readonly decisionBlockCache = new Map<string, string>();
+
   constructor(
     private readonly repo: AgentMemoryRepo = new AgentMemoryRepo(),
     private readonly redact: (message: string) => string = (message) => message,
@@ -113,6 +151,10 @@ export class AgentMemoryService {
     }));
   }
 
+  async listWorkspaces(): Promise<WorkspaceSummary[]> {
+    return this.repo.listWorkspaces();
+  }
+
   async save(input: SaveMemoryInput): Promise<AgentMemoryRecord> {
     const workspaceKey = this.resolveWorkspaceKey(input.workspaceKey);
     const content = this.redact(
@@ -124,7 +166,9 @@ export class AgentMemoryService {
       cleanText(input.title, MEMORY_LIMITS.maxTitleChars) ||
         content.slice(0, MEMORY_LIMITS.maxTitleChars),
     );
-    const key = cleanText(input.key, MEMORY_LIMITS.maxKeyChars) || newId("mem");
+    const kind = normalizeKind(input.kind);
+    const keyBudget = MEMORY_LIMITS.maxKeyChars - (kind === "fact" ? 0 : kind.length + 1);
+    const key = prefixedKey(kind, cleanText(input.key, keyBudget) || newId("mem"));
     const importance = clamp(input.importance ?? 5, 0, 10);
 
     const record = await this.repo.save({
@@ -133,17 +177,22 @@ export class AgentMemoryService {
       title,
       content,
       source: cleanText(input.source, 80) || "agent",
+      kind,
       sessionId: input.sessionId ?? null,
       runId: input.runId ?? null,
       importance,
     });
     await this.repo.prune(workspaceKey, MEMORY_LIMITS.maxMemoriesPerWorkspace);
+    this.decisionBlockCache.delete(workspaceKey);
     return record;
   }
 
   async create(input: SaveMemoryInput): Promise<AgentMemoryRecord> {
     const workspaceKey = this.resolveWorkspaceKey(input.workspaceKey);
-    const key = cleanText(input.key, MEMORY_LIMITS.maxKeyChars);
+    const kind = normalizeKind(input.kind);
+    const keyBudget = MEMORY_LIMITS.maxKeyChars - (kind === "fact" ? 0 : kind.length + 1);
+    const rawKey = cleanText(input.key, keyBudget);
+    const key = rawKey ? prefixedKey(kind, rawKey) : "";
     if (key && (await this.repo.getByKey(workspaceKey, key))) {
       throw new MemoryError("Memory key already exists.", 409);
     }
@@ -186,6 +235,7 @@ export class AgentMemoryService {
       content,
       importance,
     });
+    this.decisionBlockCache.delete(workspaceKey);
     return record
       ? {
           ...record,
@@ -201,6 +251,7 @@ export class AgentMemoryService {
     const candidates = await this.repo.listCandidates(
       workspaceKey,
       MEMORY_LIMITS.maxCandidates,
+      input.kind === undefined ? undefined : normalizeKind(input.kind),
     );
     const terms = (input.query ?? "")
       .toLowerCase()
@@ -263,14 +314,120 @@ export class AgentMemoryService {
     return lines.length > 2 ? lines.join("\n") : "";
   }
 
+  async saveDecision(input: SaveDecisionInput): Promise<AgentMemoryRecord> {
+    const decision = cleanText(input.decision, MEMORY_LIMITS.maxContentChars);
+    if (!decision) throw new MemoryError("Decision is required.", 400);
+    const topic = cleanText(input.topic, 80) || cleanText(decision, 40);
+    const rationale = cleanText(input.rationale, MEMORY_LIMITS.maxContentChars);
+    const content = [decision, rationale ? `Rationale: ${rationale}` : ""]
+      .filter(Boolean)
+      .join("\n");
+    return this.save({
+      workspaceKey: input.workspaceKey,
+      key: input.key ?? topic,
+      title: topic,
+      content,
+      kind: "decision",
+      source: cleanText(input.source, 80) || "agent-decision",
+      sessionId: input.sessionId,
+      runId: input.runId,
+      importance: input.importance ?? 8,
+    });
+  }
+
+  async buildDecisionBlock(input: DecisionBlockInput): Promise<string> {
+    const workspaceKey = this.resolveWorkspaceKey(input.workspaceKey);
+    const useCache = input.limit === undefined && input.maxChars === undefined;
+    const cached = useCache ? this.decisionBlockCache.get(workspaceKey) : undefined;
+    if (cached !== undefined) return cached;
+
+    const records = await this.repo.listCandidates(
+      workspaceKey,
+      MEMORY_LIMITS.maxCandidates,
+      "decision",
+    );
+    const block = buildDecisionBlockFrom(
+      records.map((record) => ({
+        ...record,
+        title: this.redact(record.title),
+        content: this.redact(record.content),
+      })),
+      {
+        limit: input.limit ?? DECISION_LIMITS.defaultDecisions,
+        maxChars: input.maxChars ?? DECISION_LIMITS.defaultBlockChars,
+      },
+    );
+    if (block && useCache) this.decisionBlockCache.set(workspaceKey, block);
+    return block;
+  }
+
+  async savePitfall(input: SavePitfallInput): Promise<AgentMemoryRecord> {
+    const error = cleanText(input.error, 1200);
+    const resolution = cleanText(input.resolution, 2600);
+    if (!error || !resolution)
+      throw new MemoryError("Pitfall error and resolution are required.", 400);
+    const toolName = cleanText(input.toolName, 40)
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, "-");
+    const key = input.key ?? `${toolName || "general"}:${errorFingerprint(error, toolName)}`;
+    const title = `${error.slice(0, 120)}${toolName ? ` (${toolName})` : ""}`;
+    const content = `Error: ${error}\nResolution: ${resolution}`;
+    return this.save({
+      workspaceKey: input.workspaceKey,
+      key,
+      title,
+      content,
+      kind: "pitfall",
+      source: cleanText(input.source, 80) || "agent-pitfall",
+      sessionId: input.sessionId,
+      runId: input.runId,
+      importance: input.importance ?? 7,
+    });
+  }
+
+  async recallPitfalls(input: PitfallQuery): Promise<AgentMemoryRecord[]> {
+    const workspaceKey = this.resolveWorkspaceKey(input.workspaceKey);
+    const limit = clamp(
+      input.limit ?? PITFALL_LIMITS.defaultPitfalls,
+      1,
+      PITFALL_LIMITS.maxPitfalls,
+    );
+    const candidates = await this.repo.listCandidates(
+      workspaceKey,
+      MEMORY_LIMITS.maxCandidates,
+      "pitfall",
+    );
+    const ranked = rankPitfalls(candidates, {
+      error: input.error,
+      toolName: input.toolName,
+      limit,
+    });
+    if (input.trackUsage) await this.repo.touch(ranked.map((record) => record.id));
+    return ranked.map((record) => ({
+      ...record,
+      title: this.redact(record.title),
+      content: this.redact(record.content),
+    }));
+  }
+
+  async buildPitfallBlock(input: PitfallQuery): Promise<string> {
+    const records = await this.recallPitfalls({ ...input, trackUsage: false });
+    return buildPitfallBlockFrom(records, {
+      error: input.error,
+      toolName: input.toolName,
+      limit: input.limit,
+      maxChars: input.maxChars,
+    });
+  }
+
   async remove(input: DeleteMemoryInput): Promise<boolean> {
     const workspaceKey = this.resolveWorkspaceKey(input.workspaceKey);
-    if (input.id?.trim()) {
-      return this.repo.deleteById(workspaceKey, input.id.trim());
-    }
-    if (input.key?.trim()) {
-      return this.repo.deleteByKey(workspaceKey, input.key.trim());
-    }
-    return false;
+    const deleted = input.id?.trim()
+      ? await this.repo.deleteById(workspaceKey, input.id.trim())
+      : input.key?.trim()
+        ? await this.repo.deleteByKey(workspaceKey, input.key.trim())
+        : false;
+    if (deleted) this.decisionBlockCache.delete(workspaceKey);
+    return deleted;
   }
 }

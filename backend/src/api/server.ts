@@ -766,7 +766,14 @@ export class ApiServer {
       }
 
       if (req.method === "GET" && path === "/api/memories") {
-        return json(res, 200, { memories: await this.app.memory.list() });
+        const workspaceKey = this.app.memory.resolveWorkspaceKey(
+          url.searchParams.get("workspaceKey") ?? undefined,
+        );
+        return json(res, 200, {
+          workspaces: await this.app.memory.listWorkspaces(),
+          workspaceKey,
+          memories: await this.app.memory.list({ workspaceKey }),
+        });
       }
 
       if (req.method === "POST" && path === "/api/memories") {
@@ -775,12 +782,25 @@ export class ApiServer {
         const content = String(body.content ?? "").trim();
         if (!key || !content)
           throw new HttpError(400, "key and content required");
+        const rawKind = body.kind === undefined ? undefined : String(body.kind);
+        if (
+          rawKind !== undefined &&
+          rawKind !== "fact" &&
+          rawKind !== "decision" &&
+          rawKind !== "pitfall"
+        )
+          throw new HttpError(400, "kind must be fact, decision or pitfall");
         const memory = await this.app.memory.create({
-          workspaceKey: this.app.memory.resolveWorkspaceKey(),
+          workspaceKey: this.app.memory.resolveWorkspaceKey(
+            body.workspaceKey === undefined
+              ? undefined
+              : String(body.workspaceKey),
+          ),
           key,
           title: body.title === undefined ? undefined : String(body.title),
           content,
           source: "console",
+          kind: rawKind,
           importance: Number(body.importance ?? 5),
         });
         return json(res, 201, { memory });
@@ -801,7 +821,11 @@ export class ApiServer {
         if (body.importance !== undefined)
           patch.importance = Number(body.importance);
         const memory = await this.app.memory.update({
-          workspaceKey: this.app.memory.resolveWorkspaceKey(),
+          workspaceKey: this.app.memory.resolveWorkspaceKey(
+            body.workspaceKey === undefined
+              ? undefined
+              : String(body.workspaceKey),
+          ),
           id: decodeURIComponent(memoryItem[1]!),
           ...patch,
         });
@@ -810,7 +834,9 @@ export class ApiServer {
       }
       if (memoryItem && req.method === "DELETE") {
         const removed = await this.app.memory.remove({
-          workspaceKey: this.app.memory.resolveWorkspaceKey(),
+          workspaceKey: this.app.memory.resolveWorkspaceKey(
+            url.searchParams.get("workspaceKey") ?? undefined,
+          ),
           id: decodeURIComponent(memoryItem[1]!),
         });
         if (!removed) return json(res, 404, { error: "not found" });

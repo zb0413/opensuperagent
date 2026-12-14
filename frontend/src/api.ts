@@ -381,8 +381,11 @@ export interface ScheduleView {
   updatedAt: string;
 }
 
+export type MemoryKind = "fact" | "decision" | "pitfall";
+
 export interface MemoryView {
   id: string;
+  kind?: MemoryKind;
   workspaceKey: string;
   key: string;
   title: string;
@@ -397,11 +400,24 @@ export interface MemoryView {
   updatedAt: string;
 }
 
+export interface MemoryWorkspaceView {
+  workspaceKey: string;
+  count: number;
+}
+
+export interface MemoriesResponse {
+  workspaces: MemoryWorkspaceView[];
+  workspaceKey: string | null;
+  memories: MemoryView[];
+}
+
 export interface MemoryInput {
   key: string;
   title: string;
   content: string;
   importance: number;
+  kind?: MemoryKind;
+  workspaceKey?: string;
 }
 
 export type ScheduleOccurrenceStatus =
@@ -703,7 +719,12 @@ export const api = {
     req<{ ok: boolean }>(`/api/schedules/${encodeURIComponent(id)}`, {
       method: "DELETE",
     }),
-  memories: () => req<{ memories: MemoryView[] }>("/api/memories"),
+  memories: (workspaceKey?: string) =>
+    req<MemoriesResponse>(
+      workspaceKey
+        ? `/api/memories?workspaceKey=${encodeURIComponent(workspaceKey)}`
+        : "/api/memories",
+    ),
   createMemory: (input: MemoryInput) =>
     req<{ memory: MemoryView }>("/api/memories", {
       method: "POST",
@@ -714,10 +735,15 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(input),
     }),
-  deleteMemory: (id: string) =>
-    req<{ ok: boolean }>(`/api/memories/${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    }),
+  deleteMemory: (id: string, workspaceKey?: string) =>
+    req<{ ok: boolean }>(
+      `/api/memories/${encodeURIComponent(id)}${
+        workspaceKey
+          ? `?workspaceKey=${encodeURIComponent(workspaceKey)}`
+          : ""
+      }`,
+      { method: "DELETE" },
+    ),
   calendarDay: (date: string, timeZone: string) =>
     req<CalendarDayResponse>(
       `/api/calendar?view=day&date=${encodeURIComponent(date)}&timeZone=${encodeURIComponent(timeZone)}`,
