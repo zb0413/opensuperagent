@@ -84,7 +84,7 @@ export async function pizzaHarness(
   config.worker.model = "worker-a";
   const create = async () => await App.create(config);
   const app = await create();
-  await importSeed(app.store, resolve("teams/seed"));
+  await importSeed(app.store, resolve("teams/developer"));
   const task = async (definition = "coding", objective = "Pizza verification") => {
     const trigger = (await app.submitConsole({ text: objective })).trigger;
     return (await app.routerTools.startTask({

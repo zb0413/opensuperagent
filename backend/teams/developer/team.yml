@@ -1,0 +1,11 @@
+active: true
+id: developer
+description: "开发团队：专注已确认需求对应的功能开发、缺陷修复、测试驱动、git 操作、项目文档维护与开发任务分解排队；新输入先由 triage 分诊，再按任务类型分派给对应 worker。需求由 requirements 团队提供，发布/监控/运维由 devops 团队负责。"
+triage: triage
+workers:
+  - backend
+  - coding
+  - docs
+  - frontend
+  - qa
+  - triage

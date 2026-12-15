@@ -1,5 +1,10 @@
-import type { AgentOwner, SandboxConfig } from "../config.js";
+import type {
+  AgentOwner,
+  ContextLimitsConfig,
+  SandboxConfig,
+} from "../config.js";
 import type { LlmConfig } from "../llm/types.js";
+import type { ModelCatalog } from "../llm/model-catalog.js";
 import type { AgentMemoryService } from "../memory/service.js";
 import type { McpClientManager } from "../mcp/index.js";
 import type { AgentType, WorkerDefinitionSpec } from "../types.js";
@@ -28,6 +33,9 @@ export interface AgentFactoryDeps {
   /** Shared MCP connections; optional so existing/test factories stay unchanged. */
   mcp?: McpClientManager;
   sandbox: SandboxConfig;
+  /** Probed model limits shared across agent runtimes. */
+  modelCatalog?: ModelCatalog;
+  contextLimits?: ContextLimitsConfig;
 }
 
 /** Select the agent runtime for a session. Both factories share one DI surface. */

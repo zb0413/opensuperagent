@@ -84,7 +84,7 @@ export async function piHarness(
   setFixtureTeams(config, FIXTURE_WORKS);
   configure?.(config);
   const app = await App.create(config, { legacyLlm: null });
-  await importSeed(app.store, resolve("teams/seed"));
+  await importSeed(app.store, resolve("teams/developer"));
   const coding = (await app.store.catalog.getDefinition("coding"))!;
   await app.store.catalog.upsertDefinition({ ...coding, agent_type: "pi" });
   await app.settings.saveProvider({

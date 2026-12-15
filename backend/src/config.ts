@@ -28,6 +28,36 @@ export const DEFAULT_ROUTER_MAX_CALLS = 16;
 export const DEFAULT_WORKER_MAX_CALLS = 40;
 export type AgentOwner = "router" | "worker" | "watchdog";
 
+/**
+ * Runtime context governance. Limits are probed from the model when available;
+ * these values tune estimation, compaction and overflow handling.
+ */
+export const ContextLimitsSchema = z.object({
+  /** Probe GET /models for real contextWindow/maxTokens at session creation. */
+  probeEnabled: z.boolean().default(true),
+  /** How long a successful probe is cached (ms). */
+  probeCacheTtlMs: z.number().int().positive().default(3_600_000),
+  /** Estimated tokens per character of prompt text (heuristic, not tokenization). */
+  tokensPerChar: z.number().min(0.05).max(4).default(0.35),
+  /** Ratio of estimated-used/contextWindow that triggers compaction. */
+  compactionThresholdRatio: z.number().min(0.1).max(1).default(0.8),
+  /** Behavior when the model reports stop_reason=length. */
+  onOverflow: z.enum(["error", "resume", "retry_trimmed"]).default("error"),
+  /** Reserved: rotate the SDK session after compaction (off by default). */
+  sessionRotation: z.boolean().default(false),
+}).prefault({});
+export type ContextLimitsConfig = z.infer<typeof ContextLimitsSchema>;
+
+/** Conservative defaults used when config is absent (e.g. test factories). */
+export const DEFAULT_CONTEXT_LIMITS: ContextLimitsConfig = {
+  probeEnabled: true,
+  probeCacheTtlMs: 3_600_000,
+  tokensPerChar: 0.35,
+  compactionThresholdRatio: 0.8,
+  onOverflow: "error",
+  sessionRotation: false,
+};
+
 export function defaultConfigDir(): string {
   return join(homedir(), ".opensuperagent");
 }
@@ -159,6 +189,8 @@ const ConfigSchema = z.object({
       redact: z.boolean().default(true),
     })
     .prefault({}),
+  // Runtime context limits/probing/compaction policy (see ContextLimitsSchema).
+  context_limits: ContextLimitsSchema,
   sources: z.array(SourceSchema).default([{ source: "console" }]),
   // Inbound channel settings used directly at runtime.
   connections: AdaptersSchema.optional(),

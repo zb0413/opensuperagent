@@ -96,6 +96,8 @@ interface RunView {
   status: string;
   createdAt: string;
   updatedAt: string;
+  inputTokens?: number | null;
+  outputTokens?: number | null;
   inputs: Array<{
     id: string;
     source: string;
@@ -515,7 +517,14 @@ export class ConsoleView {
     const records = await currentClient().run.findMany({
       where: { sessionId: session.id },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      select: { id: true, status: true, createdAt: true, updatedAt: true },
+      select: {
+        id: true,
+        status: true,
+        createdAt: true,
+        updatedAt: true,
+        inputTokens: true,
+        outputTokens: true,
+      },
     });
     return Promise.all(
       records.map(async (run) => ({

@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
+  DEFAULT_CONTEXT_LIMITS,
   DEFAULT_ROUTER_MAX_CALLS,
   DEFAULT_WORKER_MAX_CALLS,
   type AgentOwner,
@@ -11,13 +12,18 @@ import type { DataPaths } from "../paths.js";
 import type { RouterTools } from "../router/tools.js";
 import type { WorkerControls } from "../worker/controls.js";
 import type { EventBus } from "../events/bus.js";
-import type { LlmConfig } from "../llm/types.js";
+import type { LlmConfig, ModelLimits } from "../llm/types.js";
+import type { ContextLimitsConfig } from "../config.js";
+import type { ModelCatalog } from "../llm/model-catalog.js";
 import type {
   HandoffDirective,
   TaskQuestion,
   WorkerDefinitionSpec,
 } from "../types.js";
 import { mergeModelParams, modelSamplingParams } from "../llm/sampling.js";
+import { configLimits } from "../llm/model-catalog.js";
+import { ContextRun } from "../context/index.js";
+import type { ContextUsage } from "../context/index.js";
 import type { FacadeFactory, SessionFacadeHandle } from "./manager.js";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import {
@@ -145,6 +151,9 @@ export function createPiFacadeFactory(deps: {
   memory: AgentMemoryService;
   mcp?: McpClientManager;
   sandbox: SandboxConfig;
+  /** Probed model context limits; optional for backward-compatible test factories. */
+  modelCatalog?: ModelCatalog;
+  contextLimits?: ContextLimitsConfig;
 }): FacadeFactory {
   return async ({
     session,
@@ -181,15 +190,28 @@ export function createPiFacadeFactory(deps: {
       allowModelNetwork: false,
     });
 
-    const resolveModel = (): Model => {
-      const owner = isWatchdog ? "watchdog" : isRouter ? "router" : "worker";
+    const cfgOwner = isWatchdog ? "watchdog" : isRouter ? "router" : "worker";
+    const currentConfig = () => {
       const cfg = mergeModelParams(
         !isAgent && definition && deps.resolveWorkerDefinition
           ? deps.resolveWorkerDefinition(definition)
-          : deps.resolveModel(owner, modelName),
-        deps.modelParams?.(owner),
+          : deps.resolveModel(cfgOwner, modelName),
+        deps.modelParams?.(cfgOwner),
       );
       const modelId = isRouter || isWatchdog ? cfg.routerModel : cfg.workerModel;
+      return { cfg, modelId };
+    };
+    let activeLimits: ModelLimits | null = null;
+    const refreshLimits = async () => {
+      if (!deps.modelCatalog) {
+        activeLimits = null;
+        return;
+      }
+      const { cfg, modelId } = currentConfig();
+      activeLimits = await deps.modelCatalog.resolve(cfg, modelId);
+    };
+    const resolveModel = (): Model => {
+      const { cfg, modelId } = currentConfig();
       runtime.registerProvider(cfg.provider, {
         baseUrl: cfg.baseUrl,
         apiKey: cfg.apiKey || "unused",
@@ -203,8 +225,9 @@ export function createPiFacadeFactory(deps: {
             name: modelId,
             reasoning: false,
             input: ["text"],
-            contextWindow: cfg.contextWindow ?? 128000,
-            maxTokens: cfg.maxTokens ?? 8192,
+            contextWindow:
+              activeLimits?.contextWindow ?? cfg.contextWindow ?? 128000,
+            maxTokens: activeLimits?.maxTokens ?? cfg.maxTokens ?? 8192,
             cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
           },
         ],
@@ -217,6 +240,7 @@ export function createPiFacadeFactory(deps: {
       return model;
     };
 
+    await refreshLimits();
     const initialModel = resolveModel();
     let activeRunId = "";
     const memoryHooks = createMemoryRuntimeHooks({
@@ -230,6 +254,8 @@ export function createPiFacadeFactory(deps: {
     let aborted = false;
     let llmCalls = 0;
     let overBudget = false;
+    let contextRun: ContextRun | null = null;
+    let currentUsage: ContextUsage | null = null;
     let abortRun = () => {};
     const maxCalls = isAgent
       ? (deps.maxCalls?.("router") ?? DEFAULT_ROUTER_MAX_CALLS)
@@ -474,12 +500,14 @@ export function createPiFacadeFactory(deps: {
       const e = event as { type: string; [key: string]: unknown };
       switch (e.type) {
         case "turn_start":
+          contextRun?.capture(e);
           if (++llmCalls > maxCalls) {
             overBudget = true;
             queueMicrotask(() => void agentSession.abort());
           }
           break;
         case "message_end": {
+          contextRun?.capture(e);
           const text = contentText(
             (e.message as { content?: unknown } | undefined)?.content,
           );
@@ -550,6 +578,7 @@ export function createPiFacadeFactory(deps: {
         overBudget = false;
         activeRunId = active.id;
         memoryHooks.beginRun(active.id);
+        await refreshLimits();
         const runModel = resolveModel();
         await agentSession.setModel(runModel, {});
         const basePrompt =
@@ -558,6 +587,23 @@ export function createPiFacadeFactory(deps: {
             : (systemPrompt ?? "");
         dynamicSystemPrompt = basePrompt;
         startupMemoryBlock = await memoryHooks.buildStartupBlock();
+        const limits = activeLimits ?? configLimits(currentConfig().cfg);
+        const ctx = new ContextRun({
+          config: deps.contextLimits ?? DEFAULT_CONTEXT_LIMITS,
+          limits,
+          memory: deps.memory,
+          workspaceKey: workDir,
+          sessionId: session.id,
+          runId: active.id,
+          scope: owner,
+          events: deps.events,
+          store: deps.store,
+        });
+        const prepared = await ctx.prepare([dynamicSystemPrompt, text], text);
+        currentUsage = prepared.usage;
+        if (prepared.injection)
+          dynamicSystemPrompt = `${dynamicSystemPrompt}\n\n${prepared.injection}`.trim();
+        contextRun = ctx;
         agentSession.setActiveToolsByName(toolNames);
         deps.events.emit({
           scope: owner,
@@ -578,14 +624,21 @@ export function createPiFacadeFactory(deps: {
             | { stopReason?: string; errorMessage?: string }
             | undefined;
           const stop = last?.stopReason;
+          const usage = currentUsage;
           if (
             !yielded &&
             !aborted &&
             stop &&
             stop !== "stop" &&
             stop !== "aborted"
-          )
-            throw new Error(stopReasonMessage(stop, last?.errorMessage));
+          ) {
+            const suppressed =
+              usage && contextRun
+                ? contextRun.handleOverflow(stop, usage)
+                : false;
+            if (!suppressed)
+              throw new Error(stopReasonMessage(stop, last?.errorMessage));
+          }
           await deps.store.agentReceipts.finish(active.id, "completed");
         } catch (err) {
           await deps.store.agentReceipts.finish(
@@ -604,6 +657,17 @@ export function createPiFacadeFactory(deps: {
           });
           throw err;
         } finally {
+          if (contextRun) {
+            try {
+              currentUsage = await contextRun.finish([
+                dynamicSystemPrompt,
+                text,
+              ]);
+            } catch {
+              // Never mask the Run outcome for a metrics write failure.
+            }
+            contextRun = null;
+          }
           const run = await deps.store.runs.get(active.id);
           if (run?.status === "submitted" && aborted)
             await deps.store.runs.transition(active.id, "submitted", "aborted");

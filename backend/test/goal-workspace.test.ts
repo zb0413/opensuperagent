@@ -42,7 +42,7 @@ function result(outcome: "completed" | "failed"): TaskResult {
 
 async function setup() {
   const h = await temporaryStore();
-  await importSeed(h.store, resolve("teams/seed"));
+  await importSeed(h.store, resolve("teams/developer"));
   const definition = (await h.store.catalog.getDefinition("coding"))!;
   const paths = new DataPaths(h.dir);
   const events = new EventBus(h.store);

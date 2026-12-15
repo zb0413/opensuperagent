@@ -96,6 +96,16 @@ logging:
   # event journal by default. Only disable this for local debugging.
   redact: true
 
+# Runtime context governance. contextWindow/maxTokens are auto-probed from the
+# provider's GET /models; configured provider/role values are the fallback.
+# context_limits:
+#   probeEnabled: true            # probe model capabilities at session creation
+#   probeCacheTtlMs: 3600000      # cache a successful probe for 1 hour
+#   tokensPerChar: 0.35           # heuristic tokens/char for occupancy estimate
+#   compactionThresholdRatio: 0.8 # compact when estimated usage reaches 80%
+#   onOverflow: error             # error | resume | retry_trimmed (on length)
+#   sessionRotation: false        # reserved; rotate SDK session after compaction
+
 sources:
   - source: console
   # Internal only: worker-to-worker handoffs use source=handoff and are always

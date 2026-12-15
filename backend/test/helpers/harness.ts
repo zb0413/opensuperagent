@@ -37,19 +37,14 @@ export function deferred() {
   return { promise, resolve };
 }
 
-// Fixtures import the legacy `teams/seed` pack, so their team must list the
+// Fixtures import the `teams/developer` pack, so their team must list the
 // worker ids from that pack rather than the default seed_ssf team.
 export const FIXTURE_WORKS = [
   "backend",
   "coding",
-  "data",
   "docs",
   "frontend",
-  "ops",
   "qa",
-  "requirements-analysis",
-  "research",
-  "review",
   "triage",
 ];
 
@@ -100,7 +95,7 @@ export async function temporaryApp(
     events: app.events,
   });
   fixture = wrap ? wrap(factory) : factory;
-  await importSeed(app.store, resolve("teams/seed"));
+  await importSeed(app.store, resolve("teams/developer"));
   const api = new ApiServer(app);
   return {
     app,

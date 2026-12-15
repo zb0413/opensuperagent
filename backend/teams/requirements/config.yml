@@ -1,6 +1,6 @@
 active: true
 id: requirements
-description: "需求团队：triage 负责任务路由，requirements-grill 用 grill-with-docs 追问澄清并沉淀需求文档、术语表与 ADR，requirements-review 只读检查需求完整性并给出是否可转交开发团队的结论；不进入实现阶段。"
+description: "需求团队：triage 负责任务路由，requirements-grill 用 grill-with-docs 追问澄清并沉淀需求文档、术语表与 ADR，没有追加问题后交 requirements-review 按开发准入标准检查并补充完善为可转交开发团队的需求说明；无待确认问题时停在 Waiting for input 交人工最终确认，转交开发由人工在外部手动完成，不自动创建开发任务、不进入实现阶段。"
 triage: requirements-triage
 workers:
   - requirements-triage

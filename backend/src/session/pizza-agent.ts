@@ -3,6 +3,7 @@ import type { CliToolDetails, CliToolInput, ToolDefinition, ToolsOptionEntry } f
 import type { EventEmitter } from "node:events";
 import { dirname, join } from "node:path";
 import {
+  DEFAULT_CONTEXT_LIMITS,
   DEFAULT_ROUTER_MAX_CALLS,
   DEFAULT_WORKER_MAX_CALLS,
   type AgentOwner,
@@ -13,9 +14,14 @@ import type { DataPaths } from "../paths.js";
 import type { RouterTools } from "../router/tools.js";
 import type { WorkerControls } from "../worker/controls.js";
 import type { EventBus } from "../events/bus.js";
-import type { LlmConfig } from "../llm/types.js";
+import type { LlmConfig, ModelLimits } from "../llm/types.js";
+import type { ContextLimitsConfig } from "../config.js";
+import type { ModelCatalog } from "../llm/model-catalog.js";
 import type { WorkerDefinitionSpec } from "../types.js";
 import { mergeModelParams, modelSamplingParams } from "../llm/sampling.js";
+import { configLimits } from "../llm/model-catalog.js";
+import { ContextRun } from "../context/index.js";
+import type { ContextUsage } from "../context/index.js";
 import type { FacadeFactory, SessionFacadeHandle } from "./manager.js";
 import { TaggingStore, type EventAppendInput } from "./tagging-store.js";
 import {
@@ -147,6 +153,9 @@ export function createPizzaFacadeFactory(deps: {
   memory: AgentMemoryService;
   mcp?: McpClientManager;
   sandbox: SandboxConfig;
+  /** Probed model context limits; optional for backward-compatible test factories. */
+  modelCatalog?: ModelCatalog;
+  contextLimits?: ContextLimitsConfig;
 }): FacadeFactory {
   return async ({
     session,
@@ -190,15 +199,28 @@ export function createPizzaFacadeFactory(deps: {
     mkdirSync(agentDir, { recursive: true });
     const auth = pizza.AuthStorage.inMemory();
     const registry = pizza.ModelRegistry.inMemory(auth);
-    const resolveModel = () => {
-      const owner = isWatchdog ? "watchdog" : isRouter ? "router" : "worker";
+    const cfgOwner = isWatchdog ? "watchdog" : isRouter ? "router" : "worker";
+    const currentConfig = () => {
       const cfg = mergeModelParams(
         !isAgent && definition && deps.resolveWorkerDefinition
           ? deps.resolveWorkerDefinition(definition)
-          : deps.resolveModel(owner, modelName),
-        deps.modelParams?.(owner),
+          : deps.resolveModel(cfgOwner, modelName),
+        deps.modelParams?.(cfgOwner),
       );
       const modelId = isRouter || isWatchdog ? cfg.routerModel : cfg.workerModel;
+      return { cfg, modelId };
+    };
+    let activeLimits: ModelLimits | null = null;
+    const refreshLimits = async () => {
+      if (!deps.modelCatalog) {
+        activeLimits = null;
+        return;
+      }
+      const { cfg, modelId } = currentConfig();
+      activeLimits = await deps.modelCatalog.resolve(cfg, modelId);
+    };
+    const resolveModel = () => {
+      const { cfg, modelId } = currentConfig();
       registry.registerProvider(cfg.provider, {
         baseUrl: cfg.baseUrl,
         apiKey: cfg.apiKey,
@@ -212,8 +234,9 @@ export function createPizzaFacadeFactory(deps: {
             name: modelId,
             reasoning: false,
             input: ["text"],
-            contextWindow: cfg.contextWindow ?? 128000,
-            maxTokens: cfg.maxTokens ?? 8192,
+            contextWindow:
+              activeLimits?.contextWindow ?? cfg.contextWindow ?? 128000,
+            maxTokens: activeLimits?.maxTokens ?? cfg.maxTokens ?? 8192,
             cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
           },
         ],
@@ -226,6 +249,7 @@ export function createPizzaFacadeFactory(deps: {
       if (sampling) model.samplingParams = sampling;
       return model;
     };
+    await refreshLimits();
     const model = resolveModel();
     const redact = (message: string) => deps.redact?.(message) ?? message;
     const logValue = (value: unknown): unknown =>
@@ -251,6 +275,8 @@ export function createPizzaFacadeFactory(deps: {
     let aborted = false;
     let llmCalls = 0;
     let overBudget = false;
+    let contextRun: ContextRun | null = null;
+    let currentUsage: ContextUsage | null = null;
     const maxCalls = isAgent
       ? (deps.maxCalls?.("router") ?? DEFAULT_ROUTER_MAX_CALLS)
       : (deps.maxCalls?.("worker", definition) ?? DEFAULT_WORKER_MAX_CALLS);
@@ -458,12 +484,14 @@ export function createPizzaFacadeFactory(deps: {
         (event as { payload?: Record<string, unknown> }).payload ?? {};
       switch (event.type) {
         case "LLM_CALL_REQUESTED":
+          contextRun?.capture(payload);
           if (++llmCalls > maxCalls) {
             overBudget = true;
             queueMicrotask(() => facade.abort());
           }
           break;
         case "AGENT_MESSAGE_END": {
+          contextRun?.capture(payload);
           const text = contentText(payload.content);
           if (text)
             deps.events.emit({
@@ -562,6 +590,7 @@ export function createPizzaFacadeFactory(deps: {
         llmCalls = 0;
         overBudget = false;
         // Snapshot credentials and model once per Run, including reused sessions.
+        await refreshLimits();
         const runModel = resolveModel();
         facade.setModel(runModel, "off");
         const basePrompt =
@@ -576,6 +605,23 @@ export function createPizzaFacadeFactory(deps: {
         dynamicSystemPrompt = memorySections.length
           ? `${basePrompt}\n\n${memorySections.join("\n\n")}`.trim()
           : basePrompt;
+        const limits = activeLimits ?? configLimits(currentConfig().cfg);
+        const ctx = new ContextRun({
+          config: deps.contextLimits ?? DEFAULT_CONTEXT_LIMITS,
+          limits,
+          memory: deps.memory,
+          workspaceKey: workDir,
+          sessionId: session.id,
+          runId: active.id,
+          scope: owner,
+          events: deps.events,
+          store: deps.store,
+        });
+        const prepared = await ctx.prepare([dynamicSystemPrompt, text], text);
+        currentUsage = prepared.usage;
+        if (prepared.injection)
+          dynamicSystemPrompt = `${dynamicSystemPrompt}\n\n${prepared.injection}`.trim();
+        contextRun = ctx;
         if (!facade.resourceLoader)
           throw new Error("Pizza resource loader is unavailable");
         await facade.resourceLoader.reload();
@@ -611,16 +657,23 @@ export function createPizzaFacadeFactory(deps: {
             stop_reason?: string;
             error_message?: string;
           };
+          const usage = currentUsage;
           if (
             !yielded &&
             !aborted &&
             payload.stop_reason &&
             payload.stop_reason !== "stop" &&
             payload.stop_reason !== "aborted"
-          )
-            throw new Error(
-              stopReasonMessage(payload.stop_reason, payload.error_message),
-            );
+          ) {
+            const suppressed =
+              usage && contextRun
+                ? contextRun.handleOverflow(payload.stop_reason, usage)
+                : false;
+            if (!suppressed)
+              throw new Error(
+                stopReasonMessage(payload.stop_reason, payload.error_message),
+              );
+          }
         } catch (err) {
           await deps.store.runs.transition(
             active.id,
@@ -634,6 +687,17 @@ export function createPizzaFacadeFactory(deps: {
           });
           throw err;
         } finally {
+          if (contextRun) {
+            try {
+              currentUsage = await contextRun.finish([
+                dynamicSystemPrompt,
+                text,
+              ]);
+            } catch {
+              // Never mask the Run outcome for a metrics write failure.
+            }
+            contextRun = null;
+          }
           const run = await deps.store.runs.get(active.id);
           if (run?.status === "submitted" && aborted)
             await deps.store.runs.transition(active.id, "submitted", "aborted");

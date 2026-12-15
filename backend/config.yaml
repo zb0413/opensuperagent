@@ -87,6 +87,16 @@ console:
   listen: 127.0.0.1:7420
   # admin_token: set via env OPENSUPERAGENT_ADMIN_TOKEN for non-loopback access
 
+# Runtime context governance. contextWindow/maxTokens are probed from the
+# provider's GET /models when available; config values are the fallback.
+context_limits:
+  probeEnabled: true            # probe model capabilities at session creation
+  probeCacheTtlMs: 3600000      # cache a successful probe for 1 hour
+  tokensPerChar: 0.35           # heuristic tokens/char for occupancy estimate
+  compactionThresholdRatio: 0.8 # compact when estimated usage reaches 80%
+  onOverflow: error             # error | resume | retry_trimmed (on length stop)
+  sessionRotation: false        # reserved; rotate SDK session after compaction
+
 sources:
   - source: console
   # Internal only: worker-to-worker handoffs use source=handoff and are always

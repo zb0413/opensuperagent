@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { agentMaxCalls, roleModelParams, type AppConfig } from "./config.js";
+import { ModelCatalog } from "./llm/model-catalog.js";
 import { DataPaths, DATA_SUBDIRS } from "./paths.js";
 import { InstanceLock } from "./instance-lock.js";
 import { Store } from "./storage/index.js";
@@ -292,11 +293,17 @@ export class App {
       mcp: this.mcp,
     };
     const paramsByRole = roleModelParams(config);
+    const modelCatalog = new ModelCatalog(
+      config.context_limits.probeEnabled,
+      config.context_limits.probeCacheTtlMs,
+    );
     const agentFactory = createAgentFacadeFactory(
       {
         ...deps,
         paths: this.paths,
         sandbox: config.execution.sandbox,
+        modelCatalog,
+        contextLimits: config.context_limits,
       resolveModel: (owner, profile) => this.settings.resolve(owner, profile),
       resolveWorkerDefinition: (def) => this.settings.resolveDefinition(def),
       modelParams: (owner) => paramsByRole[owner],

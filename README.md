@@ -87,6 +87,14 @@ Worker 的文件读写、编辑、技能访问与 shell 命令默认在 [AgentOS
 
 预算耗尽时系统会把工作区中已完成的文件登记为成果物并写入任务结果，任务进入 `failed` 终态但成果仍可从工作区读取。点击「继续这个目标」会通过 `/api/tasks/:id/continue` 创建续接任务：新旧任务共用 `sourceTaskId / parentTaskId / traceId` 链路，triage 只做中转（目标 worker 由系统按原任务强制回填），新任务工作区会复制原任务成果物并在目标提示中要求接着做而不是重新开始。
 
+### 上下文限制与占用治理
+
+模型的 `contextWindow` / `maxTokens` 默认由系统在创建会话时从 provider 的 `GET /models` 自动探测（探测值优先，其次 provider/role 的手工配置，最后回退 `contextWindow: 128000` / `maxTokens: 8192`）。探测失败会静默回退，不影响运行；不同 provider 的上下限字段（如 `context_length`、`max_input_tokens`、`max_output_tokens`、`maxTokens` 等）会被统一解析。日志与事件中的 `limitSource` 会标明来源（`probe` / `config` / `default`）。
+
+`backend/config.yaml` 的 `context_limits` 控制治理策略：`probeEnabled`（是否探测）与 `probeCacheTtlMs`（探测缓存，默认 1 小时）决定模型能力的获取；`tokensPerChar`（默认 0.35）是把已组装提示文本换算成 token 的启发式比例，用于占用估算；`compactionThresholdRatio`（默认 0.8）表示估算占用达到上限的 80% 时触发上下文压缩——系统把工作区事实、决策、踩坑记录与当前待办聚合成一张「压缩卡」，持久化到工作区记忆并注入 system prompt，标记更早的历史已被取代。若 SDK 提供了真实 token 用量，事件会 opportunistic 捕获并优先用于占比计算。
+
+每次 Run 结束会把占用指标写入 `Run.inputTokens / outputTokens`，并通过事件流发出 `context_usage`（估算/真实用量、占比、上限来源、是否压缩）与 `context_compaction`（触发占比、压缩卡记忆键）。`onOverflow`（默认 `error`，保持原行为）控制 `stop_reason=length` 时的动作：`resume` / `retry_trimmed` 会发出 `context_overflow` 事件并让 Run 以压缩后的状态继续而不直接失败。`sessionRotation` 为保留开关，默认关闭。这些字段均为向后兼容的可选扩展，未配置时沿用保守默认值。
+
 存储默认使用 SQLite，数据库文件位于 `<data_root>/state.sqlite`。切换到 PostgreSQL 时，在配置文件中设置：
 
 ```yaml

@@ -90,7 +90,7 @@ it("executes the bundled data-quality script against missing, duplicate and inco
     const result = JSON.parse(
       execFileSync(
         pythonCommand(),
-        ["teams/seed/skills/data-quality/scripts/profile_csv.py", path],
+        ["teams/developer/skills/data-quality/scripts/profile_csv.py", path],
         { encoding: "utf8" },
       ),
     );

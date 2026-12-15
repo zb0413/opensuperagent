@@ -19,7 +19,7 @@ async function harness(configure?: (config: ReturnType<typeof loadConfig>) => vo
   config.console.listen = "127.0.0.1:0";
   configure?.(config);
   const app = await App.create(config, { legacyLlm: null });
-  await importSeed(app.store, resolve("teams/seed"));
+  await importSeed(app.store, resolve("teams/developer"));
   const api = new ApiServer(app);
   await api.start();
   return {

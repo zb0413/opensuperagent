@@ -18,7 +18,7 @@ describe("console read models", () => {
     const app = await App.create(config);
     try {
       const store = app.store;
-      await importSeed(store, resolve("teams/seed"));
+      await importSeed(store, resolve("teams/developer"));
       const trigger = await store.triggers.insert({
         source: "feishu",
         externalId: "message-1",
@@ -122,7 +122,7 @@ describe("console read models", () => {
     const app = await App.create(config);
     try {
       const store = app.store;
-      await importSeed(store, resolve("teams/seed"));
+      await importSeed(store, resolve("teams/developer"));
       await store.triggers.insert({
         source: "watchdog",
         externalId: "watchdog-1",
@@ -164,7 +164,7 @@ describe("console read models", () => {
     const app = await App.create(config);
     try {
       const store = app.store;
-      await importSeed(store, resolve("teams/seed"));
+      await importSeed(store, resolve("teams/developer"));
       const pendingTrigger = await store.triggers.insert({
         source: "console",
         externalId: "router-pending",

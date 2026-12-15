@@ -109,6 +109,23 @@ export class RunRepo {
     return result.count > 0;
   }
 
+  /** Persist estimated/real token usage captured during a Run. */
+  async recordTokenUsage(
+    id: string,
+    inputTokens?: number,
+    outputTokens?: number,
+  ): Promise<void> {
+    if (inputTokens === undefined && outputTokens === undefined) return;
+    await currentClient().run.updateMany({
+      where: { id },
+      data: {
+        ...(inputTokens !== undefined ? { inputTokens } : {}),
+        ...(outputTokens !== undefined ? { outputTokens } : {}),
+        updatedAt: nowIso(),
+      },
+    });
+  }
+
   async findActive(sessionId: string): Promise<Run | null> {
     const r = await currentClient().run.findFirst({
       where: { sessionId, status: { in: ["pending", "submitted"] } },

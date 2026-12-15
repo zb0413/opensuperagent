@@ -1,6 +1,55 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { LlmConfig } from "./types.js";
+import type { LlmConfig, ModelInfo } from "./types.js";
+
+const CONTEXT_WINDOW_FIELDS = [
+  "contextWindow",
+  "context_window",
+  "contextLength",
+  "context_length",
+  "maxContextTokens",
+  "max_context_tokens",
+  "max_input_tokens",
+  "inputTokenLimit",
+] as const;
+
+const MAX_TOKENS_FIELDS = [
+  "maxTokens",
+  "max_tokens",
+  "maxOutputTokens",
+  "max_output_tokens",
+  "max_completion_tokens",
+  "outputTokenLimit",
+] as const;
+
+function readNumber(record: Record<string, unknown>, fields: readonly string[]): number | undefined {
+  for (const field of fields) {
+    const value = record[field];
+    if (typeof value === "number" && Number.isFinite(value) && value > 0)
+      return Math.trunc(value);
+    if (typeof value === "string" && /^\d+$/.test(value.trim())) {
+      const parsed = Number(value.trim());
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+  }
+  return undefined;
+}
+
+/** Parse provider-specific `/models` metadata into a normalized capability. */
+export function parseModelInfo(raw: unknown): ModelInfo | null {
+  if (!raw || typeof raw !== "object") return null;
+  const record = raw as Record<string, unknown>;
+  if (typeof record.id !== "string" || !record.id) return null;
+  const nested =
+    record.metadata && typeof record.metadata === "object"
+      ? (record.metadata as Record<string, unknown>)
+      : {};
+  const contextWindow =
+    readNumber(record, CONTEXT_WINDOW_FIELDS) ?? readNumber(nested, CONTEXT_WINDOW_FIELDS);
+  const maxTokens =
+    readNumber(record, MAX_TOKENS_FIELDS) ?? readNumber(nested, MAX_TOKENS_FIELDS);
+  return { id: record.id, contextWindow, maxTokens };
+}
 
 export function loadLlmConfig(
   cwd = process.cwd(),
@@ -89,13 +138,18 @@ export class LlmClient {
     return (await response.json()) as T;
   }
 
-  async models(): Promise<string[]> {
-    const data = await this.request<{ data?: { id: unknown }[] }>("/models", {
+  /** Discover model ids with any capability metadata the provider exposes. */
+  async modelInfo(): Promise<ModelInfo[]> {
+    const data = await this.request<{ data?: unknown[] }>("/models", {
       method: "GET",
     });
     return (data.data ?? [])
-      .map((m) => m.id)
-      .filter((id): id is string => typeof id === "string");
+      .map(parseModelInfo)
+      .filter((info): info is ModelInfo => info !== null);
+  }
+
+  async models(): Promise<string[]> {
+    return (await this.modelInfo()).map((info) => info.id);
   }
 
   async test(model: string): Promise<void> {

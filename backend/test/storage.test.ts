@@ -125,7 +125,7 @@ describe("storage + routing", () => {
   it("rejects obsolete tools on catalog definitions", async () => {
     const h = await temporaryStore();
     try {
-      await importSeed(h.store, join(root, "teams", "seed"));
+      await importSeed(h.store, join(root, "teams", "developer"));
       const base = (await h.store.catalog.getDefinition("coding"))!;
       const legacy = {
         ...base,
@@ -144,7 +144,7 @@ describe("storage + routing", () => {
   it("migrates and imports seed", async () => {
     const h = await temporaryStore();
     try {
-      const imported = await importSeed(h.store, join(root, "teams", "seed"));
+      const imported = await importSeed(h.store, join(root, "teams", "developer"));
       assert.ok(imported.definitions.includes("coding"));
       const coding = await h.store.catalog.getDefinition("coding");
       assert.equal(coding?.id, "coding");
@@ -156,7 +156,7 @@ describe("storage + routing", () => {
   it("routes every open subscription on a shared thread", async () => {
     const h = await temporaryStore();
     try {
-      await importSeed(h.store, join(root, "teams", "seed"));
+      await importSeed(h.store, join(root, "teams", "developer"));
       const def = (await h.store.catalog.getDefinition("coding"))!;
       const makeTask = (name: string, status: "active" | "completed") =>
         h.store.tasks.insert({
@@ -195,7 +195,7 @@ describe("storage + routing", () => {
   it("defaults the first subscription to executor and later ones to observer", async () => {
     const h = await temporaryStore();
     try {
-      await importSeed(h.store, join(root, "teams", "seed"));
+      await importSeed(h.store, join(root, "teams", "developer"));
       const def = (await h.store.catalog.getDefinition("coding"))!;
       const makeTask = (name: string) =>
         h.store.tasks.insert({
@@ -257,7 +257,7 @@ describe("storage + routing", () => {
   it("routes unique subscription to task", async () => {
     const h = await temporaryStore();
     try {
-      await importSeed(h.store, join(root, "teams", "seed"));
+      await importSeed(h.store, join(root, "teams", "developer"));
       const def = (await h.store.catalog.getDefinition("coding"))!;
       const trigger = await h.store.triggers.insert({
         source: "console",

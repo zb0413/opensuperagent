@@ -38,7 +38,7 @@ async function main() {
   config.router.instructions =
     "Three independent catalog validation requests arrive together. Create one separate Task for each input using its explicitly named Worker. Preserve every concrete acceptance check. Do not answer instead of dispatching. Do not merge inputs.";
   const app = await App.create(config, { legacyLlm: null });
-  await importSeed(app.store, resolve("teams/seed"));
+  await importSeed(app.store, resolve("teams/developer"));
   for (const [id, llm, model] of [
     ["router", router, router.routerModel],
     ["worker", worker, worker.workerModel],
@@ -154,7 +154,7 @@ async function main() {
             read("sample.csv") === "id,score\na,10\nb,\na,10\n" &&
             read("profile_csv.py") ===
               readFileSync(
-                "seed/skills/data-quality/scripts/profile_csv.py",
+                "developer/skills/data-quality/scripts/profile_csv.py",
                 "utf8",
               );
         } catch {}
