@@ -27,6 +27,12 @@ import { Supervisor } from "./supervisor/index.js";
 import { WatchdogLoop } from "./watchdog/index.js";
 import { EventBus } from "./events/bus.js";
 import { SettingsStore } from "./settings/store.js";
+import {
+  configureLogging,
+  createAppRedactor,
+  type Redactor,
+  type SafeLogger,
+} from "./logging/index.js";
 import { Adapters } from "./channels/adapters/index.js";
 import { FeishuConnection } from "./channels/feishu-connection.js";
 import type {
@@ -117,6 +123,8 @@ export class App {
   readonly watchdogLoop: WatchdogLoop;
   readonly supervisor: Supervisor;
   readonly settings: SettingsStore;
+  readonly redactor: Redactor;
+  readonly logger: SafeLogger;
   readonly adapters: Adapters;
   readonly feishuConnection: FeishuConnection;
   readonly mcpRegistry: McpRegistry;
@@ -171,9 +179,12 @@ export class App {
     this.workerAllowed = createWorkerAllowlist(collectTeamWorkerIds(config.teams));
     this.mcpRegistry = registryFromConfig(config);
     this.mcp = new McpClientManager(this.mcpRegistry.enabled());
-    this.events = new EventBus(this.store);
     this.hasTestFacade = !!opts?.testFacadeFactory;
     this.settings = settings;
+    this.redactor = createAppRedactor(() => settings.knownSecrets(), config);
+    settings.useRedactor(this.redactor);
+    this.logger = configureLogging(this.redactor);
+    this.events = new EventBus(this.store, this.redactor);
     this.adapters = new Adapters(this.settings, this.store);
     this.ingress = new Ingress(this.store, this.paths, config, (source) => {
       if (source === "handoff") return true;
@@ -284,6 +295,7 @@ export class App {
       routerSystemPrompt: async () =>
         buildRouterSystemPrompt(config, await this.enabledDefinitions()),
         redact: (message) => this.settings.redact(message),
+        redactor: this.redactor,
       },
       config.supervisor.agent_type,
     );
@@ -368,7 +380,7 @@ export class App {
           registeredMcpServers: this.mcp.registeredNames(),
         });
       } catch (error) {
-        console.warn(
+        this.logger.warn(
           `[mcp] worker ${definition.id}: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
@@ -383,19 +395,19 @@ export class App {
       (id) => !knownDefinitions.has(id),
     );
     if (unknownWorkers.length > 0) {
-      console.warn(
+      this.logger.warn(
         `[teams] unknown or inactive worker definitions: ${unknownWorkers.join(", ")}`,
       );
     }
 
     const ops = await this.runner.recoverIncomplete();
-    if (ops > 0) console.log(`[recover] finalized ${ops} operations`);
+    if (ops > 0) this.logger.info(`[recover] finalized ${ops} operations`);
 
     const runs = await this.sessions.recoverIncomplete();
-    if (runs > 0) console.log(`[recover] handled ${runs} incomplete runs`);
+    if (runs > 0) this.logger.info(`[recover] handled ${runs} incomplete runs`);
 
     const goals = await this.goalWorkspaces.recoverPending();
-    if (goals > 0) console.log(`[recover] settled ${goals} goal workspaces`);
+    if (goals > 0) this.logger.info(`[recover] settled ${goals} goal workspaces`);
 
     for (const t of await this.store.triggers.listPending()) {
       await this.store.triggers.setStatus(t.id, "pending", "routed");
@@ -429,8 +441,8 @@ export class App {
       kind: "started",
       summary: `OpenSuperAgent started (data_root=${this.paths.root}, agent=${this.agentMode})`,
     });
-    console.log(`[app] data_root=${this.paths.root}`);
-    console.log(`[app] agent=${this.agentMode}`);
+    this.logger.info(`[app] data_root=${this.paths.root}`);
+    this.logger.info(`[app] agent=${this.agentMode}`);
   }
 
   async stop(): Promise<void> {
@@ -473,7 +485,7 @@ export class App {
       this.events.emit({
         scope,
         kind: "ingress",
-        summary: input.text.slice(0, 120),
+        summary: this.settings.redact(input.text.slice(0, 120)),
         payload: {
           triggerId: result.trigger.id,
           decision: result.decision,
@@ -677,7 +689,7 @@ export class App {
       this.events.emit({
         scope,
         kind: "ingress",
-        summary: `${input.source}: ${input.preview.slice(0, 120)}`,
+        summary: `${input.source}: ${this.settings.redact(input.preview.slice(0, 120))}`,
         payload: {
           triggerId: result.trigger.id,
           source: input.source,
@@ -753,7 +765,7 @@ export class App {
         });
       }
     } catch (err) {
-      console.error("[pump]", err);
+      this.logger.error("[pump]", err);
       this.events.emit({
         scope: "system",
         kind: "error",

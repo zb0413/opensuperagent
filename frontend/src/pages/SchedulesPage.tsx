@@ -7,6 +7,7 @@ import {
   type ScheduleView,
 } from "../api";
 import { time } from "../lib/presentation";
+import { safeLogError } from "../lib/safe-log";
 import {
   ArrowClockwiseIcon,
   CalendarBlankIcon,
@@ -80,11 +81,11 @@ export function SchedulesPage({
 
   useEffect(() => {
     void Promise.resolve().then(load).catch((error) => {
-      console.error(error);
+      safeLogError(error);
       setLoadError(true);
     });
     const timer = setInterval(() => {
-      void load().catch(console.error);
+      void load().catch(safeLogError);
     }, 10000);
     return () => clearInterval(timer);
   }, [load]);
@@ -118,7 +119,7 @@ export function SchedulesPage({
       await api.setScheduleEnabled(schedule.id, !schedule.enabled);
       await load();
     } catch (error) {
-      console.error(error);
+      safeLogError(error);
       notify(String(error), true);
     }
   }
@@ -129,7 +130,7 @@ export function SchedulesPage({
       notify(tr("schedules.started"));
       await load();
     } catch (error) {
-      console.error(error);
+      safeLogError(error);
       notify(String(error), true);
     }
   }
@@ -141,7 +142,7 @@ export function SchedulesPage({
       notify(tr("schedules.deleted"));
       await load();
     } catch (error) {
-      console.error(error);
+      safeLogError(error);
       notify(String(error), true);
     }
   }

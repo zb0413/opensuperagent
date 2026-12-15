@@ -3,6 +3,7 @@ import { mergeModelParams } from "../llm/sampling.js";
 import type { LlmConfig } from "../llm/types.js";
 import type { AppConfig } from "../config.js";
 import type { WorkerDefinitionSpec } from "../types.js";
+import { createRedactor, type Redactor } from "../logging/index.js";
 
 const httpUrl = z
   .string()
@@ -191,9 +192,11 @@ function configState(config: AppConfig): Settings {
 /** Secrets are never returned to the browser. config.yaml is the source of truth. */
 export class SettingsStore {
   private state: Settings;
+  private activeRedactor: Redactor;
 
   private constructor(state: Settings) {
     this.state = state;
+    this.activeRedactor = createRedactor({ secrets: () => this.knownSecrets() });
   }
 
   static async open(config: AppConfig): Promise<SettingsStore> {
@@ -209,6 +212,13 @@ export class SettingsStore {
   }
   get ready(): boolean {
     return !!this.state.routing.router && !!this.state.routing.worker;
+  }
+  get redactor(): Redactor {
+    return this.activeRedactor;
+  }
+  /** Let the app share one redactor across settings, events and loggers. */
+  useRedactor(redactor: Redactor): void {
+    this.activeRedactor = redactor;
   }
   snapshot() {
     const adapters = structuredClone(this.state.adapters) as unknown as Record<
@@ -426,9 +436,9 @@ export class SettingsStore {
       params,
     );
   }
-  redact(message: string): string {
-    let result = message;
-    const secrets = [
+  /** Known secret literals from runtime settings, exposed to the app redactor. */
+  knownSecrets(): string[] {
+    return [
       ...this.state.providers.map((p) => p.apiKey),
       ...Object.entries(secretFields).flatMap(([name, keys]) =>
         keys.map(
@@ -442,11 +452,9 @@ export class SettingsStore {
         ),
       ),
     ];
-    for (const secret of secrets
-      .filter(Boolean)
-      .sort((a, b) => b.length - a.length))
-      result = result.split(secret).join("[REDACTED]");
-    return result;
+  }
+  redact(message: string): string {
+    return this.activeRedactor.text(message);
   }
   private commit(next: Settings): Promise<void> {
     next.revision = this.state.revision + 1;

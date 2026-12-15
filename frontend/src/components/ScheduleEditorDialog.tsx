@@ -2,6 +2,7 @@ import { t as tr, useLocale } from "../i18n";
 import { useEffect, useMemo, useState } from "react";
 import { api, type ScheduleRuleInput, type ScheduleView } from "../api";
 import { time } from "../lib/presentation";
+import { safeLogError } from "../lib/safe-log";
 import { Button } from "./ui/button";
 import {
   Dialog,
@@ -99,7 +100,7 @@ export function ScheduleEditorDialog({
       onSaved();
       onClose();
     } catch (error) {
-      console.error(error);
+      safeLogError(error);
       notify(String(error), true);
     } finally {
       setSaving(false);

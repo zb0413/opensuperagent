@@ -85,13 +85,12 @@ export class GithubAdapter implements DeliveryChannel {
       externalId: delivery,
       threadId,
       actorId: actor,
-      preview: text.slice(0, 200),
+      preview: this.settings.redact(text.slice(0, 200)),
       payload: {
         text,
         event,
         repository: repo,
         issueNumber: number,
-        raw: body,
       },
     };
   }

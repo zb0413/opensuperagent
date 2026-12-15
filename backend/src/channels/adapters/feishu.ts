@@ -161,12 +161,11 @@ export class FeishuAdapter implements DeliveryChannel {
       externalId: String(body.header.event_id),
       actorId: actor,
       threadId,
-      preview: text.trim().slice(0, 200),
+      preview: this.settings.redact(text.trim().slice(0, 200)),
       payload: {
         text: text.trim(),
         messageId: message.message_id,
         chatId: message.chat_id,
-        raw: body,
       },
     };
   }

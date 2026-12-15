@@ -3,6 +3,7 @@ import type { DeliveryService } from "../delivery/index.js";
 import type { EventBus } from "../events/bus.js";
 import { emitTaskDiagnosticOnce } from "../events/diagnostics.js";
 import { normalizeTaskQuestions } from "../tasks/questions.js";
+import { getRedactor } from "../logging/index.js";
 import type {
   HandoffDirective,
   SubmitOutcome,
@@ -188,7 +189,7 @@ export class WorkerControls {
         this.events.emit({
           scope: task.id,
           kind: "error",
-          summary: `Handoff request failed: ${error instanceof Error ? error.message : String(error)}`,
+          summary: `Handoff request failed: ${getRedactor().error(error)}`,
           payload: {
             traceId: task.traceId,
             targetDefinition: input.handoff.targetDefinition ?? null,
@@ -206,7 +207,7 @@ export class WorkerControls {
         this.events.emit({
           scope: task.id,
           kind: "error",
-          summary: `Workspace finalization failed: ${error instanceof Error ? error.message : String(error)}`,
+          summary: `Workspace finalization failed: ${getRedactor().error(error)}`,
           payload: { traceId: task.traceId },
         });
       }

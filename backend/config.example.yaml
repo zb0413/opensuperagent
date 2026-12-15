@@ -91,6 +91,11 @@ console:
   listen: 127.0.0.1:7420
   # admin_token: set via env OPENSUPERAGENT_ADMIN_TOKEN for non-loopback access
 
+logging:
+  # Secrets and sensitive payload fields are redacted from console output and
+  # event journal by default. Only disable this for local debugging.
+  redact: true
+
 sources:
   - source: console
   # Internal only: worker-to-worker handoffs use source=handoff and are always

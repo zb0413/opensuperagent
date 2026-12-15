@@ -4,6 +4,7 @@ import type { EventBus } from "../events/bus.js";
 import { emitTaskDiagnosticOnce } from "../events/diagnostics.js";
 import type { SessionManager } from "../session/manager.js";
 import { currentClient } from "../storage/client.js";
+import { logger } from "../logging/index.js";
 
 /**
  * In-process supervisor — runs on an interval.
@@ -41,9 +42,9 @@ export class Supervisor {
       this.consecutiveDbFailures = 0;
     } catch (err) {
       this.consecutiveDbFailures += 1;
-      console.error("[supervisor] db write/read failure", err);
+      logger.error("[supervisor] db write/read failure", err);
       if (this.consecutiveDbFailures >= 3) {
-        console.error("[supervisor] exiting for systemd restart");
+        logger.error("[supervisor] exiting for systemd restart");
         process.exit(1);
       }
       return;
@@ -54,7 +55,7 @@ export class Supervisor {
       if (run.status !== "submitted") continue;
       const age = Date.now() - Date.parse(run.createdAt);
       if (age > maxMs) {
-        console.warn(`[supervisor] run ${run.id} exceeded max_turn_duration`);
+        logger.warn(`[supervisor] run ${run.id} exceeded max_turn_duration`);
         const session = await this.store.sessions.get(run.sessionId);
         if (session) {
           const handle = this.sessions.get(session.owner);

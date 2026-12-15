@@ -13,6 +13,7 @@ import type {
 import type { WorkerPredicate } from "../worker/allowlist.js";
 import { HttpError } from "../channels/http.js";
 import { resolveArtifactPath } from "../api/workspace-view.js";
+import { getRedactor } from "../logging/index.js";
 
 const MAX_HANDOFF_INLINE_BYTES = 32 * 1024;
 
@@ -286,7 +287,7 @@ export class HandoffService {
           events.emit({
             scope: source.id,
             kind: "error",
-            summary: `Workspace finalization failed after handoff approval: ${error instanceof Error ? error.message : String(error)}`,
+            summary: `Workspace finalization failed after handoff approval: ${getRedactor().error(error)}`,
             payload: { traceId },
           });
         }

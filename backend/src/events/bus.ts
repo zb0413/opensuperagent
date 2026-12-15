@@ -1,5 +1,6 @@
 import type { Store } from "../storage/index.js";
 import { newId, nowIso } from "../ids.js";
+import { createRedactor, logger, type Redactor } from "../logging/index.js";
 
 export interface JournalEvent {
   id: string;
@@ -18,7 +19,10 @@ export class EventBus {
   private journalQueue: Promise<void> = Promise.resolve();
   private pending = new Map<string, JournalEvent>();
 
-  constructor(private readonly store: Store) {}
+  constructor(
+    private readonly store: Store,
+    private readonly redactor: Redactor = createRedactor(),
+  ) {}
 
   on(listener: Listener): () => void {
     this.listeners.add(listener);
@@ -33,18 +37,23 @@ export class EventBus {
   }): JournalEvent {
     const event: JournalEvent = {
       id: newId("evt"),
-      scope: input.scope,
-      kind: input.kind,
-      summary: input.summary,
-      payload: input.payload ?? null,
+      scope: this.redactor.text(input.scope),
+      kind: this.redactor.text(input.kind),
+      summary: this.redactor.text(input.summary),
+      payload: this.redactor.value(input.payload ?? null),
       createdAt: nowIso(),
     };
     this.pending.set(event.id, event);
     this.journalQueue = this.journalQueue.then(async () => {
       try {
-        await this.store.journal.emit({ ...input, payload: event.payload });
+        await this.store.journal.emit({
+          scope: event.scope,
+          kind: event.kind,
+          summary: event.summary,
+          payload: event.payload,
+        });
       } catch (err) {
-        console.error("[events] journal write failed", err);
+        logger.error("[events] journal write failed", err);
       } finally {
         this.pending.delete(event.id);
       }
@@ -53,7 +62,7 @@ export class EventBus {
       try {
         l(event);
       } catch (err) {
-        console.error("[events]", err);
+        logger.error("[events] listener failed", err);
       }
     }
     return event;

@@ -15,6 +15,7 @@ import { Button } from "../components/ui/button";
 import { EmptyState, PageHeading, SectionTitle } from "../components/shared";
 import { CalendarDayTimeline } from "../components/CalendarDayTimeline";
 import { CalendarWeekGrid } from "../components/CalendarWeekGrid";
+import { safeLogError } from "../lib/safe-log";
 
 function todayInZone(timeZone: string): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -67,7 +68,7 @@ export function CalendarPage({
       }
       if (seq === requestSeq.current) setLoadError(false);
     } catch (error) {
-      console.error(error);
+      safeLogError(error);
       if (seq === requestSeq.current) setLoadError(true);
     } finally {
       if (seq === requestSeq.current) setLoading(false);

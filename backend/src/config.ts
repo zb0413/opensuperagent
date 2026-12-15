@@ -153,6 +153,12 @@ const ConfigSchema = z.object({
       admin_token: z.string().optional(),
     })
     .prefault({}),
+  logging: z
+    .object({
+      // Redaction is on by default; disabling it is only safe for local debug.
+      redact: z.boolean().default(true),
+    })
+    .prefault({}),
   sources: z.array(SourceSchema).default([{ source: "console" }]),
   // Inbound channel settings used directly at runtime.
   connections: AdaptersSchema.optional(),

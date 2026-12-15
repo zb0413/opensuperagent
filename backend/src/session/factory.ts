@@ -23,6 +23,7 @@ export interface AgentFactoryDeps {
   maxCalls?: (owner: AgentOwner, definition?: WorkerDefinitionSpec) => number;
   routerSystemPrompt?: Parameters<typeof createPizzaFacadeFactory>[0]["routerSystemPrompt"];
   redact?: Parameters<typeof createPizzaFacadeFactory>[0]["redact"];
+  redactor?: Parameters<typeof createPizzaFacadeFactory>[0]["redactor"];
   memory: AgentMemoryService;
   /** Shared MCP connections; optional so existing/test factories stay unchanged. */
   mcp?: McpClientManager;

@@ -1,6 +1,7 @@
 import { t as tr, useLocale } from "../i18n";
 import { useState } from "react";
 import { api, type MemoryInput, type MemoryView } from "../api";
+import { safeLogError } from "../lib/safe-log";
 import { Button } from "./ui/button";
 import {
   Dialog,
@@ -60,7 +61,7 @@ export function MemoryEditorDialog({
       onSaved();
       onClose();
     } catch (error) {
-      console.error(error);
+      safeLogError(error);
       notify(String(error), true);
     } finally {
       setSaving(false);

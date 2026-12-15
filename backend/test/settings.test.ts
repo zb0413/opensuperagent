@@ -152,6 +152,11 @@ describe("read-only settings API", () => {
     const text = await response.text();
     assert.ok(!text.includes("sensitive-provider-key"));
     assert.ok(!text.includes("github-secret"));
+    assert.equal(
+      h.app.settings.redact("provider key sensitive-provider-key").includes("sensitive-provider-key"),
+      false,
+    );
+    assert.match(h.app.settings.redact("token github-secret"), /\[REDACTED\]/);
     assert.ok(text.includes("apiKeyConfigured"));
     assert.ok(text.includes("tokenConfigured"));
   });

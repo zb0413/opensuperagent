@@ -14,6 +14,7 @@ import { importSeed, importDefinitionFile, importSkillDir } from "./catalog/inde
 import { installTeamRemoteSkills, loadTeams } from "./team/index.js";
 import { ensureDataDirs, App } from "./app.js";
 import { ApiServer } from "./api/index.js";
+import { logger } from "./logging/index.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, "..");
@@ -27,7 +28,7 @@ async function main(): Promise<void> {
   switch (cmd) {
     case "--version":
     case "-v":
-      console.log(`opensuperagent ${VERSION}`);
+      logger.info(`opensuperagent ${VERSION}`);
       break;
     case "--help":
     case "-h":
@@ -50,14 +51,14 @@ async function main(): Promise<void> {
       printHelp();
       break;
     default:
-      console.error(`Unknown command: ${cmd}`);
+      logger.error(`Unknown command: ${cmd}`);
       printHelp();
       process.exit(1);
   }
 }
 
 function printHelp(): void {
-  console.log(`opensuperagent <command>
+  logger.info(`opensuperagent <command>
 
 Commands:
   init [--config path]     Create data dirs, migrate schema, import seed
@@ -114,7 +115,7 @@ async function cmdInit(args: string[]): Promise<void> {
   if (!existsSync(configPath)) {
     mkdirSync(dirname(configPath), { recursive: true });
     copyFileSync(join(ROOT, "config.example.yaml"), configPath);
-    console.log(`Wrote ${configPath}`);
+    logger.info(`Wrote ${configPath}`);
   }
 
   const config = loadConfig(configPath);
@@ -123,11 +124,11 @@ async function cmdInit(args: string[]): Promise<void> {
   const store = await Store.open(config);
 
   const imported = await importTeamPacks(store, config);
-  console.log(`Data root: ${paths.root}`);
-  console.log(`Definitions: ${imported.definitions.join(", ") || "(none)"}`);
-  console.log(`Skills: ${imported.skills.join(", ") || "(none)"}`);
+  logger.info(`Data root: ${paths.root}`);
+  logger.info(`Definitions: ${imported.definitions.join(", ") || "(none)"}`);
+  logger.info(`Skills: ${imported.skills.join(", ") || "(none)"}`);
   await store.close();
-  console.log("Init complete.");
+  logger.info("Init complete.");
 }
 
 async function cmdServe(args: string[]): Promise<void> {
@@ -137,14 +138,14 @@ async function cmdServe(args: string[]): Promise<void> {
   const imported = await importTeamPacks(store, config);
   await store.close();
   if (imported.definitions.length)
-    console.log(
+    logger.info(
       `Definitions refreshed from env: ${imported.definitions.join(", ")}`,
     );
   const app = await App.create(config);
   const api = new ApiServer(app);
 
   const shutdown = async () => {
-    console.log("\nShutting down…");
+    logger.info("\nShutting down…");
     await api.stop();
     await app.stop();
     process.exit(0);
@@ -164,12 +165,12 @@ async function cmdDef(args: string[]): Promise<void> {
   if (sub === "import") {
     if (!fileOrId) throw new Error("def import <file.json|.yaml|.yml>");
     const spec = await importDefinitionFile(store, resolve(fileOrId));
-    console.log(`Imported definition ${spec.id}`);
+    logger.info(`Imported definition ${spec.id}`);
   } else if (sub === "export") {
     if (!fileOrId) throw new Error("def export <id>");
     const spec = await store.catalog.getDefinition(fileOrId);
     if (!spec) throw new Error(`Unknown definition: ${fileOrId}`);
-    console.log(JSON.stringify(spec, null, 2));
+    logger.info(JSON.stringify(spec, null, 2));
   } else {
     throw new Error("def import|export");
   }
@@ -184,10 +185,10 @@ async function cmdSkill(args: string[]): Promise<void> {
   if (sub === "import") {
     if (!dir) throw new Error("skill import <dir>");
     const name = await importSkillDir(store, resolve(dir));
-    console.log(`Imported skill ${name}`);
+    logger.info(`Imported skill ${name}`);
   } else if (sub === "list") {
     for (const s of await store.catalog.listSkills()) {
-      console.log(`${s.name}\t${s.description}`);
+      logger.info(`${s.name}\t${s.description}`);
     }
   } else {
     throw new Error("skill import|list");
@@ -196,6 +197,6 @@ async function cmdSkill(args: string[]): Promise<void> {
 }
 
 main().catch((err) => {
-  console.error(err);
+  logger.error(err);
   process.exit(1);
 });

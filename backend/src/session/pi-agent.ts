@@ -34,9 +34,9 @@ import { validateWorkerTools } from "../worker/definition.js";
 import { validateToolArguments } from "../llm/tool-validation.js";
 import type { AgentMemoryService } from "../memory/service.js";
 import type { McpClientManager } from "../mcp/index.js";
+import type { Redactor } from "../logging/index.js";
 import {
   MEMORY_CHAT_TOOLS,
-  isMemoryTool,
   sanitizeMemoryToolArgs,
   sanitizeMemoryToolResult,
 } from "../memory/tools.js";
@@ -141,6 +141,7 @@ export function createPiFacadeFactory(deps: {
   maxCalls?: (owner: AgentOwner, definition?: WorkerDefinitionSpec) => number;
   routerSystemPrompt?: () => string | Promise<string>;
   redact?: (message: string) => string;
+  redactor?: Redactor;
   memory: AgentMemoryService;
   mcp?: McpClientManager;
   sandbox: SandboxConfig;
@@ -167,6 +168,8 @@ export function createPiFacadeFactory(deps: {
       });
     const allowShell = definition?.cli?.allowShell ?? false;
     const redact = (message: string) => deps.redact?.(message) ?? message;
+    const logValue = (value: unknown): unknown =>
+      deps.redactor ? deps.redactor.value(value) : value;
 
     const agentDir = join(dirname(session.eventsPath), "agent");
     mkdirSync(agentDir, { recursive: true });
@@ -484,7 +487,7 @@ export function createPiFacadeFactory(deps: {
             deps.events.emit({
               scope: owner,
               kind: "assistant",
-              summary: text.slice(0, 240),
+              summary: redact(text.slice(0, 240)),
             });
           break;
         }
@@ -497,7 +500,7 @@ export function createPiFacadeFactory(deps: {
             payload: {
               runId: activeRunId,
               toolCallId: e.toolCallId,
-              args: sanitizeMemoryToolArgs(toolName, e.args),
+              args: logValue(sanitizeMemoryToolArgs(toolName, e.args)),
             },
           });
           break;
@@ -508,7 +511,7 @@ export function createPiFacadeFactory(deps: {
           const result = e.result;
           const rawResult =
             (result as { details?: { result?: unknown } })?.details?.result ?? result;
-          const logged = sanitizeMemoryToolResult(toolName, rawResult);
+          const logged = logValue(sanitizeMemoryToolResult(toolName, rawResult));
           deps.events.emit({
             scope: owner,
             kind: "tool_result",
@@ -517,9 +520,7 @@ export function createPiFacadeFactory(deps: {
               runId: activeRunId,
               toolCallId: e.toolCallId,
               isError: !!e.isError,
-              details: isMemoryTool(toolName)
-                ? undefined
-                : (result as { details?: unknown })?.details,
+              details: undefined,
               result: logged,
             },
           });
@@ -561,7 +562,7 @@ export function createPiFacadeFactory(deps: {
         deps.events.emit({
           scope: owner,
           kind: "prompt",
-          summary: text.slice(0, 200),
+          summary: redact(text.slice(0, 200)),
           payload: {
             runId: active.id,
             model: modelName,

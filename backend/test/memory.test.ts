@@ -125,6 +125,7 @@ describe("agent memory", () => {
         content: "Agent wrote this",
       }) as Record<string, unknown>;
       assert.equal(loggedResult.contentOmitted, true);
+      assert.equal("content" in loggedResult, false);
 
       const loggedArgs = sanitizeMemoryToolArgs("memory_save", {
         key: "fact",

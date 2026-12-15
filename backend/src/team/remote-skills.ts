@@ -14,6 +14,7 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { parseSkillFrontmatter } from "../catalog/import.js";
 import type { RemoteSkillSpec, TeamSpec } from "../types.js";
+import { logger } from "../logging/index.js";
 
 const LOCK_FILE = ".remote-skills.lock.json";
 const STAGING_PREFIX = ".skills-install-";
@@ -202,7 +203,7 @@ function commandName(): string {
 }
 
 function defaultLogger(message: string): void {
-  console.log(`[remote-skills] ${message}`);
+  logger.info(`[remote-skills] ${message}`);
 }
 
 /**

@@ -263,10 +263,31 @@ export async function executeMemoryTool(input: ExecuteMemoryToolInput): Promise<
   throw new Error(`Unknown memory tool: ${name}`);
 }
 
+const MEMORY_CONTENT_FIELDS = new Set([
+  "content",
+  "body",
+  "text",
+  "raw",
+  "stdout",
+  "stderr",
+]);
+
+function omitMemoryContent(value: unknown, depth = 0): unknown {
+  if (!value || typeof value !== "object" || depth > 8) return value;
+  if (Array.isArray(value))
+    return value.map((item) => omitMemoryContent(item, depth + 1));
+  const result: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value))
+    if (!MEMORY_CONTENT_FIELDS.has(key))
+      result[key] = omitMemoryContent(item, depth + 1);
+  return result;
+}
+
 export function sanitizeMemoryToolResult(toolName: string, result: unknown): unknown {
   if (!isMemoryTool(toolName)) return result;
-  if (result && typeof result === "object") {
-    return { ...(result as Record<string, unknown>), contentOmitted: true };
+  const stripped = omitMemoryContent(result);
+  if (stripped && typeof stripped === "object") {
+    return { ...(stripped as Record<string, unknown>), contentOmitted: true };
   }
   return { tool: toolName, contentOmitted: true };
 }

@@ -6,6 +6,7 @@ import {
   type MemoryWorkspaceView,
 } from "../api";
 import { time } from "../lib/presentation";
+import { safeLogError } from "../lib/safe-log";
 import {
   ArrowClockwiseIcon,
   BrainIcon,
@@ -64,7 +65,7 @@ export function MemoryPage({
   useEffect(() => {
     queueMicrotask(() => {
       void load(selectedWorkspaceKey).catch((error) => {
-        console.error(error);
+        safeLogError(error);
         setLoadError(true);
         setLoading(false);
       });
@@ -112,7 +113,7 @@ export function MemoryPage({
       notify(tr("memories.deleted"));
       await load(selectedWorkspaceKey);
     } catch (error) {
-      console.error(error);
+      safeLogError(error);
       notify(String(error), true);
     }
   }
@@ -178,7 +179,7 @@ export function MemoryPage({
               variant="ghost"
               size="sm"
               onClick={() => void load(selectedWorkspaceKey).catch((error) => {
-                console.error(error);
+                safeLogError(error);
                 notify(tr("memories.loadError"), true);
               })}
               disabled={loading}
@@ -294,7 +295,7 @@ export function MemoryPage({
           memory={editing}
           workspaceKey={selectedWorkspaceKey}
           onClose={() => setEditorOpen(false)}
-          onSaved={() => void load(selectedWorkspaceKey).catch(console.error)}
+          onSaved={() => void load(selectedWorkspaceKey).catch(safeLogError)}
           notify={notify}
         />
       )}

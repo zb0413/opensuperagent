@@ -1,6 +1,7 @@
 import { expandOccurrences } from "./schedule-rules.js";
 import type { IngressResult } from "../ingress/index.js";
 import type { Store } from "../storage/index.js";
+import { logger } from "../logging/index.js";
 
 const SCAN_INTERVAL_MS = 1000;
 const LOOKBACK_MS = 24 * 60 * 60 * 1000;
@@ -70,20 +71,21 @@ export class Scheduler {
               text: schedule.prompt,
             });
             await this.store.scheduleOccurrences.attachTask(occurrence.id, result.trigger.id);
-            console.log(
+            logger.info(
               `[scheduler] triggered schedule=${schedule.id} at=${scheduledAt} trigger=${result.trigger.id}`,
             );
           } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
             await this.store.scheduleOccurrences.finish(occurrence.id, "failed", message);
-            console.error(
-              `[scheduler] trigger failed schedule=${schedule.id} at=${scheduledAt}: ${message}`,
+            logger.error(
+              `[scheduler] trigger failed schedule=${schedule.id} at=${scheduledAt}`,
+              error,
             );
           }
         }
       }
     } catch (error) {
-      console.error("[scheduler] scan failed", error);
+      logger.error("[scheduler] scan failed", error);
     } finally {
       this.ticking = false;
     }

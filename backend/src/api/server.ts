@@ -30,6 +30,7 @@ import {
   workspaceFile,
   workspaceSnapshot,
 } from "./workspace-view.js";
+import { logger } from "../logging/index.js";
 
 type SseClient = { res: ServerResponse; id: string };
 
@@ -78,8 +79,8 @@ export class ApiServer {
       this.server!.listen(port, host, () => {
         const address = this.server!.address();
         const boundPort = address && typeof address !== "string" ? address.port : port;
-        console.log(`[api] listening on http://${formatHttpHost(host)}:${boundPort}`);
-        console.log(`[api] web root ${this.webRoot}`);
+        logger.info(`[api] listening on http://${formatHttpHost(host)}:${boundPort}`);
+        logger.info(`[api] web root ${this.webRoot}`);
         resolve();
       });
     });
@@ -859,7 +860,7 @@ export class ApiServer {
               .map((i) => `${i.path.join(".")}: ${i.message}`)
               .join("; ")
           : this.app.settings.redact(String(err));
-      if (status >= 500) console.error("[api]", message);
+      if (status >= 500) logger.error("[api]", message);
       if (!res.headersSent) json(res, status, { error: message });
     }
   }

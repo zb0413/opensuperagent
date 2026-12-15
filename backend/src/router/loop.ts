@@ -12,6 +12,7 @@ import {
   type WorkerPredicate,
 } from "../worker/allowlist.js";
 import { resolveRoleAgentType } from "../agent-type.js";
+import { getRedactor } from "../logging/index.js";
 
 /** Router turn loop. */
 export class RouterLoop {
@@ -255,7 +256,7 @@ export class RouterLoop {
         this.events?.emit({
           scope: "router",
           kind: "error",
-          summary: `Team ${team.id} triage forwarding failed: ${error instanceof Error ? error.message : String(error)}`,
+          summary: `Team ${team.id} triage forwarding failed: ${getRedactor().error(error)}`,
           payload: { triggerIds: group.triggerIds },
         });
       }
@@ -336,7 +337,7 @@ export class RouterLoop {
         this.events?.emit({
           scope: "router",
           kind: "error",
-          summary: `Automatic reassignment failed: ${error instanceof Error ? error.message : String(error)}`,
+          summary: `Automatic reassignment failed: ${getRedactor().error(error)}`,
           payload: { triggerId: trigger.id, targetDefinition: definition },
         });
       }

@@ -7,6 +7,7 @@ import { PageHeading } from "../components/shared";
 import { AiChatHistory } from "../components/AiChatHistory";
 import { AiChatThread } from "../components/AiChatThread";
 import { AiChatWorkspace } from "../components/AiChatWorkspace";
+import { safeLogError } from "../lib/safe-log";
 
 async function waitForTask(triggerId: string): Promise<Task | null> {
   for (let attempt = 0; attempt < 12; attempt += 1) {
@@ -59,7 +60,7 @@ export function AiChatPage({
         if (flowReq.current === id) setFlow(result);
       })
       .catch((error: unknown) => {
-        console.error(error);
+        safeLogError(error);
         if (flowReq.current === id) setFlow(null);
       })
       .finally(() => {
@@ -86,7 +87,7 @@ export function AiChatPage({
         void refresh();
       })
       .catch((error: unknown) => {
-        console.error(error);
+        safeLogError(error);
         notify(
           error instanceof Error ? error.message : tr("aichat.workspaceError"),
           true,

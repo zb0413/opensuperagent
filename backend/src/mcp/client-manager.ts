@@ -6,6 +6,7 @@ import {
   parseMcpToolName,
   type McpToolDescriptor,
 } from "./tool-bridge.js";
+import { logger } from "../logging/index.js";
 
 export interface McpLogger {
   warn(message: string): void;
@@ -13,8 +14,8 @@ export interface McpLogger {
 }
 
 const defaultLogger: McpLogger = {
-  warn: (message) => console.warn(message),
-  error: (message) => console.error(message),
+  warn: (message) => logger.warn(message),
+  error: (message) => logger.error(message),
 };
 
 type McpSdk = {

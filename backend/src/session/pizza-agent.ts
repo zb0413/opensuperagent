@@ -28,6 +28,7 @@ import { validateWorkerTools } from "../worker/definition.js";
 import { validateToolArguments } from "../llm/tool-validation.js";
 import type { AgentMemoryService } from "../memory/service.js";
 import type { McpClientManager } from "../mcp/index.js";
+import type { Redactor } from "../logging/index.js";
 import {
   MEMORY_CHAT_TOOLS,
   executeMemoryTool,
@@ -142,6 +143,7 @@ export function createPizzaFacadeFactory(deps: {
   maxCalls?: (owner: AgentOwner, definition?: WorkerDefinitionSpec) => number;
   routerSystemPrompt?: () => string | Promise<string>;
   redact?: (message: string) => string;
+  redactor?: Redactor;
   memory: AgentMemoryService;
   mcp?: McpClientManager;
   sandbox: SandboxConfig;
@@ -226,6 +228,8 @@ export function createPizzaFacadeFactory(deps: {
     };
     const model = resolveModel();
     const redact = (message: string) => deps.redact?.(message) ?? message;
+    const logValue = (value: unknown): unknown =>
+      deps.redactor ? deps.redactor.value(value) : value;
     const chatTools = [
       ...(isRouter
         ? ROUTER_CHAT_TOOLS
@@ -465,7 +469,7 @@ export function createPizzaFacadeFactory(deps: {
             deps.events.emit({
               scope: owner,
               kind: "assistant",
-              summary: text.slice(0, 240),
+              summary: redact(text.slice(0, 240)),
             });
           break;
         }
@@ -478,7 +482,7 @@ export function createPizzaFacadeFactory(deps: {
             payload: {
               runId: activeRunId,
               toolCallId: payload.tool_call_id,
-              args: sanitizeMemoryToolArgs(toolName, payload.arguments),
+              args: logValue(sanitizeMemoryToolArgs(toolName, payload.arguments)),
             },
           });
           break;
@@ -486,7 +490,9 @@ export function createPizzaFacadeFactory(deps: {
         case "TOOL_EXECUTION_END": {
           const toolName = String(payload.tool_name ?? "tool");
           const runId = activeRunId;
-          const logged = sanitizeMemoryToolResult(toolName, toolResult(payload));
+          const logged = logValue(
+            sanitizeMemoryToolResult(toolName, toolResult(payload)),
+          );
           deps.events.emit({
             scope: owner,
             kind: "tool_result",
@@ -495,7 +501,7 @@ export function createPizzaFacadeFactory(deps: {
               runId: activeRunId,
               toolCallId: payload.tool_call_id,
               isError: !!payload.is_error,
-              details: isMemoryTool(toolName) ? undefined : payload.details,
+              details: undefined,
               result: logged,
             },
           });
@@ -579,7 +585,7 @@ export function createPizzaFacadeFactory(deps: {
         deps.events.emit({
           scope: owner,
           kind: "prompt",
-          summary: text.slice(0, 200),
+          summary: redact(text.slice(0, 200)),
           payload: { runId: active.id, model: modelName, resolvedModel: { provider: runModel.provider, id: runModel.id } },
         });
         const startSequence = eventStore.head_sequence ?? 0;

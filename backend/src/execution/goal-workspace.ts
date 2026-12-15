@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { EventBus } from "../events/bus.js";
+import { logger } from "../logging/index.js";
 import type { DataPaths } from "../paths.js";
 import type { Store } from "../storage/index.js";
 import type { Task } from "../types.js";
@@ -296,7 +297,7 @@ export class GoalWorkspaceService {
       await this.ensureRepository(dir);
     } catch (error) {
       detail = `git init failed: ${messageOf(error)}`;
-      console.warn(`[goal-workspace] ${detail} (${dir})`);
+      logger.warn(`[goal-workspace] ${detail} (${dir})`);
     }
     const meta: GoalWorkspaceMeta = {
       version: 1,

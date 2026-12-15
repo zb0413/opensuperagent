@@ -8,6 +8,7 @@ import type { Store } from "../storage/index.js";
 import type { InboxItem } from "../types.js";
 import { newId } from "../ids.js";
 import { resolveRoleAgentType } from "../agent-type.js";
+import { getRedactor } from "../logging/index.js";
 
 export const WATCHDOG_OWNER = "watchdog";
 export const WATCHDOG_SOURCE = "watchdog";
@@ -129,8 +130,8 @@ export class WatchdogLoop {
       this.events.emit({
         scope: "system",
         kind: "watchdog",
-        summary: preview.slice(0, 240),
-        payload: evidence,
+        summary: getRedactor().text(preview.slice(0, 240)),
+        payload: getRedactor().value(evidence),
       });
       queued += 1;
     }

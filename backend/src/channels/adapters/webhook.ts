@@ -49,8 +49,8 @@ export class WebhookAdapter implements DeliveryChannel {
       externalId: body.id,
       threadId: `webhook:${body.threadId}`,
       actorId,
-      preview: body.text.slice(0, 200),
-      payload: { text: body.text, raw: body },
+      preview: this.settings.redact(body.text.slice(0, 200)),
+      payload: { text: body.text },
     };
   }
   async send(delivery: Delivery): Promise<{ externalMessageId: string }> {
