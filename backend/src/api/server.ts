@@ -10,6 +10,8 @@ import type { App } from "../app.js";
 import { parseListen } from "../config.js";
 import { newId } from "../ids.js";
 import { HttpError, readBody, parseBody } from "../channels/http.js";
+import type { FeishuCredentialOverride } from "../channels/adapters/feishu.js";
+import type { FeishuSetupCompleteInput } from "../channels/feishu-setup.js";
 import { GoalWorkspaceError } from "../execution/goal-workspace.js";
 import { SettingsError } from "../settings/store.js";
 import { LlmClient } from "../llm/client.js";
@@ -195,13 +197,58 @@ export class ApiServer {
       }
       if (
         req.method === "POST" &&
-        /^\/api\/settings\/adapters\/(github|feishu)\/test$/.test(path)
+        path === "/api/settings/adapters/feishu/setup"
       ) {
         await readJson(req);
+        return json(res, 200, await this.app.feishuSetup.start());
+      }
+      if (
+        req.method === "GET" &&
+        path === "/api/settings/adapters/feishu/setup/status"
+      ) {
+        const sessionId = url.searchParams.get("sessionId");
+        if (!sessionId) throw new HttpError(400, "Missing setup session id");
+        return json(res, 200, this.app.feishuSetup.status(sessionId));
+      }
+      if (
+        req.method === "POST" &&
+        path === "/api/settings/adapters/feishu/setup/complete"
+      ) {
+        const body = await readJson(req);
+        return json(
+          res,
+          200,
+          await this.app.feishuSetup.complete(
+            body as unknown as FeishuSetupCompleteInput,
+          ),
+        );
+      }
+      if (
+        req.method === "POST" &&
+        path === "/api/settings/adapters/feishu/setup/cancel"
+      ) {
+        const body = await readJson(req);
+        const sessionId = body.sessionId;
+        if (typeof sessionId !== "string" || !sessionId)
+          throw new HttpError(400, "Missing setup session id");
+        this.app.feishuSetup.cancel(sessionId);
+        return json(res, 200, { ok: true });
+      }
+      if (
+        req.method === "POST" &&
+        /^\/api\/settings\/adapters\/(github|feishu)\/test$/.test(path)
+      ) {
+        const body = await readJson(req);
         const name = path.split("/")[4] as "github" | "feishu";
         const started = Date.now();
+        const result =
+          name === "feishu"
+            ? await this.app.adapters.feishu.testCredentials(
+                body as FeishuCredentialOverride,
+              )
+            : await this.app.adapters.github.testCredentials();
         return json(res, 200, {
-          ...(await this.app.adapters[name].testCredentials()),
+          ...result,
           latencyMs: Date.now() - started,
         });
       }

@@ -520,6 +520,32 @@ export interface RuntimeSettings {
     Record<string, string | boolean | string[]>
   >;
 }
+export type FeishuSetupStatus =
+  | "waiting_scan"
+  | "configuring"
+  | "ready"
+  | "completed"
+  | "failed"
+  | "expired"
+  | "cancelled";
+export interface FeishuSetupChat {
+  id: string;
+  name: string;
+}
+export interface FeishuSetupSession {
+  sessionId: string;
+  status: FeishuSetupStatus;
+  url?: string;
+  expireIn?: number;
+  chats?: FeishuSetupChat[];
+  error?: string;
+}
+export interface FeishuSetupCompleteInput {
+  sessionId: string;
+  chats: string[];
+  actors?: string[];
+  botOpenId?: string;
+}
 export interface FeishuConnectionStatus {
   mode: "websocket" | "webhook";
   enabled: boolean;
@@ -615,6 +641,25 @@ export const api = {
     ),
   feishuStatus: () =>
     req<FeishuConnectionStatus>("/api/settings/adapters/feishu/status"),
+  feishuSetupStart: () =>
+    req<FeishuSetupSession>("/api/settings/adapters/feishu/setup", {
+      method: "POST",
+      body: "{}",
+    }),
+  feishuSetupStatus: (sessionId: string) =>
+    req<FeishuSetupSession>(
+      `/api/settings/adapters/feishu/setup/status?sessionId=${encodeURIComponent(sessionId)}`,
+    ),
+  feishuSetupComplete: (input: FeishuSetupCompleteInput) =>
+    req<FeishuSetupSession>("/api/settings/adapters/feishu/setup/complete", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  feishuSetupCancel: (sessionId: string) =>
+    req<{ ok: boolean }>("/api/settings/adapters/feishu/setup/cancel", {
+      method: "POST",
+      body: JSON.stringify({ sessionId }),
+    }),
   reconnectFeishu: () =>
     req<FeishuConnectionStatus>("/api/settings/adapters/feishu/reconnect", {
       method: "POST",

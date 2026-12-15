@@ -12,6 +12,12 @@ import {
 } from "../http.js";
 import type { DeliveryChannel } from "../../delivery/index.js";
 
+export interface FeishuCredentialOverride {
+  apiBaseUrl?: string;
+  appId?: string;
+  appSecret?: string;
+}
+
 export class FeishuAdapter implements DeliveryChannel {
   readonly name = "feishu";
   isEnabled() {
@@ -169,16 +175,24 @@ export class FeishuAdapter implements DeliveryChannel {
       },
     };
   }
-  private async tenantToken(): Promise<string> {
-    const config = this.settings.adapters.feishu;
+  private async tenantToken(override?: FeishuCredentialOverride): Promise<string> {
+    const current = this.settings.adapters.feishu;
+    const config = {
+      apiBaseUrl: override?.apiBaseUrl ?? current.apiBaseUrl,
+      appId: override?.appId ?? current.appId,
+      appSecret: override?.appSecret ?? current.appSecret,
+    };
     const identity = `${config.apiBaseUrl}:${config.appId}:${config.appSecret}`;
-    if (
-      this.tokenCache?.identity === identity &&
-      this.tokenCache.until > Date.now()
-    )
-      return this.tokenCache.token;
-    if (this.tokenPending?.identity === identity)
-      return this.tokenPending.promise;
+    const cacheable = !override;
+    if (cacheable) {
+      if (
+        this.tokenCache?.identity === identity &&
+        this.tokenCache.until > Date.now()
+      )
+        return this.tokenCache.token;
+      if (this.tokenPending?.identity === identity)
+        return this.tokenPending.promise;
+    }
     const pending = (async () => {
       const data = await fetchJson(
         `${config.apiBaseUrl}/auth/v3/tenant_access_token/internal`,
@@ -196,14 +210,16 @@ export class FeishuAdapter implements DeliveryChannel {
           400,
           `Feishu tenant token request failed (code ${Number(data.code) || "invalid_response"})`,
         );
-      this.tokenCache = {
-        identity,
-        token: data.tenant_access_token,
-        until:
-          Date.now() + Math.max(0, Number(data.expire ?? 7200) - 60) * 1000,
-      };
+      if (cacheable)
+        this.tokenCache = {
+          identity,
+          token: data.tenant_access_token,
+          until:
+            Date.now() + Math.max(0, Number(data.expire ?? 7200) - 60) * 1000,
+        };
       return String(data.tenant_access_token);
     })();
+    if (!cacheable) return await pending;
     this.tokenPending = { identity, promise: pending };
     try {
       return await pending;
@@ -211,11 +227,19 @@ export class FeishuAdapter implements DeliveryChannel {
       if (this.tokenPending?.promise === pending) this.tokenPending = null;
     }
   }
-  async testCredentials() {
-    const config = this.settings.adapters.feishu;
+  async testCredentials(override?: FeishuCredentialOverride) {
+    const current = this.settings.adapters.feishu;
+    const hasOverride =
+      !!override &&
+      Object.values(override).some((value) => value !== undefined && value !== "");
+    const config = {
+      apiBaseUrl: override?.apiBaseUrl ?? current.apiBaseUrl,
+      appId: override?.appId ?? current.appId,
+      appSecret: override?.appSecret ?? current.appSecret,
+    };
     if (!config.appId || !config.appSecret)
       throw new HttpError(400, "Save Feishu App ID and App Secret first");
-    const token = await this.tenantToken();
+    const token = await this.tenantToken(hasOverride ? override : undefined);
     const data = await fetchJson(
       `${config.apiBaseUrl}/im/v1/chats?page_size=100`,
       {

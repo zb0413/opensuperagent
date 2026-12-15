@@ -14,6 +14,7 @@ import { importSeed } from "../../src/catalog/index.js";
 import type { TeamSpec } from "../../src/types.js";
 import { createFixtureFacadeFactory } from "./fixture-session.js";
 import type { FacadeFactory } from "../../src/session/manager.js";
+import type { FeishuSetupOverrides } from "../../src/channels/feishu-setup.js";
 export async function removeTempDir(path: string): Promise<void> {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -77,6 +78,7 @@ const defaultFixtureTeams = () => [
 export async function temporaryApp(
   wrap?: (factory: FacadeFactory) => FacadeFactory,
   configure?: (config: AppConfig) => void,
+  feishuSetup?: FeishuSetupOverrides,
 ) {
   const dir = mkdtempSync(join(tmpdir(), "osa-integration-"));
   const config = loadConfig(resolve("config.example.yaml"));
@@ -89,6 +91,7 @@ export async function temporaryApp(
   const app = await App.create(config, {
     legacyLlm: null,
     testFacadeFactory: (opts) => fixture(opts),
+    feishuSetup,
   });
   const factory = createFixtureFacadeFactory({
     store: app.store,

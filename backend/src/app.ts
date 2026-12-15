@@ -35,6 +35,10 @@ import {
 } from "./logging/index.js";
 import { Adapters } from "./channels/adapters/index.js";
 import { FeishuConnection } from "./channels/feishu-connection.js";
+import {
+  FeishuSetupService,
+  type FeishuSetupOverrides,
+} from "./channels/feishu-setup.js";
 import type {
   AgentType,
   HandoffRelationKind,
@@ -127,6 +131,7 @@ export class App {
   readonly logger: SafeLogger;
   readonly adapters: Adapters;
   readonly feishuConnection: FeishuConnection;
+  readonly feishuSetup: FeishuSetupService;
   readonly mcpRegistry: McpRegistry;
   readonly mcp: McpClientManager;
   readonly memory: AgentMemoryService;
@@ -172,7 +177,11 @@ export class App {
     readonly config: AppConfig,
     readonly store: Store,
     settings: SettingsStore,
-    opts?: { testFacadeFactory?: FacadeFactory; legacyLlm?: LlmConfig | null },
+    opts?: {
+      testFacadeFactory?: FacadeFactory;
+      legacyLlm?: LlmConfig | null;
+      feishuSetup?: FeishuSetupOverrides;
+    },
   ) {
     this.paths = new DataPaths(config.instance.data_root);
     this.lock = new InstanceLock(this.paths.instanceLock);
@@ -349,14 +358,24 @@ export class App {
       },
       this.events,
     );
+    this.feishuSetup = new FeishuSetupService(
+      this.settings,
+      this.adapters.feishu,
+      this.feishuConnection,
+      opts?.feishuSetup,
+    );
   }
 
   static async create(
     config: AppConfig,
-    opts?: { testFacadeFactory?: FacadeFactory; legacyLlm?: LlmConfig | null },
+    opts?: {
+      testFacadeFactory?: FacadeFactory;
+      legacyLlm?: LlmConfig | null;
+      feishuSetup?: FeishuSetupOverrides;
+    },
   ): Promise<App> {
     const store = await Store.open(config);
-    const settings = await SettingsStore.open(config);
+    const settings = await SettingsStore.open(config, store.settings);
     return new App(config, store, settings, opts);
   }
 
@@ -451,6 +470,7 @@ export class App {
       this.pumpTimer = null;
     }
     this.stopping = true;
+    this.feishuSetup.stop();
     this.feishuConnection.stop();
     this.scheduler.stop();
     this.supervisor.stop();

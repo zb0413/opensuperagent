@@ -3,7 +3,12 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { SettingsStore } from "../src/settings/store.js";
 import { loadConfig, type AppConfig } from "../src/config.js";
-import { temporaryApp, httpServer, jsonBody } from "./helpers/harness.js";
+import {
+  temporaryApp,
+  temporaryStore,
+  httpServer,
+  jsonBody,
+} from "./helpers/harness.js";
 
 function config(configure?: (c: AppConfig) => void): AppConfig {
   const value = loadConfig(resolve("config.example.yaml"));
@@ -124,6 +129,47 @@ describe("runtime settings from config.yaml", () => {
     assert.equal(h.app.settings.resolve("watchdog").routerModel, "watchdog-model");
     assert.equal(h.app.settings.resolve("worker").workerModel, "worker-model");
     assert.equal(h.app.settings.ready, true);
+  });
+});
+
+describe("database-backed settings overrides", () => {
+  it("restores adapters from the database and keeps secrets out of snapshots", async (t) => {
+    const h = await temporaryStore();
+    t.after(() => h.close());
+    const first = await SettingsStore.open(h.config, h.store.settings);
+    await first.saveAdapter("feishu", {
+      enabled: true,
+      receiveMode: "websocket",
+      appId: "cli_a1b2c3d4e5f6a7b8",
+      appSecret: "persisted-secret",
+      chats: ["oc_persisted"],
+      actors: [],
+      botOpenId: "",
+    });
+    const second = await SettingsStore.open(h.config, h.store.settings);
+    assert.equal(second.adapters.feishu.appSecret, "persisted-secret");
+    assert.deepEqual(second.adapters.feishu.chats, ["oc_persisted"]);
+    const snapshot = second.snapshot() as {
+      adapters: Record<string, Record<string, unknown>>;
+    };
+    assert.equal(snapshot.adapters.feishu?.appSecretConfigured, true);
+    assert.ok(!JSON.stringify(snapshot).includes("persisted-secret"));
+  });
+
+  it("keeps config providers and routing while overriding adapters", async (t) => {
+    const h = await temporaryStore((c) => withModels(c));
+    t.after(() => h.close());
+    const first = await SettingsStore.open(h.config, h.store.settings);
+    await first.saveAdapter("webhook", {
+      enabled: true,
+      secret: "inbound-secret",
+      callbackUrl: "https://example.com/hooks/osa",
+      outboundSecret: "outbound-secret",
+      actors: [],
+    });
+    const second = await SettingsStore.open(h.config, h.store.settings);
+    assert.equal(second.resolve("router").routerModel, "router-model");
+    assert.equal(second.adapters.webhook.secret, "inbound-secret");
   });
 });
 

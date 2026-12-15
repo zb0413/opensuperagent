@@ -8,6 +8,7 @@ import {
 } from "@phosphor-icons/react";
 import { api, type RuntimeSettings, type FeishuConnectionStatus } from "../api";
 import { Button } from "./ui/button";
+import { FeishuSetupWizard } from "./FeishuSetupWizard";
 import { SourceIcon } from "./shared";
 import { sourceName, time } from "../lib/presentation";
 
@@ -122,7 +123,13 @@ function fieldValue(
   return String(value);
 }
 
-export function AdapterSettings({ settings }: { settings: RuntimeSettings }) {
+export function AdapterSettings({
+  settings,
+  onChanged,
+}: {
+  settings: RuntimeSettings;
+  onChanged?: () => void | Promise<void>;
+}) {
   useLocale();
   const [selected, setSelected] = useState<AdapterId>("github");
   return (
@@ -155,6 +162,7 @@ export function AdapterSettings({ settings }: { settings: RuntimeSettings }) {
         key={selected}
         id={selected}
         config={settings.adapters[selected]}
+        onChanged={onChanged}
       />
     </section>
   );
@@ -163,9 +171,11 @@ export function AdapterSettings({ settings }: { settings: RuntimeSettings }) {
 function AdapterView({
   id,
   config,
+  onChanged,
 }: {
   id: AdapterId;
   config: Record<string, string | boolean | string[]>;
+  onChanged?: () => void | Promise<void>;
 }) {
   useLocale();
   const [busy, setBusy] = useState(false);
@@ -238,6 +248,7 @@ function AdapterView({
         <LockIcon size={18} />
         <span>{tr("system.readOnlyConfig")}</span>
       </div>
+      {id === "feishu" && <FeishuSetupWizard onChanged={onChanged} />}
       <div className="adapter-endpoint">
         {websocket ? (
           <>

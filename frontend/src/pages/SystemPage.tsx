@@ -1,5 +1,5 @@
 import { t as tr, useLocale } from "../i18n";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   api,
   type Overview,
@@ -28,20 +28,25 @@ export function SystemPage({
   const [tab, setTab] = useState("runtime");
   const [settings, setSettings] = useState<RuntimeSettings | null>(null);
   const [settingsError, setSettingsError] = useState("");
-  useEffect(() => {
-    let cancelled = false;
-    api
+  const mounted = useRef(true);
+  useEffect(() => () => {
+    mounted.current = false;
+  }, []);
+  const loadSettings = useCallback(() => {
+    return api
       .settings()
       .then((s) => {
-        if (!cancelled) setSettings(s);
+        if (!mounted.current) return;
+        setSettings(s);
+        setSettingsError("");
       })
       .catch((e) => {
-        if (!cancelled) setSettingsError(String(e));
+        if (mounted.current) setSettingsError(String(e));
       });
-    return () => {
-      cancelled = true;
-    };
   }, []);
+  useEffect(() => {
+    void loadSettings();
+  }, [loadSettings]);
   const [info, setInfo] = useState<SystemInfo | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -105,7 +110,7 @@ export function SystemPage({
       </div>
       {tab === "models" && settings && <ModelSettings settings={settings} />}
       {tab === "adapters" && settings && (
-        <AdapterSettings settings={settings} />
+        <AdapterSettings settings={settings} onChanged={loadSettings} />
       )}
       {tab === "mcp" && <McpServersPanel />}
       {tab === "runtime" && (

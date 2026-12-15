@@ -116,6 +116,10 @@ export const AdaptersSchema = z.object({
   webhook: WebhookSchema.prefault({}),
 });
 export type AdaptersConfig = z.infer<typeof AdaptersSchema>;
+export interface SettingsPersistence {
+  load(): Promise<{ adapters?: unknown; revision?: number } | null>;
+  save(data: { adapters: AdaptersConfig; revision: number }): Promise<void>;
+}
 const Schema = z.object({
   version: z.literal(1).default(1),
   revision: z.number().int().default(0),
@@ -189,18 +193,33 @@ function configState(config: AppConfig): Settings {
   });
 }
 
-/** Secrets are never returned to the browser. config.yaml is the source of truth. */
+/** Secrets are never returned to the browser. config.yaml is the initial source of truth. */
 export class SettingsStore {
   private state: Settings;
   private activeRedactor: Redactor;
+  private readonly persistence?: SettingsPersistence;
 
-  private constructor(state: Settings) {
+  private constructor(state: Settings, persistence?: SettingsPersistence) {
     this.state = state;
+    this.persistence = persistence;
     this.activeRedactor = createRedactor({ secrets: () => this.knownSecrets() });
   }
 
-  static async open(config: AppConfig): Promise<SettingsStore> {
-    const instance = new SettingsStore(configState(config));
+  static async open(
+    config: AppConfig,
+    persistence?: SettingsPersistence,
+  ): Promise<SettingsStore> {
+    const state = configState(config);
+    if (persistence) {
+      const stored = await persistence.load();
+      if (stored?.adapters && typeof stored.adapters === "object")
+        state.adapters = AdaptersSchema.parse({
+          ...state.adapters,
+          ...(stored.adapters as Record<string, unknown>),
+        });
+      if (typeof stored?.revision === "number") state.revision = stored.revision;
+    }
+    const instance = new SettingsStore(state, persistence);
     instance.assertAdaptersValid(instance.state.adapters);
     return instance;
   }
@@ -456,9 +475,10 @@ export class SettingsStore {
   redact(message: string): string {
     return this.activeRedactor.text(message);
   }
-  private commit(next: Settings): Promise<void> {
+  private async commit(next: Settings): Promise<void> {
     next.revision = this.state.revision + 1;
+    if (this.persistence)
+      await this.persistence.save({ adapters: next.adapters, revision: next.revision });
     this.state = next;
-    return Promise.resolve();
   }
 }

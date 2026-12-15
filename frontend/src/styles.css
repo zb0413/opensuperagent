@@ -3624,6 +3624,135 @@ dd {
   color: #829472;
   margin-top: 7px;
 }
+.feishu-setup {
+  border: 1px solid #e4ecda;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #fdfbf7 0%, #f4f8ee 100%);
+  padding: 17px 19px;
+  margin-bottom: 22px;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+.feishu-setup:hover {
+  border-color: #d5e2c7;
+  box-shadow: 0 6px 18px rgba(91, 112, 72, 0.08);
+}
+.feishu-setup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.feishu-setup-head b {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: #35473a;
+}
+.feishu-setup-head span,
+.feishu-setup > small,
+.feishu-setup-step p {
+  display: block;
+  font-size: 11px;
+  line-height: 1.8;
+  color: #71836a;
+  margin-top: 5px;
+}
+.feishu-setup-step {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid #e5ebdc;
+}
+.feishu-setup-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #a56749;
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: none;
+  margin-top: 7px;
+}
+.feishu-setup-link:hover {
+  text-decoration: underline;
+}
+.feishu-setup-step > code {
+  display: block;
+  background: #fff;
+  border: 1px solid #e8eddf;
+  border-radius: 6px;
+  padding: 9px 11px;
+  margin: 8px 0;
+  color: #5d7451;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+.feishu-setup-chats {
+  display: grid;
+  gap: 7px;
+  margin: 10px 0 14px;
+}
+.feishu-setup-chat {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: #fff;
+  border: 1px solid #e8eddf;
+  border-radius: 6px;
+  padding: 9px 11px;
+  cursor: pointer;
+  font-size: 11px;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+.feishu-setup-chat:hover {
+  border-color: #d6e2c8;
+  background: #fbfdf8;
+}
+.feishu-setup-chat input {
+  accent-color: #bd7954;
+}
+.feishu-setup-chat span {
+  color: #46584a;
+  font-weight: 550;
+}
+.feishu-setup-chat code {
+  margin-left: auto;
+  color: #8a9b7c;
+  font-size: 10px;
+}
+.feishu-setup-field {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+.feishu-setup-field > span {
+  font-size: 11px;
+  color: #6f8166;
+}
+.feishu-setup-field textarea,
+.feishu-setup-field input {
+  width: 100%;
+  border: 1px solid #e3e9d9;
+  border-radius: 6px;
+  background: #fff;
+  color: #3e4c40;
+  padding: 9px 11px;
+  font-size: 11px;
+  outline: none;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+.feishu-setup-field textarea:focus,
+.feishu-setup-field input:focus {
+  border-color: #c9a58e;
+  box-shadow: 0 0 0 3px rgba(195, 105, 78, 0.12);
+}
+.feishu-setup-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin-top: 13px;
+}
 .settings-form .enable-adapter {
   flex-direction: row;
   align-items: center;
