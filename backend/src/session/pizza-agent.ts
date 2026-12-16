@@ -667,7 +667,7 @@ export function createPizzaFacadeFactory(deps: {
           ) {
             const suppressed =
               usage && contextRun
-                ? contextRun.handleOverflow(payload.stop_reason, usage)
+                ? await contextRun.handleOverflow(payload.stop_reason, usage)
                 : false;
             if (!suppressed)
               throw new Error(

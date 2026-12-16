@@ -146,9 +146,9 @@ for (const selected of ["explicit", "environment", "local", "global"] as const) 
     const skills = f.run(["skill", "list", ...flags]);
     assert.equal(skills.status, 0, skills.stderr);
     assert.match(skills.stdout, /^api-contract\t/m);
-    const definition = f.run(["def", "export", "coding", ...flags]);
+    const definition = f.run(["def", "export", "plan", ...flags]);
     assert.equal(definition.status, 0, definition.stderr);
-    assert.equal(JSON.parse(definition.stdout).id, "coding");
+    assert.equal(JSON.parse(definition.stdout).id, "plan");
   });
 }
 
@@ -188,7 +188,7 @@ for (const via of ["environment", "explicit"] as const) {
     f.config(f.globalConfig);
     f.env.OPENSUPERAGENT_CONFIG = f.envConfig;
     const flags = via === "explicit" ? ["--config", f.explicitConfig] : [];
-    for (const command of [["init"], ["serve"], ["skill", "list"], ["def", "export", "coding"]]) {
+    for (const command of [["init"], ["serve"], ["skill", "list"], ["def", "export", "plan"]]) {
       const result = f.run([...command, ...flags]);
       assert.equal(result.status, 1, result.stdout + result.stderr);
       assert.match(result.stderr, /Config not found:/);
@@ -200,7 +200,7 @@ for (const via of ["environment", "explicit"] as const) {
   });
 }
 
-for (const command of [["init"], ["serve"], ["skill", "list"], ["def", "export", "coding"]]) {
+for (const command of [["init"], ["serve"], ["skill", "list"], ["def", "export", "plan"]]) {
   it(`${command.join(" ")} rejects --config without a path before touching data`, (t) => {
     const f = fixture(t);
     const dataRoot = f.config(f.envConfig);

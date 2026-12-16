@@ -212,9 +212,10 @@ function readPizzaReceipt(
       : undefined;
     return {
       completed: !!completion,
+      // A `length` stop is a non-blocking response-length limit: ContextRun
+      // auto-compacts and records a warning, so the run is not failed.
       failed:
-        ["error", "loop_detected"].includes(reason) ||
-        ["error", "length"].includes(stop),
+        ["error", "loop_detected"].includes(reason) || stop === "error",
       aborted: reason === "aborted",
     };
   } finally {

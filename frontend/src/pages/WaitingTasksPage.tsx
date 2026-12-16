@@ -26,7 +26,10 @@ import {
   RobotIcon,
 } from "@phosphor-icons/react";
 import { Button } from "../components/ui/button";
-import { useWorkspaceFiles } from "../components/workspace/useWorkspaceFiles";
+import {
+  useWorkspaceFiles,
+  type WorkspaceFileSelection,
+} from "../components/workspace/useWorkspaceFiles";
 import { WorkspaceFileList } from "../components/workspace/WorkspaceFileList";
 import { WorkspaceFilePreview } from "../components/workspace/WorkspaceFilePreview";
 import {
@@ -112,13 +115,9 @@ export function WaitingTasksPage({
     (task) => task.status === "waiting",
   ).length;
   const runningCount = queueTasks.length - waitingCount;
-  const handoffGroups = useMemo(
+  const handoffTeams = useMemo(
     () => buildHandoffTargets(data.teams ?? [], data.definitions ?? []),
     [data.teams, data.definitions],
-  );
-  const handoffTargets = useMemo(
-    () => handoffGroups.flatMap((group) => group.targets),
-    [handoffGroups],
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -129,7 +128,8 @@ export function WaitingTasksPage({
   const [sending, setSending] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [handoffOpen, setHandoffOpen] = useState(false);
-  const [handoffTarget, setHandoffTarget] = useState<string | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [handoffTeamId, setHandoffTeamId] = useState<string | null>(null);
   const [handoffSubmitting, setHandoffSubmitting] = useState(false);
   const [flow, setFlow] = useState<TaskFlow | null>(null);
   const [loadedId, setLoadedId] = useState("");
@@ -150,6 +150,7 @@ export function WaitingTasksPage({
     tasksStamp: data.generatedAt,
     notify,
     defaultTab: "changes",
+    silentRefresh: true,
   });
   const questions: TaskQuestion[] = !isWaiting ? [] : (() => {
     const stored = (selected?.result?.questions ?? []).filter((question) =>
@@ -304,20 +305,29 @@ export function WaitingTasksPage({
 
   function openHandoff() {
     const deferred = selected?.result?.handoff?.targetDefinition;
-    const preferred =
-      deferred && handoffTargets.some((target) => target.definitionId === deferred)
-        ? deferred
-        : (handoffTargets[0]?.definitionId ?? null);
-    setHandoffTarget(preferred);
+    const preferred = handoffTeams.find((team) => team.definitionId === deferred);
+    setHandoffTeamId((preferred ?? handoffTeams[0])?.teamId ?? null);
     setHandoffOpen(true);
   }
 
+  function openPreview(selection: WorkspaceFileSelection) {
+    workspace.openFile(selection);
+    setPreviewOpen(true);
+  }
+
+  function closePreview() {
+    setPreviewOpen(false);
+    workspace.closeFile();
+  }
+
   async function submitHandoff() {
-    if (!activeId || !handoffTarget || handoffSubmitting) return;
+    const team = handoffTeams.find((candidate) => candidate.teamId === handoffTeamId);
+    if (!activeId || !team || handoffSubmitting) return;
     setHandoffSubmitting(true);
     try {
-      await api.handoff(activeId, { targetDefinition: handoffTarget });
-      notify(tr("waiting.handoffSubmitted", { v0: handoffTarget }));
+      await api.handoff(activeId);
+      await api.handoff(activeId, { targetDefinition: team.definitionId });
+      notify(tr("waiting.handoffSubmitted", { v0: team.teamId }));
       setHandoffOpen(false);
       await refresh();
     } catch (e) {
@@ -385,6 +395,8 @@ export function WaitingTasksPage({
                   setAnswers({});
                   setAnswersSubmitted((task.result?.answers?.length ?? 0) > 0);
                   setDetailsOpen(task.status !== "active");
+                  setPreviewOpen(false);
+                  workspace.closeFile();
                 }}
               >
                 <span className="aichat-session-top">
@@ -430,24 +442,28 @@ export function WaitingTasksPage({
               <CaretRightIcon size={14} aria-hidden="true" />
             </summary>
             <header className="aichat-thread-head">
-            <div>
-              <small>{tr("waiting.detailEyebrow")}</small>
-              <h2>{selected ? selected.objective : tr("waiting.selectTask")}</h2>
-            </div>
-            {selected && (
-              <div className="aichat-thread-actions">
-                <Status status={selected.status} />
-                <Button variant="ghost" size="sm" onClick={openHandoff}>
-                  <GitBranchIcon />
-                  {tr("waiting.handoff")}
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => onTask(selected.id)}>
-                  <ArrowUpRightIcon />
-                  {tr("aichat.openTask")}
-                </Button>
+              <div className="waiting-detail-head">
+                <div className="waiting-detail-head-row">
+                  <small>{tr("waiting.detailEyebrow")}</small>
+                  {selected && (
+                    <div className="aichat-thread-actions">
+                      <Status status={selected.status} />
+                      <Button variant="ghost" size="sm" onClick={openHandoff}>
+                        <GitBranchIcon />
+                        {tr("waiting.handoff")}
+                      </Button>
+                      <Button variant="ghost" size="sm" onClick={() => onTask(selected.id)}>
+                        <ArrowUpRightIcon />
+                        {tr("aichat.openTask")}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+                <h2 title={selected?.objective}>
+                  {selected ? selected.objective : tr("waiting.selectTask")}
+                </h2>
               </div>
-            )}
-          </header>
+            </header>
           {!selected && (
             <div className="aichat-empty">
               <ChatCircleIcon size={38} />
@@ -667,31 +683,45 @@ export function WaitingTasksPage({
             </>
           )}
           </details>
-          <WorkspaceFileList
-            files={workspace.files}
-            tab={workspace.tab}
-            selectedFile={workspace.selectedFile}
-            loading={workspace.loading}
-            hint={workspace.hint}
-            onTabChange={workspace.switchTab}
-            onOpenFile={workspace.openFile}
-            showHeader
-            title={tr("waiting.filesTitle")}
-          />
         </section>
-        <div className="waiting-files waiting-preview">
+        <div className="waiting-files">
           <aside className="aichat-panel aichat-results">
-            <WorkspaceFilePreview
+            <WorkspaceFileList
+              files={workspace.files}
+              tab={workspace.tab}
               selectedFile={workspace.selectedFile}
-              fileView={workspace.fileView}
-              fileLoading={workspace.fileLoading}
-              onClose={workspace.closeFile}
+              loading={workspace.loading}
+              refreshing={workspace.refreshing}
+              hint={workspace.hint}
+              onTabChange={workspace.switchTab}
+              onOpenFile={openPreview}
               showHeader
-              title={tr("waiting.previewTitle")}
+              title={tr("waiting.filesTitle")}
             />
           </aside>
         </div>
       </section>
+      <Dialog
+        open={previewOpen && !!workspace.selectedFile}
+        onOpenChange={(open) => {
+          if (!open) closePreview();
+        }}
+      >
+        <DialogContent
+          className="waiting-preview-dialog"
+          showCloseButton={false}
+        >
+          <DialogTitle className="sr-only">{tr("waiting.previewTitle")}</DialogTitle>
+          <WorkspaceFilePreview
+            selectedFile={workspace.selectedFile}
+            fileView={workspace.fileView}
+            fileLoading={workspace.fileLoading}
+            onClose={closePreview}
+            showHeader
+            title={tr("waiting.previewTitle")}
+          />
+        </DialogContent>
+      </Dialog>
       <Dialog
         open={handoffOpen}
         onOpenChange={(open) => {
@@ -704,39 +734,26 @@ export function WaitingTasksPage({
             <DialogDescription>{tr("waiting.handoffHint")}</DialogDescription>
           </DialogHeader>
           <div className="handoff-target-groups">
-            {handoffGroups.map((group) => (
-              <section className="handoff-target-group" key={group.id}>
-                <header>
-                  <strong>{tr(group.label)}</strong>
-                  <small>{tr(group.description)}</small>
-                </header>
-                <div className="handoff-target-list">
-                  {group.targets.map((target) => (
-                    <button
-                      type="button"
-                      key={target.key}
-                      className={`handoff-target${handoffTarget === target.definitionId ? " selected" : ""}`}
-                      aria-pressed={handoffTarget === target.definitionId}
-                      onClick={() => setHandoffTarget(target.definitionId)}
-                    >
-                      <span className="handoff-target-icon">
-                        <RobotIcon size={16} />
-                      </span>
-                      <span className="handoff-target-copy">
-                        <strong>{target.definitionId}</strong>
-                        <small>{tr(target.description)}</small>
-                      </span>
-                      {target.isTriage && (
-                        <span className="handoff-target-triage">
-                          {tr("waiting.handoffTriage")}
-                        </span>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              </section>
-            ))}
-            {!handoffGroups.length && (
+            <div className="handoff-target-list">
+              {handoffTeams.map((team) => (
+                <button
+                  type="button"
+                  key={team.teamId}
+                  className={`handoff-target${handoffTeamId === team.teamId ? " selected" : ""}`}
+                  aria-pressed={handoffTeamId === team.teamId}
+                  onClick={() => setHandoffTeamId(team.teamId)}
+                >
+                  <span className="handoff-target-icon">
+                    <RobotIcon size={16} />
+                  </span>
+                  <span className="handoff-target-copy">
+                    <strong>{team.teamId}</strong>
+                    <small>{tr(team.description)}</small>
+                  </span>
+                </button>
+              ))}
+            </div>
+            {!handoffTeams.length && (
               <div className="handoff-empty">{tr("waiting.handoffNoTargets")}</div>
             )}
           </div>
@@ -750,7 +767,7 @@ export function WaitingTasksPage({
             </Button>
             <Button
               onClick={() => void submitHandoff()}
-              disabled={!handoffTarget || handoffSubmitting}
+              disabled={!handoffTeamId || handoffSubmitting}
             >
               {handoffSubmitting ? (
                 <CircleNotchIcon className="spin" />

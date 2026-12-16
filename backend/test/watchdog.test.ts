@@ -52,7 +52,7 @@ it("exposes Router and Watchdog function tools through Pizza with separate permi
     const task = await app.store.tasks.insert({
       ownerId: "owner",
       objective: "stalled task",
-      definition: (await app.store.catalog.getDefinition("coding"))!,
+      definition: (await app.store.catalog.getDefinition("plan"))!,
       originTriggerId: "fixture",
       workspacePath: join(h.dir, "stalled"),
       status: "waiting",
@@ -83,7 +83,7 @@ it("escalates a stalled waiting Task to a read-only Watchdog run", async () => {
   const { app } = h;
   app.config.supervisor.stall_after_sec = 60;
   try {
-    const def = (await app.store.catalog.getDefinition("coding"))!;
+    const def = (await app.store.catalog.getDefinition("plan"))!;
     const task = await app.store.tasks.insert({
       ownerId: "owner",
       objective: "stalled task",
@@ -162,7 +162,7 @@ it("escalates a stalled active Task but skips active work that is still in progr
   const { app } = h;
   app.config.supervisor.stall_after_sec = 60;
   try {
-    const def = (await app.store.catalog.getDefinition("coding"))!;
+    const def = (await app.store.catalog.getDefinition("plan"))!;
     const old = new Date(Date.now() - 120_000).toISOString();
     const insertActive = async (name: string) => {
       const task = await app.store.tasks.insert({

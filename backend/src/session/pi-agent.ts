@@ -634,7 +634,7 @@ export function createPiFacadeFactory(deps: {
           ) {
             const suppressed =
               usage && contextRun
-                ? contextRun.handleOverflow(stop, usage)
+                ? await contextRun.handleOverflow(stop, usage)
                 : false;
             if (!suppressed)
               throw new Error(stopReasonMessage(stop, last?.errorMessage));

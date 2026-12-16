@@ -14,7 +14,7 @@ it("fans out one shared-thread event to every open subscriber", async () => {
     outboundSecret: "fanout-outbound-secret",
   });
   try {
-    const def = (await app.store.catalog.getDefinition("coding"))!;
+    const def = (await app.store.catalog.getDefinition("plan"))!;
     const first = await app.store.tasks.insert({
       ownerId: "owner",
       objective: "first",

@@ -50,6 +50,13 @@ export function parseTeamFile(filePath: string): TeamSpec {
   const active = activeField(spec.active, filePath);
   const id = textField(spec.id, "id", filePath);
   const description = textField(spec.description, "description", filePath);
+  const rawRoutingPrompt = spec.routingPrompt;
+  const routingPrompt =
+    rawRoutingPrompt === undefined ||
+    rawRoutingPrompt === null ||
+    (typeof rawRoutingPrompt === "string" && !rawRoutingPrompt.trim())
+      ? description
+      : textField(rawRoutingPrompt, "routingPrompt", filePath);
   const triage = textField(spec.triage, "triage", filePath);
   if (!Array.isArray(spec.workers) || spec.workers.length === 0)
     throw new Error(`${filePath}: workers must be a non-empty list`);
@@ -61,14 +68,15 @@ export function parseTeamFile(filePath: string): TeamSpec {
   if (!workers.includes(triage))
     throw new Error(`${filePath}: triage "${triage}" must also be listed in workers`);
   const remoteSkills = parseRemoteSkills(spec.remoteSkills, filePath);
-  const team: TeamSpec = { id, description, triage, workers, active };
+  const team: TeamSpec = { id, description, routingPrompt, triage, workers, active };
   return remoteSkills ? { ...team, remoteSkills } : team;
 }
 
 /**
  * Scan <teamsRoot>/* and load every pack that has a team config file and is
- * marked active. Packs without one (e.g. the legacy `seed` pack) and packs
- * with `active: false` are ignored so existing installations keep starting.
+ * marked active. Packs without a team config file (e.g. a bare definitions
+ * directory) and packs with `active: false` are ignored so existing
+ * installations keep starting.
  */
 export function loadTeams(teamsRoot: string): TeamSpec[] {
   if (!existsSync(teamsRoot)) return [];

@@ -85,8 +85,8 @@ export async function piHarness(
   configure?.(config);
   const app = await App.create(config, { legacyLlm: null });
   await importSeed(app.store, resolve("teams/developer"));
-  const coding = (await app.store.catalog.getDefinition("coding"))!;
-  await app.store.catalog.upsertDefinition({ ...coding, agent_type: "pi" });
+  const plan = (await app.store.catalog.getDefinition("plan"))!;
+  await app.store.catalog.upsertDefinition({ ...plan, agent_type: "pi" });
   await app.settings.saveProvider({
     id: "probe",
     name: "Probe",
@@ -107,7 +107,7 @@ export async function piHarness(
       runId: "fixture",
       toolCallId: `start-${trigger.id}`,
       triggerIds: [trigger.id],
-      definition: "coding",
+      definition: "plan",
       objective: "Pi verification",
     })).taskId;
   };

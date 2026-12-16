@@ -19,7 +19,8 @@
     "test:pizza": "tsx --test test/pizza-runtime.test.ts test/model-routing.test.ts",
     "test:pi": "tsx --test test/pi-runtime.test.ts test/runtime-config.test.ts",
     "verify:live": "tsx scripts/verify-native-live.ts",
-    "verify:catalog": "tsx scripts/verify-catalog-live.ts"
+    "verify:catalog": "tsx scripts/verify-catalog-live.ts",
+    "recover:reservations": "tsx scripts/recover-reserved-tasks.ts"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "^1.5.2",

@@ -6,31 +6,31 @@ import { ConsoleView } from "../src/api/console-view.js";
 import { buildRouterSystemPrompt } from "../src/router/prompts.js";
 import type { AppConfig } from "../src/config.js";
 
-const onlyCoding = (config: AppConfig) => {
-  setFixtureTeams(config, ["coding"]);
+const onlyPlan = (config: AppConfig) => {
+  setFixtureTeams(config, ["plan"]);
 };
 
 describe("team workers allowlist", () => {
   it("shows only listed definitions in prompts, API and console", async () => {
-    const h = await temporaryApp(undefined, onlyCoding);
+    const h = await temporaryApp(undefined, onlyPlan);
     try {
       assert.deepEqual(
         (await h.app.enabledDefinitions()).map((definition) => definition.id),
-        ["coding"],
+        ["plan"],
       );
-      assert.equal(h.app.isWorkerEnabled("coding"), true);
+      assert.equal(h.app.isWorkerEnabled("plan"), true);
       assert.equal(h.app.isWorkerEnabled("docs"), false);
 
       const prompt = buildRouterSystemPrompt(
         h.app.config,
         await h.app.enabledDefinitions(),
       );
-      assert.match(prompt, /^- coding:/m);
+      assert.match(prompt, /^- plan:/m);
       assert.doesNotMatch(prompt, /^- docs:/m);
 
       assert.deepEqual(
         (await new ConsoleView(h.app).overview()).definitions.map((d) => d.id),
-        ["coding"],
+        ["plan"],
       );
 
       await h.api.start();
@@ -39,7 +39,7 @@ describe("team workers allowlist", () => {
       ).json()) as { definitions: { id: string }[] };
       assert.deepEqual(
         definitions.definitions.map((d) => d.id),
-        ["coding"],
+        ["plan"],
       );
       const system = (await (
         await fetch(`${h.api.url}/api/system`)
@@ -51,7 +51,7 @@ describe("team workers allowlist", () => {
   });
 
   it("rejects start_task for definitions outside team workers", async () => {
-    const h = await temporaryApp(undefined, onlyCoding);
+    const h = await temporaryApp(undefined, onlyPlan);
     try {
       const trigger = (await h.app.submitConsole({ text: "Do work" })).trigger;
       const base = {
@@ -71,13 +71,13 @@ describe("team workers allowlist", () => {
       );
       const created = await h.app.routerTools.startTask({
         ...base,
-        toolCallId: "coding",
-        definition: "coding",
+        toolCallId: "plan",
+        definition: "plan",
       });
       assert.equal(created.created, true);
       assert.equal(
         (await h.app.store.tasks.get(created.taskId))!.definition.id,
-        "coding",
+        "plan",
       );
     } finally {
       await h.close();
@@ -101,9 +101,9 @@ describe("team workers allowlist", () => {
           h.app.routerTools.startTask({
             sessionId: "test-session",
             runId: "test-run",
-            toolCallId: "coding",
+            toolCallId: "plan",
             triggerIds: [trigger.id],
-            definition: "coding",
+            definition: "plan",
             objective: "Must not start",
           }),
         /not enabled by team workers/,
@@ -114,7 +114,7 @@ describe("team workers allowlist", () => {
   });
 
   it("skips open tasks of disabled definitions without changing their status", async () => {
-    const h = await temporaryApp(undefined, onlyCoding);
+    const h = await temporaryApp(undefined, onlyPlan);
     try {
       const store = h.app.store;
       const trigger = await store.triggers.insert({

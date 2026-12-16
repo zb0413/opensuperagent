@@ -89,9 +89,9 @@ async function main() {
       text: "请使用 docs Worker。先用 cli 的 _skill load --name technical-writing 读取 SKILL.md，再写 getting-started.md，说明 GET /health 返回 HTTP 200 和 JSON {ok:true}，包含一个 curl 示例和验证预期。用 cli 的 _read 复核文件后，再调用 _submit_result --outcome completed，notice 包含 CATALOG_DOCS_OK。不运行 shell。",
     },
     {
-      id: "data",
-      skill: "data-quality",
-      text: "请使用 data Worker。使用 cli 的 _skill load --name data-quality 读取 SKILL.md，再用 _skill read --name data-quality --file scripts/profile_csv.py 读取脚本。创建 sample.csv，内容为 id,score\\na,10\\nb,\\na,10\\n（这里的\\n表示真正换行）。将技能中的原始脚本写为 profile_csv.py 并执行 python3 profile_csv.py sample.csv > quality.json。读取 JSON，确认 rows=3、duplicate_rows=1、blank_by_column.score=1；保持 sample.csv 原样。_submit_result --outcome completed，notice 包含 CATALOG_DATA_OK。",
+      id: "plan",
+      skill: "git-workflow",
+      text: "请使用 plan Worker。使用 cli 的 _skill load --name git-workflow 读取 SKILL.md，再写 change-plan.md，列出提交前验证、变更范围与回滚检查清单。用 cli 的 _read 复核文件后调用 _submit_result --outcome completed，notice 包含 CATALOG_PLAN_OK。",
     },
     {
       id: "qa",
@@ -144,20 +144,12 @@ async function main() {
         artifactsVerified =
           /\/health/.test(doc) && /curl/.test(doc) && /200/.test(doc);
       }
-      if (input.id === "data") {
-        try {
-          const quality = JSON.parse(read("quality.json"));
-          artifactsVerified =
-            quality.rows === 3 &&
-            quality.duplicate_rows === 1 &&
-            quality.blank_by_column.score === 1 &&
-            read("sample.csv") === "id,score\na,10\nb,\na,10\n" &&
-            read("profile_csv.py") ===
-              readFileSync(
-                "developer/skills/data-quality/scripts/profile_csv.py",
-                "utf8",
-              );
-        } catch {}
+      if (input.id === "plan") {
+        const plan = read("change-plan.md") || read("docs/change-plan.md");
+        artifactsVerified =
+          plan.length > 30 &&
+          /验证|verify/i.test(plan) &&
+          /回滚|rollback/i.test(plan);
       }
       if (input.id === "qa") {
         // Independently execute the generated test: shell wrappers used by the

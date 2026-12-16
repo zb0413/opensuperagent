@@ -5,6 +5,7 @@ import type { DeliveryService } from "../delivery/index.js";
 import type { GoalWorkspaceService } from "../execution/goal-workspace.js";
 import type { WorkspaceManager } from "../execution/workspace.js";
 import { createTaskForTrigger } from "../tasks/create.js";
+import { isReservation } from "../tasks/reservation.js";
 import { readTriggerPayload } from "../ingress/text.js";
 import { isPendingToolAction } from "../storage/repos/tool-actions.js";
 import type { Task, TeamSpec, ToolAction, WorkerDefinitionSpec } from "../types.js";
@@ -32,11 +33,12 @@ export class RouterTools {
   ) {}
 
   async listTasks(): Promise<Task[]> {
-    return this.store.tasks.listOpen();
+    return this.store.tasks.listRoutableOpen();
   }
 
   async readTask(taskId: string): Promise<Task | null> {
-    return this.store.tasks.get(taskId);
+    const task = await this.store.tasks.get(taskId);
+    return task && !isReservation(task) ? task : null;
   }
 
   async readTrigger(triggerId: string) {
@@ -121,6 +123,10 @@ export class RouterTools {
       const primary = (await this.store.triggers.get(primaryTriggerId))!;
 
       const payload = readTriggerPayload(this.paths, primary);
+      const workingDir =
+        typeof payload?.workingDir === "string" && payload.workingDir.trim()
+          ? payload.workingDir.trim()
+          : null;
       const handoff =
         payload?.handoff && typeof payload.handoff === "object"
           ? (payload.handoff as Record<string, unknown>)
@@ -170,6 +176,9 @@ export class RouterTools {
 
       const objective =
         handoff && typeof payload?.text === "string" ? payload.text : input.objective;
+      const reserved = await this.store.tasks.findReservationByTrigger(
+        primaryTriggerId,
+      );
       const result = await this.store.transaction(async () => {
         const task = await this.createTaskRecord({
           ownerId: input.ownerId ?? primary.actorId ?? "owner",
@@ -177,12 +186,17 @@ export class RouterTools {
           definition: scopedDef,
           originTriggerId: primaryTriggerId,
           ...lineage,
+          workingDir,
+          ...(reserved ? { adoptTaskId: reserved.id } : {}),
         });
         if (primary.threadId)
           await this.store.tasks.addSubscription(task.id, primary.threadId, "executor");
         for (const tid of input.triggerIds)
           await this.store.inbox.insertOrGet({ target: task.id, triggerId: tid });
-        return { taskId: task.id, created: true } satisfies StartTaskResult;
+        return {
+          taskId: task.id,
+          created: !reserved,
+        } satisfies StartTaskResult;
       });
 
       await this.store.toolActions.settle(
@@ -197,6 +211,83 @@ export class RouterTools {
         .catch(() => {});
       throw error;
     }
+  }
+
+  /** Reconcile reservations left over from one Router batch. */
+  async reconcileReservations(input: {
+    triggerIds: string[];
+    fallbackDefinition: WorkerDefinitionSpec;
+  }): Promise<{ adopted: string[]; cancelled: string[] }> {
+    return this.processReservations({
+      triggerIds: input.triggerIds,
+      fallbackDefinition: input.fallbackDefinition,
+      includeCancelled: false,
+    });
+  }
+
+  /** Recovery entry for stuck or cancelled reservations. */
+  async recoverReservations(input: {
+    taskIds?: string[];
+    fallbackDefinition: WorkerDefinitionSpec;
+  }): Promise<{ adopted: string[]; cancelled: string[] }> {
+    return this.processReservations({
+      taskIds: input.taskIds,
+      fallbackDefinition: input.fallbackDefinition,
+      includeCancelled: true,
+    });
+  }
+
+  private async processReservations(input: {
+    triggerIds?: string[];
+    taskIds?: string[];
+    fallbackDefinition: WorkerDefinitionSpec;
+    includeCancelled: boolean;
+  }): Promise<{ adopted: string[]; cancelled: string[] }> {
+    let reservations = await this.store.tasks.listReservations(input.triggerIds);
+    if (input.taskIds?.length) {
+      const wanted = new Set(input.taskIds);
+      reservations = reservations.filter((task) => wanted.has(task.id));
+    }
+    const result = { adopted: [] as string[], cancelled: [] as string[] };
+    for (const reservation of reservations) {
+      if (reservation.status === "cancelled") {
+        if (!input.includeCancelled) continue;
+        await this.store.tasks.reopenReservation(reservation.id);
+      }
+      const cancelled = await this.store.tasks.cancelIdleReservations([
+        reservation.originTriggerId,
+      ]);
+      if (cancelled > 0) {
+        result.cancelled.push(reservation.id);
+        continue;
+      }
+
+      const trigger = await this.store.triggers.get(reservation.originTriggerId);
+      const payload = trigger ? readTriggerPayload(this.paths, trigger) : null;
+      const objective =
+        typeof payload?.text === "string" && payload.text.trim()
+          ? payload.text.trim()
+          : reservation.objective;
+      const workingDir =
+        typeof payload?.workingDir === "string" && payload.workingDir.trim()
+          ? payload.workingDir.trim()
+          : null;
+      await this.store.transaction(async () => {
+        const task = await this.createTaskRecord({
+          ownerId: reservation.ownerId,
+          objective,
+          definition: input.fallbackDefinition,
+          originTriggerId: reservation.originTriggerId,
+          traceId: reservation.traceId,
+          workingDir,
+          adoptTaskId: reservation.id,
+        });
+        if (trigger?.threadId)
+          await this.store.tasks.addSubscription(task.id, trigger.threadId, "executor");
+      });
+      result.adopted.push(reservation.id);
+    }
+    return result;
   }
 
   private async claimStartTask(input: {
@@ -274,6 +365,21 @@ export class RouterTools {
     const task = await this.store.tasks.get(input.taskId);
     if (!task || this.store.tasks.isTerminal(task.status)) {
       const result = { ok: false, reason: "task not open" };
+      await this.store.toolActions.recordOrGet({
+        sessionId: input.sessionId,
+        toolCallId: input.toolCallId,
+        runId: input.runId,
+        tool: "send_to_task",
+        result,
+      });
+      return result;
+    }
+    if (isReservation(task)) {
+      const result = {
+        ok: false,
+        reason:
+          "task is not initialized; dispatch the trigger with start_task so a worker is assigned",
+      };
       await this.store.toolActions.recordOrGet({
         sessionId: input.sessionId,
         toolCallId: input.toolCallId,
@@ -394,6 +500,8 @@ export class RouterTools {
     handoffTriggerId?: string | null;
     handoffArtifactPath?: string | null;
     copyArtifactsFrom?: string | null;
+    workingDir?: string | null;
+    adoptTaskId?: string;
   }): Promise<Task> {
     return createTaskForTrigger({
       store: this.store,

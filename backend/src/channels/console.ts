@@ -15,6 +15,8 @@ export class ConsoleChannelIngress {
     stopTaskId?: string;
     /** Marks a console request as a continuation of an existing Task. */
     continueFromTaskId?: string;
+    /** Validated goal working directory; exposed to the Router via the payload. */
+    workingDir?: string | null;
   }): Promise<IngressResult> {
     // New console requests get a fresh thread so they hit Router,
     // instead of colliding with a prior Task's subscription on a shared thread.
@@ -37,6 +39,7 @@ export class ConsoleChannelIngress {
         ...(input.continueFromTaskId
           ? { continueFromTaskId: input.continueFromTaskId }
           : {}),
+        ...(input.workingDir ? { workingDir: input.workingDir } : {}),
       },
       taskId: input.taskId,
       steer: input.steer,

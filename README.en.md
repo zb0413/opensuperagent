@@ -30,12 +30,12 @@ Open [http://127.0.0.1:7420](http://127.0.0.1:7420). Under **System settings →
 
 ## Make it yours
 
-Start with 10 Workers and 13 Skills covering development, testing, review, documentation, data analysis, and more. Add your own roles and working methods:
+Start with three built-in teams — developer, devops, and requirements — covering feature development, test-driven fixes, documentation, requirements analysis, and release operations. Add your own roles and working methods:
 
 | Extension | Start here |
 | --- | --- |
-| Worker: role, tools, and model | [`backend/seed/definitions`](backend/seed/definitions) (`.yaml`/`.yml`/`.json`, YAML wins for same name) |
-| Skill: reusable instructions and resources | [`backend/seed/skills`](backend/seed/skills) (`SKILL.md` frontmatter can be overridden by `skill.yaml`) |
+| Worker: role, tools, and model | [`backend/teams/developer/definitions`](backend/teams/developer/definitions) (`.yaml`/`.yml`/`.json`, YAML wins for same name) |
+| Skill: reusable instructions and resources | [`backend/teams/developer/skills`](backend/teams/developer/skills) (`SKILL.md` frontmatter can be overridden by `skill.yaml`) |
 | Instance configuration | [`backend/config.example.yaml`](backend/config.example.yaml) |
 
 ```sh

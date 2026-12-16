@@ -119,7 +119,7 @@ try {
     JSON.stringify({
       instance: { data_root: join(root, "data") },
       console: { listen: "127.0.0.1:0" },
-      works: ["coding"],
+      works: ["plan"],
     }),
   );
   const init = spawnSync(bin, ["init", "--config", configPath], {
@@ -213,7 +213,7 @@ try {
     runId: "smoke",
     toolCallId: "start",
     triggerIds: [trigger.id],
-    definition: "coding",
+    definition: "plan",
     objective: "Verify npm SDK execution",
   });
   await app.workerLoop.tick(taskId);

@@ -409,7 +409,7 @@ describe("provider and adapter diagnostics", () => {
 
 describe("worker definitions resolve models directly", () => {
   const definition = {
-    id: "coding",
+    id: "plan",
     description: "",
     systemPrompt: "do work",
     model: "worker-model",

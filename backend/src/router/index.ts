@@ -5,3 +5,8 @@ export {
   buildRouterSystemPrompt,
   formatRouterBatch,
 } from "./prompts.js";
+export {
+  buildWorkspaceEvidence,
+  formatWorkspaceEvidence,
+  type WorkspaceEvidence,
+} from "./workspace-context.js";

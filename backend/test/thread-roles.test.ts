@@ -14,7 +14,7 @@ it("delivers a Thread event to observers without an executable inbox", async () 
     outboundSecret: "observer-outbound-secret",
   });
   try {
-    const def = (await app.store.catalog.getDefinition("coding"))!;
+    const def = (await app.store.catalog.getDefinition("plan"))!;
     const makeTask = (name: string) =>
       app.store.tasks.insert({
         ownerId: "owner",

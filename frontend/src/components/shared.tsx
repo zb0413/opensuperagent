@@ -14,6 +14,7 @@ import {
   PaperPlaneTiltIcon,
   WebhooksLogoIcon,
   PlugsIcon,
+  WarningCircleIcon,
 } from "@phosphor-icons/react";
 import type { JournalEvent, TaskStatus } from "../api";
 import { Button } from "./ui/button";
@@ -348,14 +349,23 @@ export function EventFeed({
           );
         }
         const event = item.event;
+        const isWarning = event.kind === "warning";
         const isTask = event.scope.startsWith("task_");
         const isRouter = event.scope === "router";
         return (
-          <div className="event-row" key={event.id}>
+          <div className={`event-row ${isWarning ? "event-warning" : ""}`} key={event.id}>
             <span
-              className={`event-mark ${isRouter ? "orange" : isTask ? "teal" : "gray"}`}
+              className={`event-mark ${isWarning ? "warning" : isRouter ? "orange" : isTask ? "teal" : "gray"}`}
             >
-              {isRouter ? "R" : isTask ? "W" : "S"}
+              {isWarning ? (
+                <WarningCircleIcon size={13} />
+              ) : isRouter ? (
+                "R"
+              ) : isTask ? (
+                "W"
+              ) : (
+                "S"
+              )}
             </span>
             <div className="event-copy">
               <div className="event-meta">

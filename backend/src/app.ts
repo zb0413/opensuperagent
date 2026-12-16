@@ -62,6 +62,7 @@ import type { IngressResult } from "./ingress/index.js";
 import { HandoffService } from "./handoff/index.js";
 import { collectTeamWorkerIds } from "./team/index.js";
 import { normalizeTaskQuestions } from "./tasks/questions.js";
+import { reserveTaskForTrigger } from "./tasks/create.js";
 import { AgentMemoryService } from "./memory/service.js";
 import {
   McpClientManager,
@@ -496,6 +497,8 @@ export class App {
     steer?: boolean;
     stopTaskId?: string;
     continueFromTaskId?: string;
+    /** Validated working directory for a new goal; carried in the trigger payload. */
+    workingDir?: string | null;
   }): Promise<IngressResult> {
     const result = await this.console.submit(input);
     if (input.steer) {
@@ -525,6 +528,72 @@ export class App {
       result.decision.action === "stop"
     ) {
       await this.handleStop(result.decision.taskId);
+    }
+    return result;
+  }
+
+  /**
+   * Accept a new console goal and reserve its Task synchronously so it is
+   * visible in Task runs before the Router classifies it.
+   */
+  async createGoal(input: {
+    text: string;
+    workingDir?: string | null;
+  }): Promise<IngressResult> {
+    const result = await this.submitConsole({
+      text: input.text,
+      workingDir: input.workingDir,
+    });
+    if (
+      this.agentMode === "llm" &&
+      !result.duplicate &&
+      result.decision?.kind === "router" &&
+      (await this.enabledDefinitions()).length > 0
+    ) {
+      const task = await reserveTaskForTrigger({
+        store: this.store,
+        triggerId: result.trigger.id,
+        text: input.text,
+      });
+      this.events.emit({
+        scope: task.id,
+        kind: "task.reserved",
+        summary: `Task ${task.id} reserved for an incoming goal`,
+        payload: {
+          taskId: task.id,
+          triggerId: result.trigger.id,
+        },
+      });
+      return { ...result, taskId: task.id };
+    }
+    return result;
+  }
+
+  /**
+   * Recover stuck/cancelled reservations by adopting them with a runnable worker.
+   * Used by the recovery script and administrative tooling.
+   */
+  async recoverReservations(
+    taskIds?: string[],
+  ): Promise<{ adopted: string[]; cancelled: string[] }> {
+    const defs = await this.enabledDefinitions();
+    if (defs.length === 0)
+      throw new Error("No enabled worker definition available for recovery");
+    const triageIds = new Set(
+      (this.config.teams ?? []).map((team) => team.triage).filter(Boolean),
+    );
+    const fallback = defs.find((def) => triageIds.has(def.id)) ?? defs[0]!;
+    const result = await this.routerTools.recoverReservations({
+      ...(taskIds?.length ? { taskIds } : {}),
+      fallbackDefinition: fallback,
+    });
+    for (const taskId of result.adopted) {
+      this.events.emit({
+        scope: taskId,
+        kind: "task.reservation_recovered",
+        summary: `Task ${taskId} recovered for execution`,
+        payload: { taskId, worker: fallback.id },
+      });
     }
     return result;
   }

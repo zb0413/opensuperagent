@@ -27,7 +27,7 @@ async function startWaitingTask(
     runId: `answers-${trigger.id}`,
     toolCallId: `start-${trigger.id}`,
     triggerIds: [trigger.id],
-    definition: "coding",
+    definition: "plan",
     objective: "collect answers",
   });
   await h.app.store.inbox.cancelPending(taskId);
@@ -124,8 +124,8 @@ it("resumes an answered task even when its worker is not in the active team", as
     setFixtureTeams(config, ["triage"]),
   );
   try {
-    assert.equal(h.app.isWorkerEnabled("coding"), false);
-    const definition = (await h.app.store.catalog.getDefinition("coding"))!;
+    assert.equal(h.app.isWorkerEnabled("plan"), false);
+    const definition = (await h.app.store.catalog.getDefinition("plan"))!;
     const trigger = (await h.app.submitConsole({ text: "cross team answers" })).trigger;
     const task = await createTaskForTrigger({
       store: h.app.store,
@@ -175,8 +175,8 @@ it("runs the worker automatically after answers are submitted through the API", 
   );
   await h.api.start();
   try {
-    assert.equal(h.app.isWorkerEnabled("coding"), false);
-    const definition = (await h.app.store.catalog.getDefinition("coding"))!;
+    assert.equal(h.app.isWorkerEnabled("plan"), false);
+    const definition = (await h.app.store.catalog.getDefinition("plan"))!;
     const trigger = await h.app.store.triggers.insert({
       source: "system",
       externalId: `test-answer-pump:${Date.now()}`,

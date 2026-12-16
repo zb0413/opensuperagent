@@ -33,13 +33,13 @@ opensuperagent serve
 
 ## 按你的方式扩展
 
-内置 10 个 Worker 和 13 个 Skill，覆盖开发、测试、审查、文档、数据分析等任务。你也可以定义自己的角色和工作方法：
+内置开发、需求、发布监控三个团队，覆盖功能开发、测试驱动、文档、需求分析与发布运维等任务。你也可以定义自己的角色和工作方法：
 
 | 扩展 | 从这里开始 |
 | --- | --- |
-| Worker：角色、工具权限与模型 | [`backend/seed/definitions`](backend/seed/definitions)（支持 `.yaml`/`.yml`/`.json`，同名 YAML 优先） |
-| Skill：可复用的操作说明与资源 | [`backend/seed/skills`](backend/seed/skills)（`SKILL.md` frontmatter 可用 `skill.yaml` 覆盖） |
-| Team：worker 分组与远程技能 | [`backend/teams`](backend/teams)（每个 pack 用 `team.yml` 或 `config.yml` 声明） |
+| Worker：角色、工具权限与模型 | [`backend/teams/developer/definitions`](backend/teams/developer/definitions)（支持 `.yaml`/`.yml`/`.json`，同名 YAML 优先） |
+| Skill：可复用的操作说明与资源 | [`backend/teams/developer/skills`](backend/teams/developer/skills)（`SKILL.md` frontmatter 可用 `skill.yaml` 覆盖） |
+| Team：worker 分组与远程技能 | [`backend/teams`](backend/teams)（developer 负责开发、devops 负责发布监控运维、requirements 负责需求分析；每个 pack 用 `team.yml` 或 `config.yml` 声明） |
 | 实例配置 | [`backend/config.example.yaml`](backend/config.example.yaml) |
 
 ```sh
@@ -89,11 +89,11 @@ Worker 的文件读写、编辑、技能访问与 shell 命令默认在 [AgentOS
 
 ### 上下文限制与占用治理
 
-模型的 `contextWindow` / `maxTokens` 默认由系统在创建会话时从 provider 的 `GET /models` 自动探测（探测值优先，其次 provider/role 的手工配置，最后回退 `contextWindow: 128000` / `maxTokens: 8192`）。探测失败会静默回退，不影响运行；不同 provider 的上下限字段（如 `context_length`、`max_input_tokens`、`max_output_tokens`、`maxTokens` 等）会被统一解析。日志与事件中的 `limitSource` 会标明来源（`probe` / `config` / `default`）。
+模型的 `contextWindow` / `maxTokens` 默认由系统在创建会话时从 provider 的 `GET /models` 自动探测（探测值优先，其次 provider/role 的手工配置，最后回退 `contextWindow: 128000` / `maxTokens: 8192`）。探测失败会静默回退，不影响运行；不同 provider 的上下限字段（如 `context_length`、`max_input_tokens`、`max_output_tokens`、`maxTokens` 等）会被统一解析。日志与事件中的 `limitSource` 会标明来源（`probe` / `config` / `default`）。其中 `contextWindow` 是输入上下文上限，`maxTokens` 是单次响应输出上限，二者不可混用。
 
 `backend/config.yaml` 的 `context_limits` 控制治理策略：`probeEnabled`（是否探测）与 `probeCacheTtlMs`（探测缓存，默认 1 小时）决定模型能力的获取；`tokensPerChar`（默认 0.35）是把已组装提示文本换算成 token 的启发式比例，用于占用估算；`compactionThresholdRatio`（默认 0.8）表示估算占用达到上限的 80% 时触发上下文压缩——系统把工作区事实、决策、踩坑记录与当前待办聚合成一张「压缩卡」，持久化到工作区记忆并注入 system prompt，标记更早的历史已被取代。若 SDK 提供了真实 token 用量，事件会 opportunistic 捕获并优先用于占比计算。
 
-每次 Run 结束会把占用指标写入 `Run.inputTokens / outputTokens`，并通过事件流发出 `context_usage`（估算/真实用量、占比、上限来源、是否压缩）与 `context_compaction`（触发占比、压缩卡记忆键）。`onOverflow`（默认 `error`，保持原行为）控制 `stop_reason=length` 时的动作：`resume` / `retry_trimmed` 会发出 `context_overflow` 事件并让 Run 以压缩后的状态继续而不直接失败。`sessionRotation` 为保留开关，默认关闭。这些字段均为向后兼容的可选扩展，未配置时沿用保守默认值。
+每次 Run 结束会把占用指标写入 `Run.inputTokens / outputTokens`，并通过事件流发出 `context_usage`（估算/真实用量、占比、上限来源、是否压缩）与 `context_compaction`（触发占比、压缩卡记忆键）。当模型响应以 `stop_reason=length` 结束时（这是**响应输出达到 `maxTokens`**，不代表输入上下文窗口耗尽），系统不会让 Run 失败：会自动构建并持久化压缩卡（聚合工作区事实、决策、踩坑与当前待办），随后以 `kind: warning` 的 journal 事件通知 UI，并按任务作用域写入任务事件流；Run 以压缩后的状态正常收尾，不会在当前 SDK 会话内重发请求，后续任务可通过「继续这个目标」继承压缩状态。`warning` 事件的 `ratio` / `inputRatio` 只表示输入上下文占用，`reason=response_length` 用于区分原因。`onOverflow` 配置项已弃用并被忽略（保留以兼容既有配置，默认 `resume`），不再提供阻断行为；`sessionRotation` 为保留开关，默认关闭。`context_usage` / `context_compaction` 事件结构保持不变。
 
 存储默认使用 SQLite，数据库文件位于 `<data_root>/state.sqlite`。切换到 PostgreSQL 时，在配置文件中设置：
 

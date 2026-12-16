@@ -1,9 +1,0 @@
-active: true
-id: devops
-description: "发布与监控团队：负责发布前验证与版本归档、运行监控与告警、故障与性能诊断；新输入先由 devops-triage 分诊，再按任务类型分派给对应 worker。开发实现由 developer 团队负责，需求分析由 requirements 团队负责。"
-triage: devops-triage
-workers:
-  - devops-triage
-  - monitor
-  - ops
-  - release

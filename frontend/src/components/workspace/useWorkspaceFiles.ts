@@ -37,15 +37,18 @@ export function useWorkspaceFiles({
   tasksStamp,
   notify,
   defaultTab = "changes",
+  silentRefresh = false,
 }: {
   taskId: string | null;
   tasksStamp: string;
   notify: (text: string, error?: boolean) => void;
   defaultTab?: WorkspaceTab;
+  silentRefresh?: boolean;
 }) {
   useLocale();
   const [snapshot, setSnapshot] = useState<WorkspaceSnapshot | null>(null);
   const [loadedSnapshotKey, setLoadedSnapshotKey] = useState("");
+  const [refreshingKey, setRefreshingKey] = useState("");
   const [session, setSession] = useState<WorkspaceSession>(() => ({
     taskId,
     tab: defaultTab,
@@ -61,8 +64,15 @@ export function useWorkspaceFiles({
       ? session
       : { taskId, tab: defaultTab, selectedFile: null };
   const { tab, selectedFile } = currentSession;
-  const snapshotKey = `${taskId ?? ""}:${tasksStamp}`;
-  const loading = !!taskId && loadedSnapshotKey !== snapshotKey;
+  const snapshotKey = silentRefresh
+    ? (taskId ?? "")
+    : `${taskId ?? ""}:${tasksStamp}`;
+  const pendingSnapshot = !!taskId && loadedSnapshotKey !== snapshotKey;
+  const loading = !silentRefresh && pendingSnapshot;
+  const refreshing =
+    silentRefresh &&
+    !!taskId &&
+    (pendingSnapshot || refreshingKey === snapshotKey);
 
   useEffect(() => {
     if (!taskId) return;
@@ -79,6 +89,30 @@ export function useWorkspaceFiles({
         if (snapshotReq.current === id) setLoadedSnapshotKey(snapshotKey);
       });
   }, [taskId, snapshotKey, notify]);
+
+  useEffect(() => {
+    if (!silentRefresh || !taskId) return;
+    let disposed = false;
+    const timer = setInterval(() => {
+      const id = ++snapshotReq.current;
+      setRefreshingKey(snapshotKey);
+      api
+        .workspaceSnapshot(taskId)
+        .then((result) => {
+          if (!disposed && snapshotReq.current === id) setSnapshot(result);
+        })
+        .catch(() => {
+          // Silent background refresh: avoid repeated error toasts.
+        })
+        .finally(() => {
+          if (!disposed && snapshotReq.current === id) setRefreshingKey("");
+        });
+    }, 4000);
+    return () => {
+      disposed = true;
+      clearInterval(timer);
+    };
+  }, [taskId, snapshotKey, silentRefresh]);
 
   useEffect(() => {
     if (!taskId || !selectedFile) return;
@@ -136,6 +170,7 @@ export function useWorkspaceFiles({
     tab,
     hint,
     loading,
+    refreshing,
     selectedFile,
     fileView: visibleFile,
     fileLoading,

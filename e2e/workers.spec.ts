@@ -22,9 +22,9 @@ test("shows teams on the left and every worker on the right by default", async (
 });
 
 test("filters workers when a team is selected", async ({ page }) => {
-  await page.locator(".team-item", { hasText: "seed" }).click();
+  await page.locator(".team-item", { hasText: "developer" }).click();
 
-  await expect(page.locator(".team-item.active")).toContainText("seed");
+  await expect(page.locator(".team-item.active")).toContainText("developer");
   await expect(page.locator(".worker-card h2")).toHaveText(["backend", "qa"]);
   await expect(page.locator(".worker-card")).toHaveCount(2);
 });

@@ -294,6 +294,7 @@ export class ConsoleView {
       teams: config.teams.map((team) => ({
         id: team.id,
         description: team.description,
+        routingPrompt: team.routingPrompt ?? team.description,
         triage: team.triage,
         workers: [...team.workers],
       })),

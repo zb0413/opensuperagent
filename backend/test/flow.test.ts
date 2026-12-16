@@ -48,7 +48,7 @@ describe("fixture flow", () => {
     }
   });
 
-  it("requirements task hands off to a coding task with the approved document", async () => {
+  it("requirements task hands off to a plan task with the approved document", async () => {
     const h = await temporaryApp();
     const { app } = h;
     try {
@@ -58,7 +58,7 @@ describe("fixture flow", () => {
         runId: "handoff-flow",
         toolCallId: "start-requirements-flow",
         triggerIds: [trigger.id],
-        definition: "requirements-analysis",
+        definition: "docs",
         objective: "collect requirements",
       });
       const source = (await app.store.tasks.get(taskId))!;
@@ -82,11 +82,11 @@ describe("fixture flow", () => {
         toolCallId: "flow-handoff-dispatch",
         runId: "flow-handoff-dispatch",
         triggerIds: [result.triggerId],
-        definition: "coding",
+        definition: "plan",
         objective: "continue handoff",
       });
       const child = (await app.store.tasks.get(routed.taskId))!;
-      assert.equal(child.definition.id, "coding");
+      assert.equal(child.definition.id, "plan");
       assert.match(child.objective, /implement the flow handoff/);
       assert.equal(child.parentTaskId, taskId);
       assert.equal(child.traceId, result.traceId);

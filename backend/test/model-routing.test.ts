@@ -43,7 +43,7 @@ it(`Pizza: hot-swaps the next Worker model while a slow existing Worker keeps it
             name: "start_task",
             arguments: JSON.stringify({
               triggerIds: [id],
-              definition: "coding",
+              definition: "plan",
               objective: "Model routing verification",
             }),
           },
@@ -195,7 +195,7 @@ it(`Watchdog uses its own configured model rather than the Router model`, async 
       profiles: {},
     });
     h.app.config.supervisor.stall_after_sec = 60;
-    const taskId = await h.task("coding", "stalled watchdog task");
+    const taskId = await h.task("plan", "stalled watchdog task");
     const old = new Date(Date.now() - 120_000).toISOString();
     await currentClient().task.updateMany({
       where: { id: taskId },

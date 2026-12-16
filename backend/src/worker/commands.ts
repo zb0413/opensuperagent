@@ -98,7 +98,7 @@ export function submitResultCommand(input: {
       "Or: _submit_result --json '<JSON object>'",
       "Or: _submit_result --json <<'RESULT'\n{\"outcome\":\"completed\",\"notice\":\"Done\",\"summary\":\"Verified\",\"artifacts\":[],\"artifactTypes\":[]}\nRESULT",
       `Structured questions: ${QUESTION_HINT} The Waiting for input page renders choices or free text.`,
-      "Optional handoff: add \"handoff\":{\"targetDefinition\":\"coding\",\"objective\":\"...\",\"artifactTypes\":[\"requirements-document\"]} to route the next stage through the Router.",
+      "Optional handoff: add \"handoff\":{\"targetDefinition\":\"plan\",\"objective\":\"...\",\"artifactTypes\":[\"requirements-document\"]} to route the next stage through the Router.",
       "Deferred handoff: with --outcome needs_input the handoff is stored on the Task and routed only after the user confirms from the Waiting for input list (no autoDispatch).",
       "Automatic reassignment: add \"autoDispatch\":true,\"relationKind\":\"reassign\",\"reason\":\"...\" inside handoff; Router creates the child Task immediately and keeps sourceTaskId/parentTaskId/traceId lineage.",
       "Continuation relay: add \"autoDispatch\":true,\"relationKind\":\"continue\",\"continueFromTaskId\":\"<original task id>\" inside handoff; the Router reuses the original worker and copies its artifacts into the child Task.",

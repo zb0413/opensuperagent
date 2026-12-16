@@ -445,7 +445,7 @@ it("honors the configured per-Run model-call budget", async () => {
       ],
     }),
     (config) => {
-      setFixtureTeams(config, ["coding"]);
+      setFixtureTeams(config, ["plan"]);
       config.worker.max_calls = 2;
     },
   );
@@ -470,7 +470,7 @@ it("persists completed work as artifacts when the budget is exhausted", async ()
       ],
     }),
     (config) => {
-      setFixtureTeams(config, ["coding"]);
+      setFixtureTeams(config, ["plan"]);
       config.worker.max_calls = 1;
     },
   );
@@ -502,9 +502,9 @@ it("persists completed work as artifacts when the budget is exhausted", async ()
 it("restores Pizza conversation context from disk and keeps other Tasks isolated", async () => {
   const h = await pizzaHarness(() => ({ text: "Context acknowledged" }));
   try {
-    const a = await h.task("coding", "TASK_A_PRIVATE_MARKER");
+    const a = await h.task("plan", "TASK_A_PRIVATE_MARKER");
     await h.app.workerLoop.tick(a);
-    const b = await h.task("coding", "TASK_B_PRIVATE_MARKER");
+    const b = await h.task("plan", "TASK_B_PRIVATE_MARKER");
     await h.app.workerLoop.tick(b);
     assert.ok(
       !JSON.stringify(h.requests.at(-1).messages).includes(
@@ -721,14 +721,18 @@ it("rotates credentials for the next Run without recreating the Pizza session", 
   }
 });
 
-it("keeps a truncated SDK turn failed when reconciling its durable completion", async () => {
+it("keeps a truncated SDK turn non-blocking and records a warning when reconciling its durable completion", async () => {
   const h = await pizzaHarness(() => ({
     text: "Truncated",
     finishReason: "length",
   }));
   try {
     const id = await h.task();
-    await assert.rejects(h.app.workerLoop.tick(id), /length limit/);
+    await h.app.workerLoop.tick(id);
+    const warning = (await h.app.events.list(id)).find((event) => event.kind === "warning");
+    assert.ok(warning, "expected a task-scoped warning event");
+    assert.match(warning.summary, /Model response length limit reached/);
+    assert.equal((warning.payload as { reason?: string }).reason, "response_length");
     const session = (await h.app.store.sessions.getByOwner(id))!;
     const run = (await currentClient().run.findFirst({ where: { sessionId: session.id } }))!;
     await currentClient().run.updateMany({
@@ -737,7 +741,7 @@ it("keeps a truncated SDK turn failed when reconciling its durable completion", 
     });
     await h.app.sessions.closeAll();
     await h.app.sessions.recoverIncomplete();
-    assert.equal((await h.app.store.runs.get(String(run.id)))!.status, "failed");
+    assert.equal((await h.app.store.runs.get(String(run.id)))!.status, "completed");
   } finally {
     await h.close();
   }

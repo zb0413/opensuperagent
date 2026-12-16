@@ -98,12 +98,12 @@ async function runRouterTurn(
   sessionId: string,
   runId: string,
 ): Promise<void> {
-  const coding = await deps.store.catalog.getDefinition("coding");
-  if (!coding) {
+  const plan = await deps.store.catalog.getDefinition("plan");
+  if (!plan) {
     deps.events.emit({
       scope: "router",
       kind: "error",
-      summary: "No coding worker definition",
+      summary: "No plan worker definition",
     });
     return;
   }
@@ -129,7 +129,7 @@ async function runRouterTurn(
       toolCallId: `fixture:${newId("tc")}`,
       runId,
       triggerIds: [triggerId],
-      definition: "coding",
+      definition: "plan",
       objective: trigger.preview,
     });
 

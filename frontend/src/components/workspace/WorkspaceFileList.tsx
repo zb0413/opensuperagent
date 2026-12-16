@@ -12,6 +12,7 @@ export function WorkspaceFileList({
   tab,
   selectedFile,
   loading,
+  refreshing = false,
   hint,
   onTabChange,
   onOpenFile,
@@ -22,6 +23,7 @@ export function WorkspaceFileList({
   tab: WorkspaceTab;
   selectedFile: WorkspaceFileSelection | null;
   loading: boolean;
+  refreshing?: boolean;
   hint: string;
   onTabChange: (tab: WorkspaceTab) => void;
   onOpenFile: (selection: WorkspaceFileSelection) => void;
@@ -33,7 +35,16 @@ export function WorkspaceFileList({
       {showHeader && (
         <div className="aichat-panel-head">
           <span>{title ?? tr(tab === "changes" ? "aichat.changes" : "aichat.artifacts")}</span>
-          <FileTextIcon size={16} />
+          <span className="aichat-panel-head-icons">
+            {refreshing && (
+              <CircleNotchIcon
+                className="spin workspace-refresh-icon"
+                size={14}
+                aria-label={tr("aichat.loadingWorkspace")}
+              />
+            )}
+            <FileTextIcon size={16} />
+          </span>
         </div>
       )}
       <div className="aichat-tabs">
@@ -67,9 +78,13 @@ export function WorkspaceFileList({
         )}
         {!loading && !files.length && (
           <div className="aichat-empty compact">
-            <p>
-              {tr(tab === "changes" ? "aichat.noChanges" : "aichat.noArtifacts")}
-            </p>
+            {refreshing ? (
+              <CircleNotchIcon className="spin" size={18} />
+            ) : (
+              <p>
+                {tr(tab === "changes" ? "aichat.noChanges" : "aichat.noArtifacts")}
+              </p>
+            )}
           </div>
         )}
         {files.map((file) => {

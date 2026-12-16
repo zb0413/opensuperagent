@@ -65,7 +65,10 @@ export interface RemoteSkillSpec {
 /** A team pack loaded from <teams_dir>/<id>/team.yml or config.yml. */
 export interface TeamSpec {
   id: string;
+  /** Human-facing team summary, kept for display. */
   description: string;
+  /** Routing criteria shown to the Router LLM; falls back to description when absent. */
+  routingPrompt?: string;
   triage: string;
   workers: string[];
   /** Whether the pack is enabled; the loader only keeps `active: true`. */

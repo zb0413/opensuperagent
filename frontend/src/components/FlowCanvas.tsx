@@ -131,11 +131,9 @@ const nodeTypes = { agent: AgentNode, divider: DividerNode };
 export function FlowCanvas({
   data,
   onNavigate,
-  onWorker,
 }: {
   data: Overview;
   onNavigate: (page: string) => void;
-  onWorker: (id: string) => void;
 }) {
   const locale = useLocale();
   const [compact, setCompact] = useState(
@@ -148,7 +146,7 @@ export function FlowCanvas({
     return () => media.removeEventListener("change", update);
   }, []);
 
-  const { nodes, edges } = useMemo(() => {
+  const { nodes, edges, canvasHeight, teamStats } = useMemo(() => {
     const nodes: (AgentNodeType | DividerNodeType)[] = [];
     const edges: Edge[] = [];
     const node = (
@@ -192,6 +190,48 @@ export function FlowCanvas({
     ).length;
     const messages = data.sources.reduce((sum, source) => sum + source.count, 0);
 
+    const teams = data.teams ?? [];
+    const teamSpacing = 138;
+    const teamCount = teams.length;
+    const lastTeamY =
+      teamCount > 0 ? 120 + ((teamCount - 1) / 2) * teamSpacing : 120;
+    const supportY = Math.max(378, lastTeamY + 258);
+    const canvasHeight = Math.max(
+      410,
+      410 + Math.max(0, teamCount - 1) * teamSpacing,
+    );
+
+    const definitionsById = new Map(
+      data.definitions.map((definition) => [definition.id, definition]),
+    );
+
+    const teamStats = new Map<string, { workers: number; skills: number }>();
+    const teamNodes = teams.map((team, i) => {
+      const memberIds = [...new Set([team.triage, ...team.workers])].filter((id) =>
+        definitionsById.has(id),
+      );
+      const skills = new Set<string>();
+      for (const id of memberIds) {
+        for (const skill of definitionsById.get(id)!.skills) skills.add(skill);
+      }
+      const stat = { workers: memberIds.length, skills: skills.size };
+      teamStats.set(team.id, stat);
+      return node(
+        `team-${team.id}`,
+        540,
+        120 + (i - (teamCount - 1) / 2) * teamSpacing,
+        {
+          type: "teams",
+          title: team.id,
+          subtitle: tr("flow.teamMeta", {
+            v0: stat.workers,
+            v1: stat.skills,
+          }),
+          onOpen: () => onNavigate(`workers/${team.id}`),
+        },
+      );
+    });
+
     // Main area: Connectors -> Router -> Teams -> Storage / Pump / Memory
     nodes.push(
       node("connectors", 0, 120, {
@@ -217,18 +257,7 @@ export function FlowCanvas({
         active: data.router.active,
         onOpen: () => onNavigate("router"),
       }),
-      node("teams", 540, 120, {
-        type: "teams",
-        title: "Teams",
-        subtitle: tr("flow.archTeamsSubtitle"),
-        meta: tr("flow.workerMeta", {
-          v0: activeWorkers,
-          v1: data.definitions.length,
-        }),
-        tags: data.definitions.slice(0, 3).map((definition) => definition.id),
-        active: activeWorkers > 0,
-        onOpen: () => onNavigate("workers"),
-      }),
+      ...teamNodes,
       node("storage", 850, 0, {
         type: "storage",
         title: "Storage",
@@ -253,20 +282,45 @@ export function FlowCanvas({
       }),
     );
 
+    if (!teamCount) {
+      nodes.push(
+        node("teams", 540, 120, {
+          type: "teams",
+          title: "Teams",
+          subtitle: tr("flow.teamMeta", { v0: 0, v1: 0 }),
+          disabled: true,
+        }),
+      );
+    }
+
     edge("connectors-router", "connectors", "router", {
       label: tr("flow.edgeIngress"),
       animated: data.router.active,
       style: { stroke: "#d48c74", strokeWidth: 1.6 },
     });
-    edge("router-teams", "router", "teams", {
-      label: tr("flow.edgeRoute"),
-      animated: data.router.active,
-      style: { stroke: "#d48c74", strokeWidth: 1.6 },
-    });
-    edge("teams-pump", "teams", "pump", {
-      label: tr("flow.dispatch"),
-      style: { stroke: "#d48c74", strokeWidth: 1.6 },
-    });
+    for (const team of teams) {
+      const teamId = `team-${team.id}`;
+      edge(`router-${teamId}`, "router", teamId, {
+        label: tr("flow.edgeRoute"),
+        animated: data.router.active,
+        style: { stroke: "#d48c74", strokeWidth: 1.6 },
+      });
+      edge(`${teamId}-pump`, teamId, "pump", {
+        label: tr("flow.dispatch"),
+        style: { stroke: "#d48c74", strokeWidth: 1.6 },
+      });
+    }
+    if (!teamCount) {
+      edge("router-teams", "router", "teams", {
+        label: tr("flow.edgeRoute"),
+        animated: data.router.active,
+        style: { stroke: "#d48c74", strokeWidth: 1.6 },
+      });
+      edge("teams-pump", "teams", "pump", {
+        label: tr("flow.dispatch"),
+        style: { stroke: "#d48c74", strokeWidth: 1.6 },
+      });
+    }
     edge("pump-storage", "pump", "storage", {
       sourceHandle: "out-top",
       targetHandle: "in-bottom",
@@ -284,13 +338,13 @@ export function FlowCanvas({
     nodes.push({
       id: "support-divider",
       type: "divider",
-      position: { x: 0, y: 352 },
+      position: { x: 0, y: supportY - 26 },
       data: { label: tr("flow.archSupportLabel") },
       selectable: false,
       draggable: false,
     });
     nodes.push(
-      node("handoff", 0, 378, {
+      node("handoff", 0, supportY, {
         type: "handoff",
         title: "Handoff",
         subtitle: tr("flow.archHandoffSubtitle"),
@@ -301,7 +355,7 @@ export function FlowCanvas({
         active: handoff?.active,
         onOpen: () => onNavigate("tasks"),
       }),
-      node("scheduler", 270, 378, {
+      node("scheduler", 270, supportY, {
         type: "scheduler",
         title: "Scheduler",
         subtitle: tr("flow.archSchedulerSubtitle"),
@@ -312,14 +366,14 @@ export function FlowCanvas({
         active: data.scheduler.active,
         onOpen: () => onNavigate("schedules"),
       }),
-      node("supervisor", 540, 378, {
+      node("supervisor", 540, supportY, {
         type: "supervisor",
         title: "Supervisor",
         subtitle: tr("flow.archSupervisorSubtitle"),
         meta: tr("flow.archSupervisorMeta"),
         onOpen: () => onNavigate("system"),
       }),
-      node("eventbus", 850, 378, {
+      node("eventbus", 850, supportY, {
         type: "eventbus",
         title: "EventBus",
         subtitle: tr("flow.archEventBusSubtitle"),
@@ -341,12 +395,22 @@ export function FlowCanvas({
       label: tr("flow.edgeSchedule"),
       style: { stroke: "#c3a879", strokeDasharray: "5 5" },
     });
-    edge("supervisor-teams", "supervisor", "teams", {
-      sourceHandle: "out-top",
-      targetHandle: "in-bottom",
-      label: tr("flow.edgeAbort"),
-      style: { stroke: "#b99b8b", strokeDasharray: "5 5" },
-    });
+    for (const team of teams) {
+      edge(`supervisor-team-${team.id}`, "supervisor", `team-${team.id}`, {
+        sourceHandle: "out-top",
+        targetHandle: "in-bottom",
+        label: tr("flow.edgeAbort"),
+        style: { stroke: "#b99b8b", strokeDasharray: "5 5" },
+      });
+    }
+    if (!teamCount) {
+      edge("supervisor-teams", "supervisor", "teams", {
+        sourceHandle: "out-top",
+        targetHandle: "in-bottom",
+        label: tr("flow.edgeAbort"),
+        style: { stroke: "#b99b8b", strokeDasharray: "5 5" },
+      });
+    }
     edge("eventbus-pump", "eventbus", "pump", {
       sourceHandle: "out-top",
       targetHandle: "in-bottom",
@@ -354,7 +418,7 @@ export function FlowCanvas({
       style: { stroke: "#8fa9a1", strokeDasharray: "5 5" },
     });
 
-    return { nodes, edges };
+    return { nodes, edges, canvasHeight, teamStats };
   }, [data, onNavigate, locale]);
 
   if (compact)
@@ -397,23 +461,37 @@ export function FlowCanvas({
             <ArrowUpRightIcon size={16} />
           </button>
           <div className="mobile-workers">
-            {data.definitions.slice(0, 4).map((worker) => (
-              <button key={worker.id} onClick={() => onWorker(worker.id)}>
+            {data.teams?.length ? (
+              data.teams.map((team) => {
+                const stat = teamStats.get(team.id) ?? {
+                  workers: 0,
+                  skills: 0,
+                };
+                return (
+                  <button
+                    key={team.id}
+                    onClick={() => onNavigate(`workers/${team.id}`)}
+                  >
+                    <RobotIcon size={18} />
+                    <strong>{team.id}</strong>
+                    <span>
+                      {tr("flow.teamMeta", {
+                        v0: stat.workers,
+                        v1: stat.skills,
+                      })}{" "}
+                    </span>
+                    <ArrowUpRightIcon size={14} />
+                  </button>
+                );
+              })
+            ) : (
+              <button onClick={() => onNavigate("workers")}>
                 <RobotIcon size={18} />
-                <strong>{worker.id}</strong>
-                <span>
-                  {
-                    data.tasks.filter(
-                      (task) =>
-                        task.definition.id === worker.id &&
-                        ["active", "waiting", "pending"].includes(task.status),
-                    ).length
-                  }{" "}
-                  {tr("common.inProgress")}{" "}
-                </span>
+                <strong>Teams</strong>
+                <span>{tr("flow.teamMeta", { v0: 0, v1: 0 })} </span>
                 <ArrowUpRightIcon size={14} />
               </button>
-            ))}
+            )}
           </div>
         </div>
         <div className="mobile-flow-arrow">
@@ -460,7 +538,10 @@ export function FlowCanvas({
     );
 
   return (
-    <div className="flow-canvas">
+    <div
+      className="flow-canvas"
+      style={canvasHeight > 410 ? { height: canvasHeight } : undefined}
+    >
       {data.definitions.length > 3 && (
         <button
           className="canvas-catalog-link"

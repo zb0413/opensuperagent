@@ -41,17 +41,18 @@ export function deferred() {
 // worker ids from that pack rather than the default seed_ssf team.
 export const FIXTURE_WORKS = [
   "backend",
-  "coding",
+  "plan",
+  "dev-triage",
   "docs",
   "frontend",
   "qa",
-  "triage",
 ];
 
 export function fixtureTeam(workers: readonly string[], triage = ""): TeamSpec {
   return {
     id: "fixture",
     description: "Test fixture team",
+    routingPrompt: "Test fixture team",
     triage,
     workers: [...workers],
   };
@@ -67,7 +68,7 @@ export function setFixtureTeams(
 }
 
 const defaultFixtureTeams = () => [
-  fixtureTeam(FIXTURE_WORKS.filter((id) => id !== "triage")),
+  fixtureTeam(FIXTURE_WORKS.filter((id) => id !== "dev-triage")),
 ];
 
 export async function temporaryApp(

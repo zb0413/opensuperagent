@@ -43,7 +43,7 @@ function result(outcome: "completed" | "failed"): TaskResult {
 async function setup() {
   const h = await temporaryStore();
   await importSeed(h.store, resolve("teams/developer"));
-  const definition = (await h.store.catalog.getDefinition("coding"))!;
+  const definition = (await h.store.catalog.getDefinition("plan"))!;
   const paths = new DataPaths(h.dir);
   const events = new EventBus(h.store);
   const service = new GoalWorkspaceService({

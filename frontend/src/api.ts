@@ -24,6 +24,7 @@ export interface WorkerDefinition {
 export interface TeamView {
   id: string;
   description: string;
+  routingPrompt?: string;
   triage: string;
   workers: string[];
 }
@@ -299,6 +300,7 @@ export interface TaskFlow {
 export interface IngressResult {
   trigger: { id: string };
   duplicate?: boolean;
+  taskId?: string;
 }
 
 export interface WorkspaceChangeView {

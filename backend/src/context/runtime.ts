@@ -1,4 +1,5 @@
 import type { EventBus } from "../events/bus.js";
+import { logger } from "../logging/index.js";
 import type { AgentMemoryService } from "../memory/service.js";
 import type { Store } from "../storage/index.js";
 import type { ContextLimitsConfig, ContextUsage, ModelLimits } from "./types.js";
@@ -25,22 +26,13 @@ export interface ContextRunDeps {
 export class ContextRun {
   private readonly monitor = new UsageMonitor();
   private card: CompactionCard | null = null;
+  private currentText = "";
 
   constructor(private readonly deps: ContextRunDeps) {}
 
-  /** Sample pre-prompt occupancy and build a compaction card if over threshold. */
-  async prepare(texts: string[], currentText: string): Promise<{
-    usage: ContextUsage;
-    injection: string;
-  }> {
-    const usage = this.monitor.sample({
-      texts,
-      limits: this.deps.limits,
-      tokensPerChar: this.deps.config.tokensPerChar,
-    });
-    if (usage.ratio < this.deps.config.compactionThresholdRatio)
-      return { usage, injection: "" };
-
+  /** Build and persist the compaction card once, emitting its journal event. */
+  private async ensureCard(currentText: string, usage: ContextUsage): Promise<CompactionCard> {
+    if (this.card) return this.card;
     this.card = await buildCompactionCard({
       service: this.deps.memory,
       workspaceKey: this.deps.workspaceKey,
@@ -62,7 +54,24 @@ export class ContextRun {
         memoryKey: this.card.memoryKey,
       },
     });
-    return { usage, injection: compactionBlock(this.card) };
+    return this.card;
+  }
+
+  /** Sample pre-prompt occupancy and build a compaction card if over threshold. */
+  async prepare(texts: string[], currentText: string): Promise<{
+    usage: ContextUsage;
+    injection: string;
+  }> {
+    const usage = this.monitor.sample({
+      texts,
+      limits: this.deps.limits,
+      tokensPerChar: this.deps.config.tokensPerChar,
+    });
+    this.currentText = currentText;
+    if (usage.ratio < this.deps.config.compactionThresholdRatio)
+      return { usage, injection: "" };
+
+    return { usage, injection: compactionBlock(await this.ensureCard(currentText, usage)) };
   }
 
   /** Opportunistically capture token usage from an SDK event payload. */
@@ -104,24 +113,36 @@ export class ContextRun {
   }
 
   /**
-   * Handle a `length` stop. Returns true when the caller should suppress the
-   * error (i.e. continue with the compacted state instead of failing).
+   * Handle a model response length stop (`stopReason === "length"`), which is
+   * distinct from input context exhaustion. The Run never fails: state is
+   * compacted automatically and a task-visible warning is emitted. The
+   * compaction card carries state into the next Run via the existing Continue
+   * flow; there is no in-SDK re-prompt.
    */
-  handleOverflow(stop: string, usage: ContextUsage): boolean {
+  async handleOverflow(stop: string, usage: ContextUsage): Promise<boolean> {
     if (stop !== "length") return false;
-    const strategy = this.deps.config.onOverflow;
+    let card: CompactionCard | null = null;
+    try {
+      card = await this.ensureCard(this.currentText, usage);
+    } catch (err) {
+      logger.error("[context] auto compaction failed after response length stop", err);
+    }
     this.deps.events.emit({
       scope: this.deps.scope,
-      kind: "context_overflow",
-      summary: `Context window exhausted (${(usage.ratio * 100).toFixed(0)}%); strategy=${strategy}`,
+      kind: "warning",
+      summary: `Model response length limit reached (maxTokens=${this.deps.limits.maxTokens}); context compacted, task continues`,
       payload: {
         runId: this.deps.runId,
+        reason: "response_length",
+        stopReason: stop,
         ratio: usage.ratio,
+        inputRatio: usage.ratio,
         contextWindow: usage.contextWindow,
-        strategy,
-        compacted: this.card !== null,
+        limitSource: this.deps.limits.source,
+        compacted: card !== null,
+        ...(card ? { memoryKey: card.memoryKey } : {}),
       },
     });
-    return strategy !== "error";
+    return true;
   }
 }

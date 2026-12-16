@@ -14,7 +14,7 @@
     "backend/package.json",
     "backend/dist",
     "backend/prisma",
-    "backend/seed",
+    "backend/teams",
     "backend/config.example.yaml",
     "README.en.md",
     "resource"

@@ -22,7 +22,7 @@ async function prepareSource(
     toolCallId: `start:${trigger.id}`,
     runId: `start:${trigger.id}`,
     triggerIds: [trigger.id],
-    definition: "requirements-analysis",
+    definition: "docs",
     objective: text,
   });
   const source = (await app.store.tasks.get(started.taskId))!;
@@ -54,7 +54,7 @@ it("forces a continue handoff to reuse the original worker and lineage", async (
       toolCallId: "continue-source",
       runId: "continue-source",
       triggerIds: [trigger.id],
-      definition: "coding",
+      definition: "plan",
       objective: "original work",
     });
     const source = (await h.app.store.tasks.get(started.taskId))!;
@@ -70,7 +70,7 @@ it("forces a continue handoff to reuse the original worker and lineage", async (
       toolCallId: "continue-relay",
       runId: "continue-relay",
       triggerIds: [relayTrigger.id],
-      definition: "requirements-analysis",
+      definition: "docs",
       objective: "relay",
       sourceTaskId: source.id,
       parentTaskId: source.id,
@@ -88,12 +88,12 @@ it("forces a continue handoff to reuse the original worker and lineage", async (
       relationKind: "continue",
       targetDefinition: "qa",
     });
-    assert.equal(result.targetDefinition, "coding");
+    assert.equal(result.targetDefinition, "plan");
     assert.equal(result.sourceTaskId, source.id);
     const handoffTrigger = (await h.app.store.triggers.get(result.triggerId))!;
     const payload = readTriggerPayload(h.app.paths, handoffTrigger);
     const handoff = payload?.handoff as Record<string, unknown>;
-    assert.equal(handoff.targetDefinition, "coding");
+    assert.equal(handoff.targetDefinition, "plan");
     assert.equal(handoff.relationKind, "continue");
     assert.equal(handoff.autoDispatch, true);
     assert.equal(handoff.continueFromTaskId, source.id);
@@ -113,7 +113,7 @@ it("routes a handoff through the router inbox with lineage and journal events", 
     });
     assert.equal(result.status, "routed");
     assert.equal(result.sourceTaskId, source.id);
-    assert.equal(result.targetDefinition, "coding");
+    assert.equal(result.targetDefinition, "plan");
     assert.equal(result.traceId, source.id);
 
     const trigger = (await h.app.store.triggers.get(result.triggerId))!;
@@ -136,7 +136,7 @@ it("routes a handoff through the router inbox with lineage and journal events", 
       toolCallId: "dispatch:handoff",
       runId: "dispatch:handoff",
       triggerIds: [trigger.id],
-      definition: "coding",
+      definition: "plan",
       objective: "ignore this objective",
     });
     const child = (await h.app.store.tasks.get(dispatched.taskId))!;
@@ -167,7 +167,7 @@ it("is idempotent per source task and target worker", async () => {
     assert.equal(second.created, false);
     const trigger = await h.app.store.triggers.findByExternal(
       "handoff",
-      `handoff:${source.id}:coding:${source.id}`,
+      `handoff:${source.id}:plan:${source.id}`,
     );
     assert.ok(trigger);
   } finally {
@@ -184,7 +184,7 @@ it("rejects an incomplete source task or a disabled target worker", async () => 
       toolCallId: "start:incomplete",
       runId: "start:incomplete",
       triggerIds: [trigger.id],
-      definition: "requirements-analysis",
+      definition: "docs",
       objective: "not done",
     });
     await assert.rejects(
@@ -199,7 +199,7 @@ it("rejects an incomplete source task or a disabled target worker", async () => 
   }
 
   const disabled = await temporaryApp(undefined, (config) => {
-    setFixtureTeams(config, ["requirements-analysis"]);
+    setFixtureTeams(config, ["docs"]);
   });
   try {
     const source = await prepareSource(disabled.app);
@@ -224,7 +224,7 @@ it("starts a handoff from a worker's _submit_result directive", async () => {
       toolCallId: "start:worker",
       runId: "start:worker",
       triggerIds: [trigger.id],
-      definition: "coding",
+      definition: "plan",
       objective: "worker work",
     });
     const pending = await h.app.store.inbox.listPending(started.taskId);
@@ -263,7 +263,7 @@ it("keeps a deferred handoff in waiting until it is approved", async () => {
       toolCallId: "start:deferred",
       runId: "start:deferred",
       triggerIds: [trigger.id],
-      definition: "requirements-analysis",
+      definition: "docs",
       objective: "deferred handoff",
     });
     const source = (await h.app.store.tasks.get(started.taskId))!;
@@ -300,12 +300,12 @@ it("keeps a deferred handoff in waiting until it is approved", async () => {
       runId: "submit:deferred",
       toolCallId: "submit:deferred",
       outcome: "needs_input",
-      notice: "Please confirm to forward to coding",
+      notice: "Please confirm to forward to plan",
       summary: "Ready for review",
       artifacts: ["requirements.md"],
       artifactTypes: ["requirements-document"],
       handoff: {
-        targetDefinition: "coding",
+        targetDefinition: "plan",
         objective: "Implement the confirmed requirements",
         artifactTypes: ["requirements-document"],
         relationKind: "handoff",
@@ -324,7 +324,7 @@ it("keeps a deferred handoff in waiting until it is approved", async () => {
       initiatedBy: "api",
     });
     assert.equal(result.status, "routed");
-    assert.equal(result.targetDefinition, "coding");
+    assert.equal(result.targetDefinition, "plan");
     assert.equal((await h.app.store.tasks.get(started.taskId))!.status, "completed");
     const handoffTrigger = (await h.app.store.triggers.get(result.triggerId))!;
     const payload = readTriggerPayload(h.app.paths, handoffTrigger);
@@ -351,7 +351,7 @@ it("forces handoff triggers to the router even when the thread has an open task"
       toolCallId: `start:${extra.id}`,
       runId: `start:${extra.id}`,
       triggerIds: [extra.id],
-      definition: "coding",
+      definition: "plan",
       objective: "still open",
     });
     const result = await h.app.handoffService.requestHandoff({
@@ -367,7 +367,7 @@ it("forces handoff triggers to the router even when the thread has an open task"
 
 it("auto-dispatches a triage reassign and records the task lineage", async () => {
   const h = await temporaryApp(undefined, (config) => {
-    setFixtureTeams(config, FIXTURE_WORKS, "triage");
+    setFixtureTeams(config, FIXTURE_WORKS, "dev-triage");
   });
   try {
     const trigger = (await h.app.submitConsole({ text: "investigate the repo" })).trigger;
@@ -376,7 +376,7 @@ it("auto-dispatches a triage reassign and records the task lineage", async () =>
       toolCallId: `start:${trigger.id}`,
       runId: `start:${trigger.id}`,
       triggerIds: [trigger.id],
-      definition: "triage",
+      definition: "dev-triage",
       objective: "investigate the repo",
     });
     const source = (await h.app.store.tasks.get(started.taskId))!;
@@ -392,11 +392,11 @@ it("auto-dispatches a triage reassign and records the task lineage", async () =>
       notice: "已改派",
       summary: "需要调研",
       handoff: {
-        targetDefinition: "research",
-        objective: "调查相关实现",
+        targetDefinition: "qa",
+        objective: "核实相关实现",
         autoDispatch: true,
         relationKind: "reassign",
-        reason: "需要仓库证据",
+        reason: "需要验证证据",
       },
     });
     assert.equal(submitted.ok, true);
@@ -404,7 +404,7 @@ it("auto-dispatches a triage reassign and records the task lineage", async () =>
 
     const handoffTrigger = await h.app.store.triggers.findByExternal(
       "handoff",
-      `handoff:${source.id}:research:${source.id}`,
+      `handoff:${source.id}:qa:${source.id}`,
     );
     assert.ok(handoffTrigger);
     const payload = readTriggerPayload(h.app.paths, handoffTrigger!);
@@ -417,12 +417,12 @@ it("auto-dispatches a triage reassign and records the task lineage", async () =>
     const chain = await h.app.store.tasks.listByTraceId(source.traceId);
     const child = chain.find((task) => task.handoffTriggerId === handoffTrigger!.id);
     assert.ok(child);
-    assert.equal(child.definition.id, "research");
+    assert.equal(child.definition.id, "qa");
     assert.equal(child.parentTaskId, source.id);
     assert.equal(child.sourceTaskId, source.id);
     assert.equal(child.traceId, source.traceId);
     assert.equal(child.handoffTriggerId, handoffTrigger!.id);
-    assert.match(child.objective, /需要仓库证据/);
+    assert.match(child.objective, /需要验证证据/);
 
     const journal = await h.app.events.list(child.id);
     const dispatched = journal.find((event) => event.kind === "reassign.dispatched");
@@ -440,7 +440,7 @@ it("auto-dispatches a triage reassign and records the task lineage", async () =>
 
     assert.equal(await h.app.routerLoop.tick(), false);
     const after = await h.app.store.tasks.listByTraceId(source.traceId);
-    assert.equal(after.filter((task) => task.definition.id === "research").length, 1);
+    assert.equal(after.filter((task) => task.definition.id === "qa").length, 1);
   } finally {
     await h.close();
   }

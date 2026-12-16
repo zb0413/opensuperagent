@@ -22,13 +22,13 @@ function pythonCommand(): string {
 
 it("imports all specialized Workers with valid tools, useful skills and immutable per-Task snapshots", async () => {
   const h = await temporaryApp(undefined, (config) =>
-    setFixtureTeams(config, FIXTURE_WORKS, "triage"),
+    setFixtureTeams(config, FIXTURE_WORKS, "dev-triage"),
   );
   try {
     const definitions = await h.app.store.catalog.listActiveDefinitions();
     const skills = await h.app.store.catalog.listSkills();
-    assert.equal(definitions.length, 11);
-    assert.equal(skills.length, 14);
+    assert.equal(definitions.length, 6);
+    assert.equal(skills.length, 10);
     const allowed = new Set(["_read", "_write", "_edit", "_skill"]);
     for (const definition of definitions) {
       assert.ok(definition.systemPrompt.length > 50);
@@ -58,13 +58,13 @@ it("imports all specialized Workers with valid tools, useful skills and immutabl
         assert.ok(existsSync(path));
         assert.ok(readFileSync(path, "utf8").includes(name));
       }
-      if (definition.id === "data") {
+      if (definition.id === "plan") {
         const path = join(
           h.app.paths.taskSkills(taskId),
-          "data-quality/scripts/profile_csv.py",
+          "git-workflow/SKILL.md",
         );
         const before = readFileSync(path, "utf8");
-        await h.app.store.catalog.replaceSkillFiles("data-quality", [
+        await h.app.store.catalog.replaceSkillFiles("git-workflow", [
           {
             path: "SKILL.md",
             content: Buffer.from("changed catalog"),
@@ -107,7 +107,7 @@ it("executes the bundled data-quality script against missing, duplicate and inco
 it("rejects deprecated imported tools with a migration message and leaves the input untouched", async () => {
   const h = await temporaryApp();
   try {
-    const base = (await h.app.store.catalog.getDefinition("coding"))!;
+    const base = (await h.app.store.catalog.getDefinition("plan"))!;
     for (const tool of ["cli", "read", "exec", "start", "stop", "skill", "submit_result", "_submit_result", "unknown_tool"]) {
       const spec = { ...base, tools: [tool] };
       const path = join(h.dir, `${tool}.json`);

@@ -1,6 +1,10 @@
 active: true
 id: requirements
 description: "需求团队：triage 负责任务路由，requirements-grill 用 grill-with-docs 追问澄清并沉淀需求文档、术语表与 ADR，没有追加问题后交 requirements-review 按开发准入标准检查并补充完善为可转交开发团队的需求说明；无待确认问题时停在 Waiting for input 交人工最终确认，转交开发由人工在外部手动完成，不自动创建开发任务、不进入实现阶段。"
+routingPrompt: >-
+  新目标的默认接收团队。当 workspace 没有已确认的需求文档（例如 docs/requirements.md 缺失、内容不完整，或关键需求没有可观察验收标准）时，必须选 requirements；用户只给一句话目标、需求含糊、存在待确认问题、或要求先澄清/写需求时也选本团队。
+  接收证据：docs/requirements.md、CONTEXT.md、术语表、ADR 等需求材料缺失或标记待确认。
+  本团队产出需求文档与可观察验收标准后停在 Waiting for input 交人工确认，禁止自动 handoff 给 developer 或自行进入编码。
 triage: requirements-triage
 workers:
   - requirements-triage

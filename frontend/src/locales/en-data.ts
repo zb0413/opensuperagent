@@ -3,7 +3,7 @@
 export const enData: Record<string, string> = {
   "Git worktree 分支约定、提交信息与 PR 准备步骤。": "Git worktree conventions, commit messages and pull request preparation.",
   "先复现失败测试，再最小改动修复，最后确认全绿。": "Reproduce a failing test, apply the smallest fix and verify the result.",
-  "分流与澄清：快速判断请求类型，必要时提问或建议交给 coding/research。": "Triage requests, clarify essential unknowns and recommend the right Worker.",
+  "分流与澄清：快速判断请求类型，必要时提问或建议交给 plan/research。": "Triage requests, clarify essential unknowns and recommend the right Worker.",
   "前端开发：实现页面、交互、响应式布局和中英文界面。": "Frontend development: pages, interactions, responsive layouts and localized interfaces.",
   "变更审查：检查代码与设计缺陷，给出有证据的审查意见。": "Change review: inspect code and design defects with evidence-backed findings.",
   "变更审查：识别行为回退、边界缺陷和缺失的验证证据。": "Change review: behavioral regressions, boundary defects and missing verification evidence.",
@@ -25,5 +25,5 @@ export const enData: Record<string, string> = {
   "质量验证：编写和执行回归、边界、并发及故障恢复测试。": "Quality assurance: regression, boundary, concurrency and recovery tests.",
   "运行诊断：分析健康状态、日志、连接故障与性能瓶颈。": "Operations diagnosis: health, logs, connection failures and performance bottlenecks.",
   "需求澄清：明确目标、约束、验收条件及必要的缺失信息。": "Requirements clarification: goals, constraints, acceptance criteria and essential unknowns.",
-  "挖掘用户需求，整理成结构化需求文档；确认后交接给 coding 实现。": "Discover user needs and document them as structured requirements; hand off to coding after approval.",
+  "挖掘用户需求，整理成结构化需求文档；确认后交接给 plan 实现。": "Discover user needs and document them as structured requirements; hand off to plan after approval.",
 };

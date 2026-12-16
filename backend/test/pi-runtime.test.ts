@@ -154,7 +154,7 @@ describe("Pi agent type", () => {
 
   it("honors the configured per-Run model-call budget", async () => {
     const h = await piHarness((config) => {
-      setFixtureTeams(config, ["coding"]);
+      setFixtureTeams(config, ["plan"]);
       config.worker.max_calls = 1;
     });
     try {
@@ -170,7 +170,7 @@ describe("Pi agent type", () => {
 
   it("keeps already submitted work when the budget is exhausted after result submission", async () => {
     const h = await piHarness((config) => {
-      setFixtureTeams(config, ["coding"]);
+      setFixtureTeams(config, ["plan"]);
       config.worker.max_calls = 1;
     });
     try {

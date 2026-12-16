@@ -14,7 +14,7 @@ async function task(
     runId: "test",
     toolCallId: "start",
     triggerIds: [trigger.id],
-    definition: "coding",
+    definition: "plan",
     objective,
   })).taskId;
 }

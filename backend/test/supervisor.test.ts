@@ -14,7 +14,7 @@ it("emits a task-visible event when supervision aborts a timed-out run", async (
       runId: "test",
       toolCallId: "start",
       triggerIds: [trigger.id],
-      definition: "coding",
+      definition: "plan",
       objective: "Supervision timeout",
     })).taskId;
     const session = await h.app.sessions.ensureSession(taskId);

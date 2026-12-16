@@ -34,7 +34,7 @@ describe("definition-driven worker models", () => {
       profiles: {},
     });
 
-    const definition = (await h.app.store.catalog.getDefinition("coding"))!;
+    const definition = (await h.app.store.catalog.getDefinition("plan"))!;
     assert.equal(definition.model, "env-worker");
     assert.equal(definition.provider, "Env provider");
     assert.deepEqual(h.app.settings.routing.profiles, {});
@@ -45,7 +45,7 @@ describe("definition-driven worker models", () => {
     assert.equal(resolved.maxTokens, 1024);
 
     const overview = await new ConsoleView(h.app).overview();
-    const view = overview.definitions.find((item) => item.id === "coding")!;
+    const view = overview.definitions.find((item) => item.id === "plan")!;
     assert.equal(view.model, "env-worker");
     assert.equal(view.resolvedModel, "env-worker");
     assert.equal(view.resolvedProvider, "Env provider");

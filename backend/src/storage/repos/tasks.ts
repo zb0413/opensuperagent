@@ -11,6 +11,7 @@ import type {
 } from "../../types.js";
 import type { ThreadRepo } from "./threads.js";
 import { newId, nowIso } from "../../ids.js";
+import { isReservation } from "../../tasks/reservation.js";
 
 function mapTask(r: {
   id: string;
@@ -213,6 +214,18 @@ export class TaskRepo {
     return rows.map(mapTask);
   }
 
+  /** Open tasks the Router may treat as dispatch targets (reservations excluded). */
+  async listRoutableOpen(): Promise<Task[]> {
+    const rows = await currentClient().task.findMany({
+      where: {
+        status: { in: OPEN_STATUSES },
+        workspacePath: { not: "pending" },
+      },
+      orderBy: { createdAt: "asc" },
+    });
+    return rows.map(mapTask);
+  }
+
   /** All tasks in one handoff trace chain, ordered oldest first. */
   async listByTraceId(traceId: string): Promise<Task[]> {
     const rows = await currentClient().task.findMany({
@@ -365,10 +378,109 @@ export class TaskRepo {
   }
 
   async findTaskForTrigger(triggerId: string): Promise<Task | null> {
-    const item = await currentClient().inbox.findFirst({ where: { triggerId } });
-    if (!item) return null;
-    const r = await currentClient().task.findUnique({ where: { id: item.target } });
+    const items = await currentClient().inbox.findMany({ where: { triggerId } });
+    for (const item of items) {
+      const r = await currentClient().task.findUnique({ where: { id: item.target } });
+      if (!r) continue;
+      const task = mapTask(r);
+      if (!isReservation(task)) return task;
+    }
+    return null;
+  }
+
+  /** A goal-ingress Task that the Router has not adopted/initialized yet. */
+  async findReservationByTrigger(triggerId: string): Promise<Task | null> {
+    const r = await currentClient().task.findFirst({
+      where: {
+        originTriggerId: triggerId,
+        status: "pending",
+        workspacePath: "pending",
+      },
+      orderBy: { createdAt: "asc" },
+    });
     return r ? mapTask(r) : null;
+  }
+
+  /** Apply the Router-selected definition and lineage to a reserved Task. */
+  async adoptReservation(
+    id: string,
+    patch: {
+      definition: WorkerDefinitionSpec;
+      objective: string;
+      sourceTaskId?: string | null;
+      parentTaskId?: string | null;
+      traceId?: string;
+      handoffTriggerId?: string | null;
+    },
+  ): Promise<boolean> {
+    const res = await currentClient().task.updateMany({
+      where: { id, status: "pending", workspacePath: "pending" },
+      data: {
+        definition: JSON.stringify(patch.definition),
+        objective: patch.objective,
+        sourceTaskId: patch.sourceTaskId ?? null,
+        parentTaskId: patch.parentTaskId ?? null,
+        traceId: patch.traceId ?? id,
+        handoffTriggerId: patch.handoffTriggerId ?? null,
+        updatedAt: nowIso(),
+      },
+    });
+    return res.count > 0;
+  }
+
+  /** Cancel reservations the Router finished without dispatching any input. */
+  async cancelIdleReservations(triggerIds: string[]): Promise<number> {
+    if (triggerIds.length === 0) return 0;
+    const rows = await currentClient().task.findMany({
+      where: {
+        originTriggerId: { in: triggerIds },
+        status: "pending",
+        workspacePath: "pending",
+      },
+      select: { id: true },
+    });
+    let cancelled = 0;
+    for (const row of rows) {
+      const pending = await currentClient().inbox.count({
+        where: { target: row.id, status: "pending" },
+      });
+      if (pending > 0) continue;
+      const res = await currentClient().task.updateMany({
+        where: { id: row.id, status: "pending", workspacePath: "pending" },
+        data: { status: "cancelled", updatedAt: nowIso() },
+      });
+      cancelled += res.count;
+    }
+    return cancelled;
+  }
+
+  /** All still-uninitialized reservations, optionally limited to triggers. */
+  async listReservations(triggerIds?: string[]): Promise<Task[]> {
+    const rows = await currentClient().task.findMany({
+      where: {
+        workspacePath: "pending",
+        ...(triggerIds ? { originTriggerId: { in: triggerIds } } : {}),
+        status: { in: ["pending", "cancelled"] },
+      },
+      orderBy: { createdAt: "asc" },
+    });
+    return rows.map(mapTask).filter(isReservation);
+  }
+
+  /** Reopen a cancelled reservation so it can be adopted again. */
+  async reopenReservation(id: string): Promise<boolean> {
+    const res = await currentClient().task.updateMany({
+      where: { id, status: "cancelled", workspacePath: "pending" },
+      data: { status: "pending", result: null, updatedAt: nowIso() },
+    });
+    return res.count > 0;
+  }
+
+  /** Pending inbox items addressed to a task. */
+  async countPendingInbox(taskId: string): Promise<number> {
+    return currentClient().inbox.count({
+      where: { target: taskId, status: "pending" },
+    });
   }
 
   isTerminal(status: TaskStatus): boolean {

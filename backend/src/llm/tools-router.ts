@@ -7,7 +7,7 @@ export const ROUTER_CHAT_TOOLS: ChatTool[] = [
     type: "function",
     function: {
       name: "list_tasks",
-      description: "List open tasks (pending/active/waiting).",
+      description: "List open, runnable tasks (pending/active/waiting). Uninitialized reservations are hidden.",
       parameters: {
         type: "object",
         properties: {},
@@ -19,7 +19,7 @@ export const ROUTER_CHAT_TOOLS: ChatTool[] = [
     type: "function",
     function: {
       name: "read_task",
-      description: "Read one task by id.",
+      description: "Read one runnable task by id; uninitialized reservations are not readable.",
       parameters: {
         type: "object",
         properties: { taskId: { type: "string" } },
@@ -46,7 +46,7 @@ export const ROUTER_CHAT_TOOLS: ChatTool[] = [
     function: {
       name: "start_task",
       description:
-        "Create a Task with a worker definition snapshot and assign triggerIds as first inputs. For a new request pass `team` to start that team's triage worker; for a handoff pass the explicit `definition` target. Same trigger can only be assigned once.",
+        "Create or adopt a Task with a worker definition snapshot and assign triggerIds as first inputs. For a new request pass `team` to start that team's triage worker; for a handoff pass the explicit `definition` target. Same trigger can only be assigned once. This also adopts any internal reservation for the trigger, so always use it for new goals.",
       parameters: {
         type: "object",
         properties: {
@@ -94,7 +94,7 @@ export const ROUTER_CHAT_TOOLS: ChatTool[] = [
     type: "function",
     function: {
       name: "send_to_task",
-      description: "Forward triggerIds to an existing open Task.",
+      description: "Forward triggerIds to an existing runnable open Task. Uninitialized reservations cannot be targets; use start_task for them.",
       parameters: {
         type: "object",
         properties: {

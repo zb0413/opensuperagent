@@ -1,0 +1,15 @@
+active: true
+id: developer
+description: "开发团队：专注已确认需求对应的功能开发、缺陷修复、测试驱动、git 操作、项目文档维护与开发任务分解排队；新输入先由 triage 分诊，再按任务类型分派给对应 worker。需求由 requirements 团队提供，发布/监控/运维由 devops 团队负责。"
+routingPrompt: >-
+  只接收需求已确认且资料充分的任务。接收证据：workspace 中存在 docs/requirements.md 或等价需求文档，关键需求具备可观察、可验证的验收标准，且已由人工确认转交开发。
+  已有代码仓库的缺陷修复、测试补充、开发任务分解与文档维护也归本团队，由 dev-triage 二次分派。
+  禁止在需求文档缺失、验收标准模糊、只有用户一句话目标或仍有待确认问题时接收；禁止自行编造需求或验收标准，不要接收发布与监控类任务。
+triage: dev-triage
+workers:
+  - backend
+  - plan
+  - docs
+  - frontend
+  - qa
+  - dev-triage

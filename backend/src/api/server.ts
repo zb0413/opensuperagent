@@ -452,12 +452,13 @@ export class ApiServer {
         const body = await readJson(req);
         const text = String(body.text ?? body.objective ?? "").trim();
         if (!text) return json(res, 400, { error: "text required" });
+        let workingDir: string | undefined;
         const rawWorkingDir = body.workingDir;
         if (rawWorkingDir !== undefined && rawWorkingDir !== null) {
           const requested = String(rawWorkingDir).trim();
           if (requested) {
             try {
-              await this.app.goalWorkspaces.validateWorkingDir(requested);
+              workingDir = await this.app.goalWorkspaces.validateWorkingDir(requested);
             } catch (error) {
               if (error instanceof GoalWorkspaceError)
                 return json(res, 400, { error: error.message });
@@ -465,7 +466,7 @@ export class ApiServer {
             }
           }
         }
-        const result = await this.app.submitConsole({ text });
+        const result = await this.app.createGoal({ text, workingDir });
         void this.app.pump();
         return json(res, 201, result);
       }

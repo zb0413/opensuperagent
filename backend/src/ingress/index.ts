@@ -15,6 +15,8 @@ export interface IngressResult {
   decision: RouteDecision | null;
   inboxItemId: string | null;
   inboxItemIds: string[];
+  /** Task reserved synchronously when a new console goal is accepted. */
+  taskId?: string;
 }
 
 export class Ingress {

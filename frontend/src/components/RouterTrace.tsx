@@ -89,8 +89,8 @@ export function RouterTrace({
         Number(!!b.selected) - Number(!!a.selected) ||
         b.active - a.active ||
         b.total - a.total ||
-        Number(b.definition.id === "coding") -
-          Number(a.definition.id === "coding") ||
+        Number(b.definition.id === "plan") -
+          Number(a.definition.id === "plan") ||
         a.definition.id.localeCompare(b.definition.id),
     );
   const visibleWorkers = expanded

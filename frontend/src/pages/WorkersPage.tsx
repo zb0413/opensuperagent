@@ -15,14 +15,18 @@ const UNASSIGNED = "unassigned";
 
 export function WorkersPage({
   data,
+  teamId,
   onWorker,
 }: {
   data: Overview;
+  teamId?: string | null;
   onWorker: (id: string) => void;
 }) {
   useLocale();
-  const [selected, setSelected] = useState(ALL);
   const teams = useMemo(() => data.teams ?? [], [data.teams]);
+  const [selected, setSelected] = useState(() =>
+    teamId && teams.some((team) => team.id === teamId) ? teamId : ALL,
+  );
   const selectedTeam = teams.find((team) => team.id === selected);
   const scope = selectedTeam
     ? selectedTeam.id

@@ -94,7 +94,7 @@ context_limits:
   probeCacheTtlMs: 3600000      # cache a successful probe for 1 hour
   tokensPerChar: 0.35           # heuristic tokens/char for occupancy estimate
   compactionThresholdRatio: 0.8 # compact when estimated usage reaches 80%
-  onOverflow: error             # error | resume | retry_trimmed (on length stop)
+  onOverflow: resume            # deprecated/ignored: length stops never block; auto-compact + warning event
   sessionRotation: false        # reserved; rotate SDK session after compaction
 
 sources:

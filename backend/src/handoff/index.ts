@@ -90,7 +90,7 @@ export class HandoffService {
     }
     const targetId = canContinue
       ? original.definition.id
-      : effective.targetDefinition?.trim() || "coding";
+      : effective.targetDefinition?.trim() || "plan";
     if (!this.deps.isWorkerEnabled(targetId))
       throw new HttpError(409, `Worker "${targetId}" is not enabled by team workers`);
     const definition = (await this.deps.enabledDefinitions()).find(
@@ -131,7 +131,7 @@ export class HandoffService {
         (path) => /requirements/i.test(path) && /\.md$/i.test(path),
       );
     if (artifactIndex < 0 && artifacts.length > 0) artifactIndex = 0;
-    const requiresDocument = source.definition.id === "requirements-analysis";
+    const requiresDocument = artifactTypes.includes("requirements-document");
     if (
       !canContinue &&
       (artifactIndex < 0 || !artifacts[artifactIndex]) &&

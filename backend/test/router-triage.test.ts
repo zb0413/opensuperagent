@@ -11,7 +11,7 @@ import {
 import type { AppConfig } from "../src/config.js";
 
 const enableTriage = (config: AppConfig) => {
-  setFixtureTeams(config, FIXTURE_WORKS, "triage");
+  setFixtureTeams(config, FIXTURE_WORKS, "dev-triage");
 };
 
 describe("router team-to-triage routing", () => {
@@ -26,7 +26,7 @@ describe("router team-to-triage routing", () => {
       assert.equal(await app.routerLoop.tick(), true);
 
       const triageTasks = (await app.store.tasks.list()).filter(
-        (task) => task.definition.id === "triage",
+        (task) => task.definition.id === "dev-triage",
       );
       assert.equal(triageTasks.length, 1);
       assert.ok(
@@ -59,7 +59,7 @@ describe("router team-to-triage routing", () => {
           toolCallId: "source-task",
           runId: "source-task",
           triggerIds: [originalTrigger.id],
-          definition: "coding",
+          definition: "plan",
           objective: "original work",
         })
       ).taskId;
@@ -76,7 +76,7 @@ describe("router team-to-triage routing", () => {
       await app.continueTask({ sourceTaskId: sourceId, objective: "continue the work" });
       assert.equal(await app.routerLoop.tick(), true);
       const triage = (await app.store.tasks.list()).find(
-        (task) => task.definition.id === "triage",
+        (task) => task.definition.id === "dev-triage",
       );
       assert.ok(triage);
       assert.equal(triage!.parentTaskId, sourceId);
@@ -103,7 +103,7 @@ describe("router team-to-triage routing", () => {
       assert.equal(await app.routerLoop.tick(), true);
 
       const child = (await app.store.tasks.list()).find(
-        (task) => task.parentTaskId === sourceId && task.definition.id === "coding",
+        (task) => task.parentTaskId === sourceId && task.definition.id === "plan",
       );
       assert.ok(child);
       assert.equal(child!.sourceTaskId, source.sourceTaskId || source.id);
@@ -133,7 +133,7 @@ describe("router team-to-triage routing", () => {
       assert.equal(await app.routerLoop.tick(), true);
 
       const triageTasks = (await app.store.tasks.list()).filter(
-        (task) => task.definition.id === "triage",
+        (task) => task.definition.id === "dev-triage",
       );
       assert.equal(triageTasks.length, 1);
       const pending = await app.store.inbox.listPending(triageTasks[0]!.id);
@@ -148,14 +148,14 @@ describe("router team-to-triage routing", () => {
     const h = await temporaryApp();
     try {
       const { app } = h;
-      assert.equal(app.isWorkerEnabled("triage"), false);
+      assert.equal(app.isWorkerEnabled("dev-triage"), false);
       await app.submitConsole({ text: "fix the flaky login test" });
 
       assert.equal(await app.routerLoop.tick(), true);
 
       const tasks = await app.store.tasks.list();
-      assert.equal(tasks.some((task) => task.definition.id === "triage"), false);
-      assert.ok(tasks.some((task) => task.definition.id === "coding"));
+      assert.equal(tasks.some((task) => task.definition.id === "dev-triage"), false);
+      assert.ok(tasks.some((task) => task.definition.id === "plan"));
       await eventually(async () =>
         (await app.events.list("router")).some(
           (event) => event.kind === "prompt",
@@ -179,7 +179,7 @@ describe("router team-to-triage routing", () => {
       const handoff = await app.ingress.accept({
         source: "handoff",
         externalId: "fixture:handoff-no-auto",
-        preview: "Handoff to coding without auto dispatch",
+        preview: "Handoff to plan without auto dispatch",
         forceRouter: true,
         payload: {
           text: "verify the change",
@@ -191,8 +191,8 @@ describe("router team-to-triage routing", () => {
       assert.equal(await app.routerLoop.tick(), true);
 
       const tasks = await app.store.tasks.list();
-      assert.equal(tasks.some((task) => task.definition.id === "triage"), false);
-      const routed = tasks.find((task) => task.definition.id === "coding");
+      assert.equal(tasks.some((task) => task.definition.id === "dev-triage"), false);
+      const routed = tasks.find((task) => task.definition.id === "plan");
       assert.ok(routed);
       assert.ok(
         (await app.store.inbox.listPending(routed!.id)).some(
@@ -212,13 +212,13 @@ describe("router team-to-triage routing", () => {
 
       assert.equal(await app.routerLoop.tick(), true);
       const afterFirst = (await app.store.tasks.list()).filter(
-        (task) => task.definition.id === "triage",
+        (task) => task.definition.id === "dev-triage",
       );
       assert.equal(afterFirst.length, 1);
 
       assert.equal(await app.routerLoop.tick(), false);
       const afterSecond = (await app.store.tasks.list()).filter(
-        (task) => task.definition.id === "triage",
+        (task) => task.definition.id === "dev-triage",
       );
       assert.equal(afterSecond.length, 1);
     } finally {
@@ -239,7 +239,7 @@ describe("router team-to-triage routing", () => {
         runId: `triage-forward:${trigger.id}`,
         triggerIds: [trigger.id],
         team: "fixture",
-        definition: "triage",
+        definition: "dev-triage",
         objective: "route once concurrently",
       };
 
@@ -250,7 +250,7 @@ describe("router team-to-triage routing", () => {
 
       assert.equal(results[0]!.taskId, results[1]!.taskId);
       const triageTasks = (await app.store.tasks.list()).filter(
-        (task) => task.definition.id === "triage",
+        (task) => task.definition.id === "dev-triage",
       );
       assert.equal(triageTasks.length, 1);
       assert.equal(triageTasks[0]!.id, results[0]!.taskId);
@@ -275,7 +275,7 @@ describe("router team-to-triage routing", () => {
         runId: "triage-forward-retry",
         triggerIds: [trigger.id],
         team: "missing-team",
-        definition: "triage",
+        definition: "dev-triage",
         objective: "retry routing",
       };
 

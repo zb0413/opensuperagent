@@ -126,7 +126,7 @@ describe("storage + routing", () => {
     const h = await temporaryStore();
     try {
       await importSeed(h.store, join(root, "teams", "developer"));
-      const base = (await h.store.catalog.getDefinition("coding"))!;
+      const base = (await h.store.catalog.getDefinition("plan"))!;
       const legacy = {
         ...base,
         tools: ["read", "exec", "start", "stop", "skill", "submit_result"],
@@ -145,9 +145,9 @@ describe("storage + routing", () => {
     const h = await temporaryStore();
     try {
       const imported = await importSeed(h.store, join(root, "teams", "developer"));
-      assert.ok(imported.definitions.includes("coding"));
-      const coding = await h.store.catalog.getDefinition("coding");
-      assert.equal(coding?.id, "coding");
+      assert.ok(imported.definitions.includes("plan"));
+      const plan = await h.store.catalog.getDefinition("plan");
+      assert.equal(plan?.id, "plan");
     } finally {
       await h.close();
     }
@@ -157,7 +157,7 @@ describe("storage + routing", () => {
     const h = await temporaryStore();
     try {
       await importSeed(h.store, join(root, "teams", "developer"));
-      const def = (await h.store.catalog.getDefinition("coding"))!;
+      const def = (await h.store.catalog.getDefinition("plan"))!;
       const makeTask = (name: string, status: "active" | "completed") =>
         h.store.tasks.insert({
           ownerId: "owner",
@@ -196,7 +196,7 @@ describe("storage + routing", () => {
     const h = await temporaryStore();
     try {
       await importSeed(h.store, join(root, "teams", "developer"));
-      const def = (await h.store.catalog.getDefinition("coding"))!;
+      const def = (await h.store.catalog.getDefinition("plan"))!;
       const makeTask = (name: string) =>
         h.store.tasks.insert({
           ownerId: "owner",
@@ -258,7 +258,7 @@ describe("storage + routing", () => {
     const h = await temporaryStore();
     try {
       await importSeed(h.store, join(root, "teams", "developer"));
-      const def = (await h.store.catalog.getDefinition("coding"))!;
+      const def = (await h.store.catalog.getDefinition("plan"))!;
       const trigger = await h.store.triggers.insert({
         source: "console",
         externalId: "e1",

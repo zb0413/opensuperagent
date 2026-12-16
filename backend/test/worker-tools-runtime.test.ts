@@ -110,7 +110,7 @@ it("denies writes for read-only Workers and guards native file paths including s
     { name: "exec", args: { cmd: "printf forbidden > forbidden.txt" } },
   ] } : { text: "Denied calls handled" });
   try {
-    const id = await h.task("research");
+    const id = await h.task("dev-triage");
     writeFileSync(join(h.app.paths.workspace(id), "..", "outside.txt"), "PRIVATE_OUTSIDE_WORKSPACE");
     await h.app.workerLoop.tick(id);
     assert.equal(existsSync(join(h.app.paths.workspace(id), "forbidden.txt")), false);
@@ -224,9 +224,9 @@ it("uses the command allowlist while CLI remains the only model tool", async () 
     })],
   });
   try {
-    const base = (await h.app.store.catalog.getDefinition("coding"))!;
+    const base = (await h.app.store.catalog.getDefinition("plan"))!;
     await h.app.store.catalog.upsertDefinition({ ...base, tools: ["_read"] });
-    const id = await h.task("coding");
+    const id = await h.task("plan");
     writeFileSync(join(h.app.paths.workspace(id), "native.txt"), "first\nsecond\nthird\n");
     await h.app.workerLoop.tick(id);
     assert.deepEqual((await h.app.store.tasks.get(id))!.definition.tools, ["_read"]);
@@ -254,9 +254,9 @@ it("always registers _submit_result even when no ordinary command is permitted",
     outcome: "completed", notice: "Done", summary: "Task control is independent of native tool selection",
   })] }));
   try {
-    const base = (await h.app.store.catalog.getDefinition("coding"))!;
+    const base = (await h.app.store.catalog.getDefinition("plan"))!;
     await h.app.store.catalog.upsertDefinition({ ...base, tools: [], cli: { allowShell: false } });
-    const id = await h.task("coding");
+    const id = await h.task("plan");
     await h.app.workerLoop.tick(id);
     assert.deepEqual(modelToolNames(h.requests[0].tools), ["cli"]);
     assert.equal((await h.app.store.tasks.get(id))!.status, "completed");

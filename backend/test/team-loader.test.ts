@@ -35,6 +35,7 @@ describe("team loader", () => {
       active: true,
       id: "ssf",
       description: "Spec flow team",
+      routingPrompt: "Spec flow team",
       triage: "triage",
       workers: ["triage", "build-executor"],
     });
@@ -42,6 +43,49 @@ describe("team loader", () => {
     assert.equal(teams.length, 1);
     assert.equal(teams[0]!.id, "ssf");
     assert.equal(teams[0]!.root, pack);
+  });
+
+  it("parses an explicit routingPrompt and falls back when it is blank", () => {
+    const root = tempRoot();
+    roots.push(root);
+    const explicit = join(root, "explicit.yml");
+    writeFileSync(
+      explicit,
+      VALID_TEAM.replace(
+        'description: "Spec flow team"',
+        'description: "Spec flow team"\nroutingPrompt: "Only confirmed requirements"',
+      ),
+      "utf8",
+    );
+    const parsed = parseTeamFile(explicit);
+    assert.equal(parsed.description, "Spec flow team");
+    assert.equal(parsed.routingPrompt, "Only confirmed requirements");
+
+    const blank = join(root, "blank.yml");
+    writeFileSync(
+      blank,
+      VALID_TEAM.replace(
+        'description: "Spec flow team"',
+        'description: "Spec flow team"\nroutingPrompt: "   "',
+      ),
+      "utf8",
+    );
+    assert.equal(parseTeamFile(blank).routingPrompt, "Spec flow team");
+  });
+
+  it("rejects a non-string routingPrompt", () => {
+    const root = tempRoot();
+    roots.push(root);
+    const file = join(root, "team.yml");
+    writeFileSync(
+      file,
+      VALID_TEAM.replace(
+        'description: "Spec flow team"',
+        'description: "Spec flow team"\nroutingPrompt: 42',
+      ),
+      "utf8",
+    );
+    assert.throws(() => parseTeamFile(file), /routingPrompt must be a non-empty string/);
   });
 
   it("rejects a missing required field", () => {
@@ -150,9 +194,9 @@ describe("team loader", () => {
 
   it("unions worker ids across teams", () => {
     const teams = [
-      { id: "a", description: "A", triage: "triage", workers: ["triage", "coding"] },
+      { id: "a", description: "A", triage: "triage", workers: ["triage", "plan"] },
       { id: "b", description: "B", triage: "triage", workers: ["triage", "qa"] },
     ];
-    assert.deepEqual(collectTeamWorkerIds(teams), ["triage", "coding", "qa"]);
+    assert.deepEqual(collectTeamWorkerIds(teams), ["triage", "plan", "qa"]);
   });
 });

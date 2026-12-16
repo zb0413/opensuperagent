@@ -65,7 +65,7 @@ it("dispatches _submit_result help and flags through CLI without granting ordina
     return { calls: [{ name: "cli", args: { command: commands[round++] } }] };
   }, (config) => config.teams[0]!.workers.push("result-only"));
   try {
-    const base = (await h.app.store.catalog.getDefinition("coding"))!;
+    const base = (await h.app.store.catalog.getDefinition("plan"))!;
     await h.app.store.catalog.upsertDefinition({ ...base, id: "result-only", tools: [], cli: { allowShell: false } });
     const id = await h.task("result-only");
     await h.app.workerLoop.tick(id);

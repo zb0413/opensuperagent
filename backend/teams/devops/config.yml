@@ -1,0 +1,13 @@
+active: true
+id: devops
+description: "发布与监控团队：负责发布前验证与版本归档、运行监控与告警、故障与性能诊断；新输入先由 devops-triage 分诊，再按任务类型分派给对应 worker。开发实现由 developer 团队负责，需求分析由 requirements 团队负责。"
+routingPrompt: >-
+  只接收已有实现产物、面向发布/监控/运维阶段的任务。接收证据：workspace 中有已实现或已合并的代码，并伴随发布、部署、监控配置、告警规则、线上故障或性能诊断请求等相关材料。
+  典型触发：发布前验证与版本归档、健康与指标监控、告警配置、故障与性能诊断。
+  不接收需求澄清和从零开始的功能实现：资料不足的新目标归 requirements，已确认需求的实现归 developer；由 devops-triage 二次分派到 monitor/ops/release。
+triage: devops-triage
+workers:
+  - devops-triage
+  - monitor
+  - ops
+  - release

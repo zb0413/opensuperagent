@@ -42,7 +42,7 @@ it("remembers a cross-channel conversation when Router forwards its first messag
       runId: "test",
       toolCallId: "start-cross",
       triggerIds: [origin.id],
-      definition: "coding",
+      definition: "plan",
       objective: "Existing goal",
     });
     const first = await h.app.submitExternal({

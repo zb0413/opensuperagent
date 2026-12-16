@@ -520,8 +520,7 @@ export function DetailPanel({
                             {artifact}
                           </code>
                         ))}
-                        {task.definition.id === "requirements-analysis" &&
-                          canHandoff &&
+                        {canHandoff &&
                           requirementsDoc &&
                           requirementsDoc.path === requirementsPath && (
                             <div className="handoff-panel">

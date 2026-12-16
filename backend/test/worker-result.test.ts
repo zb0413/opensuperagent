@@ -170,7 +170,7 @@ it("normalizes needs_input questions at the core result boundary", async () => {
   }
 });
 
-it("marks interrupted model execution failed and allows an explicit retry in the same workspace", async () => {
+it("keeps a response-length stop non-blocking and allows an explicit retry in the same workspace", async () => {
   let retry = false;
   const h = await pizzaHarness(() =>
     retry
@@ -187,20 +187,20 @@ it("marks interrupted model execution failed and allows an explicit retry in the
   try {
     const id = await h.task();
     const workspace = (await h.app.store.tasks.get(id))!.workspacePath;
-    await assert.rejects(h.app.workerLoop.tick(id), /length limit/);
-    assert.equal((await h.app.store.tasks.get(id))!.status, "failed");
-    assert.ok((await h.app.store.tasks.get(id))!.result?.summary);
+    await h.app.workerLoop.tick(id);
+    const warning = (await h.app.events.list(id)).find((event) => event.kind === "warning");
+    assert.ok(warning, "expected a task-scoped warning for the length stop");
     retry = true;
     const message = await h.app.submitConsole({
       taskId: id,
       text: "Retry this task",
     });
     assert.deepEqual(message.decision, { kind: "task", taskId: id });
-    assert.equal((await h.app.store.tasks.get(id))!.status, "pending");
+    assert.equal((await h.app.store.tasks.get(id))!.status, "active");
     await h.app.workerLoop.tick(id);
     assert.equal((await h.app.store.tasks.get(id))!.status, "completed");
     assert.equal((await h.app.store.tasks.get(id))!.workspacePath, workspace);
-    assert.equal(h.requests.length, 2);
+    assert.ok(h.requests.length >= 2);
   } finally {
     await h.close();
   }
@@ -240,7 +240,7 @@ it("recovers legacy waiting tasks that never submitted a result without duplicat
 it("does not retry or fail an observer that omitted submit_result", async () => {
   const h = await pizzaHarness(() => ({ text: "unused" }));
   try {
-    const def = (await h.app.store.catalog.getDefinition("coding"))!;
+    const def = (await h.app.store.catalog.getDefinition("plan"))!;
     const threadId = "thread-result-roles";
     const finishWithoutResult = async (name: string, role: "executor" | "observer") => {
       const task = await h.app.store.tasks.insert({
@@ -316,7 +316,7 @@ it("reports blocked submit_result attempts without closing the task or duplicati
         runId: "test",
         toolCallId: `start-${trigger.id}`,
         triggerIds: [trigger.id],
-        definition: "coding",
+        definition: "plan",
         objective,
       })).taskId;
     };

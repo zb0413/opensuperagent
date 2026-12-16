@@ -13,7 +13,7 @@ it("serves an authenticated Router trace with the correct per-run arguments and 
       runId: "seed",
       toolCallId: "seed",
       triggerIds: [origin.id],
-      definition: "coding",
+      definition: "plan",
       objective: "Inspect fixture",
     });
     await h.app.store.inbox.markDone([
@@ -166,7 +166,7 @@ const run: Run = {
 };
 const task = {
   id: "task_one",
-  definition: { id: "research" },
+  definition: { id: "plan" },
   status: "completed",
 } as Task;
 const action = (tool: string, result: unknown) => ({
@@ -222,7 +222,7 @@ it("shows recorded targets while exposing missing historical task references", (
   const route = recordedRoutes(record, null, [task]);
   assert.equal(route.outcome, "dispatched");
   assert.equal(route.missingTarget, true);
-  assert.equal(route.targets[0]!.workerId, "research");
+  assert.equal(route.targets[0]!.workerId, "plan");
   const reply = {
     ...run,
     actions: [action("reply", { deliveryId: "delivery" })],

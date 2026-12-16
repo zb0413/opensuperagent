@@ -31,7 +31,7 @@ describe("console read models", () => {
       const task = await store.tasks.insert({
         ownerId: "user",
         objective: "fix login",
-        definition: (await store.catalog.getDefinition("coding"))!,
+        definition: (await store.catalog.getDefinition("plan"))!,
         originTriggerId: trigger.id,
         workspacePath: join(dir, "workspace"),
         status: "active",
@@ -180,7 +180,7 @@ describe("console read models", () => {
       const routedTask = await store.tasks.insert({
         ownerId: "user",
         objective: "route this request",
-        definition: (await store.catalog.getDefinition("coding"))!,
+        definition: (await store.catalog.getDefinition("plan"))!,
         originTriggerId: pendingTrigger.id,
         workspacePath: join(dir, "workspace"),
         status: "active",
@@ -243,7 +243,7 @@ describe("console read models", () => {
       );
       assert.equal(pendingMessage?.routes[0]?.kind, "router");
       assert.equal(pendingMessage?.routes[1]?.kind, "worker");
-      assert.equal(pendingMessage?.routes[1]?.workerId, "coding");
+      assert.equal(pendingMessage?.routes[1]?.workerId, "plan");
       assert.equal(pendingMessage?.routes[1]?.target, routedTask.id);
       assert.equal((await view.messages("router", 0, "finished")).total, 1);
       assert.equal((await view.messages("router", 100)).messages.length, 0);

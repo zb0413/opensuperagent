@@ -41,8 +41,12 @@ export const ContextLimitsSchema = z.object({
   tokensPerChar: z.number().min(0.05).max(4).default(0.35),
   /** Ratio of estimated-used/contextWindow that triggers compaction. */
   compactionThresholdRatio: z.number().min(0.1).max(1).default(0.8),
-  /** Behavior when the model reports stop_reason=length. */
-  onOverflow: z.enum(["error", "resume", "retry_trimmed"]).default("error"),
+  /**
+   * Deprecated: a response-length stop never blocks the Run now; the context is
+   * compacted automatically and a warning is emitted. Kept for backward
+   * compatibility with existing config files; the value is ignored.
+   */
+  onOverflow: z.enum(["error", "resume", "retry_trimmed"]).default("resume"),
   /** Reserved: rotate the SDK session after compaction (off by default). */
   sessionRotation: z.boolean().default(false),
 }).prefault({});
@@ -54,7 +58,7 @@ export const DEFAULT_CONTEXT_LIMITS: ContextLimitsConfig = {
   probeCacheTtlMs: 3_600_000,
   tokensPerChar: 0.35,
   compactionThresholdRatio: 0.8,
-  onOverflow: "error",
+  onOverflow: "resume",
   sessionRotation: false,
 };
 
@@ -206,6 +210,7 @@ const ConfigSchema = z.object({
   teams: z.array(z.object({
     id: z.string().min(1),
     description: z.string().min(1),
+    routingPrompt: z.string().min(1).optional(),
     triage: z.string().min(1),
     workers: z.array(z.string().min(1)).min(1),
     active: z.boolean().optional(),

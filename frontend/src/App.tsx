@@ -256,6 +256,9 @@ export default function App() {
   const [graphTaskId, setGraphTaskId] = useState<string | null>(
     () => parseHash().taskId,
   );
+  const [workerTeamId, setWorkerTeamId] = useState<string | null>(
+    () => parseHash().taskId,
+  );
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState("");
   const [connected, setConnected] = useState(false);
@@ -337,6 +340,7 @@ export default function App() {
       const parsed = parseHash();
       setPage(parsed.page);
       setGraphTaskId(parsed.taskId);
+      setWorkerTeamId(parsed.taskId);
       setSidebarOpen(false);
     };
     window.addEventListener("keydown", onKey);
@@ -353,6 +357,7 @@ export default function App() {
       location.hash = next;
       setPage(pagePart as Page);
       setGraphTaskId(taskIdPart || null);
+      setWorkerTeamId(taskIdPart || null);
       setSidebarOpen(false);
     }
   }, []);
@@ -618,11 +623,7 @@ export default function App() {
                         </div>
                       }
                     >
-                      <FlowCanvas
-                        data={data}
-                        onNavigate={navigate}
-                        onWorker={openWorker}
-                      />
+                      <FlowCanvas data={data} onNavigate={navigate} />
                     </Suspense>
                   </section>
                   <section className="panel components-panel">
@@ -886,7 +887,12 @@ export default function App() {
                     </div>
                   }
                 >
-                  <WorkersPage data={data} onWorker={openWorker} />
+                  <WorkersPage
+                    key={`workers-${workerTeamId ?? "all"}`}
+                    data={data}
+                    teamId={workerTeamId}
+                    onWorker={openWorker}
+                  />
                 </Suspense>
               )}
               {page === "mcp" && (

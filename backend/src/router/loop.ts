@@ -8,6 +8,10 @@ import type { InboxItem, TeamSpec, WorkerDefinitionSpec } from "../types.js";
 import type { RouterTools } from "./tools.js";
 import { buildRouterSystemPrompt, formatRouterBatch } from "./prompts.js";
 import {
+  buildWorkspaceEvidence,
+  type WorkspaceEvidence,
+} from "./workspace-context.js";
+import {
   filterEnabledDefinitions,
   type WorkerPredicate,
 } from "../worker/allowlist.js";
@@ -76,6 +80,7 @@ export class RouterLoop {
       });
 
       const batch = await this.sessions.beginRun("router", async (items) => {
+        const evidenceCache = new Map<string, WorkspaceEvidence>();
         const enriched = await Promise.all(
           items.map(async (i) => {
             const t = (await this.store.triggers.get(i.triggerId))!;
@@ -96,18 +101,62 @@ export class RouterLoop {
                     ),
                   }
                 : null;
+            const continueFrom =
+              typeof payload?.continueFromTaskId === "string"
+                ? payload.continueFromTaskId
+                : null;
+            const sourceTask = continueFrom
+              ? await this.store.tasks.get(continueFrom)
+              : null;
+            const continuation = sourceTask
+              ? {
+                  continueFromTaskId: sourceTask.id,
+                  sourceTaskId: sourceTask.sourceTaskId || sourceTask.id,
+                  parentTaskId: sourceTask.id,
+                  traceId: String(sourceTask.traceId ?? ""),
+                  targetDefinition: sourceTask.definition.id,
+                }
+              : null;
+            let workspace: WorkspaceEvidence | null = null;
+            if (!handoff && !continuation && this.paths) {
+              const workingDir =
+                typeof payload?.workingDir === "string" ? payload.workingDir : null;
+              const linkedTask =
+                (await this.store.tasks.findReservationByTrigger(t.id)) ??
+                (await this.store.tasks.findTaskForTrigger(t.id));
+              const taskId = linkedTask?.id ?? null;
+              const cacheKey = `${taskId ?? "none"}:${workingDir?.trim() || "default"}`;
+              workspace =
+                evidenceCache.get(cacheKey) ??
+                buildWorkspaceEvidence(this.paths, workingDir, taskId);
+              evidenceCache.set(cacheKey, workspace);
+              this.events?.emit({
+                scope: "router",
+                kind: "router.workspace_evidence",
+                summary: `Workspace evidence for ${t.id}: ${workspace.files.length} files${workspace.truncated ? " (truncated)" : ""}`,
+                payload: {
+                  triggerId: t.id,
+                  source: workspace.source,
+                  fileCount: workspace.files.length,
+                  keyDocumentCount: workspace.keyDocuments.length,
+                  truncated: workspace.truncated,
+                },
+              });
+            }
             return {
               triggerId: t.id,
               source: t.source,
               threadId: t.threadId,
               actorId: t.actorId,
               preview: this.paths ? triggerText(this.paths, t) : t.preview,
+              workspace,
+              continuation,
               handoff,
             };
           }),
         );
         return formatRouterBatch({
-          openTasks: await this.store.tasks.listOpen(),
+          openTasks: await this.store.tasks.listRoutableOpen(),
           items: enriched,
         });
       });
@@ -124,6 +173,7 @@ export class RouterLoop {
           await this.store.runs.transition(batch.run.id, "submitted", "completed");
         }
         await this.store.inbox.markDone(batch.items.map((i) => i.id));
+        await this.reconcile(batch.items.map((i) => i.triggerId), defs);
       }
       return true;
     } finally {
@@ -261,7 +311,43 @@ export class RouterLoop {
         });
       }
     }
+    await this.reconcile(
+      [...groups.values()].flatMap((group) => group.triggerIds),
+      defs,
+    );
     return { forwarded, attemptedItemIds };
+  }
+
+  private async reconcile(
+    triggerIds: string[],
+    defs: WorkerDefinitionSpec[],
+  ): Promise<void> {
+    if (!this.routerTools || defs.length === 0) return;
+    const triageIds = new Set(
+      (this.config.teams ?? []).map((team) => team.triage).filter(Boolean),
+    );
+    const fallback = defs.find((def) => triageIds.has(def.id)) ?? defs[0]!;
+    try {
+      const result = await this.routerTools.reconcileReservations({
+        triggerIds,
+        fallbackDefinition: fallback,
+      });
+      for (const taskId of result.adopted) {
+        this.events?.emit({
+          scope: taskId,
+          kind: "task.reservation_recovered",
+          summary: `Initialized reserved task ${taskId} with a fallback worker`,
+          payload: { taskId, reason: "router-inbox" },
+        });
+      }
+    } catch (error) {
+      this.events?.emit({
+        scope: "router",
+        kind: "error",
+        summary: `Reservation reconciliation failed: ${getRedactor().error(error)}`,
+        payload: { triggerIds },
+      });
+    }
   }
 
   /** Deterministically dispatch worker handoffs that requested autoDispatch. */

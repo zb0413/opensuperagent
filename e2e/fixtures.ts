@@ -94,8 +94,9 @@ export const overviewFixture: Overview = {
   definitions: [worker, qaWorker, docsWorker],
   teams: [
     {
-      id: "seed",
-      description: "Seed team",
+      id: "developer",
+      description: "Developer team",
+      routingPrompt: "Developer team",
       triage: "backend",
       workers: ["backend", "qa"],
     },

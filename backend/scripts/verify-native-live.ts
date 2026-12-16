@@ -77,7 +77,7 @@ async function main() {
   config.instance.data_root = dir;
   config.console.listen = "127.0.0.1:0";
   config.router.instructions =
-    "This is an isolated transport verification. For each incoming file creation request, create a coding Task. Do not reply directly. Each Worker must write and read the requested file, then _submit_result with the verified file content. Keep each channel in its own Task.";
+    "This is an isolated transport verification. For each incoming file creation request, create a plan Task. Do not reply directly. Each Worker must write and read the requested file, then _submit_result with the verified file content. Keep each channel in its own Task.";
   const app = await App.create(config, { legacyLlm: null });
   await importSeed(app.store, resolve("teams/developer"));
   const api = new ApiServer(app);
