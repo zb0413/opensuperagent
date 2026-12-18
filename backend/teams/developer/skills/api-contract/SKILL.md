@@ -3,12 +3,12 @@ name: api-contract
 description: 接口契约检查：输入校验、错误语义、鉴权、幂等和兼容性。
 ---
 
-# API contract
+# 接口契约
 
-1. Record method, path, caller, authentication and the success/error response shapes before implementing.
-2. Validate required fields, types, bounds and allowed values before side effects. Never trust model-generated parameters.
-3. Distinguish invalid input, denied access, missing resources, conflicts and uncertain upstream outcomes.
-4. Keep secrets out of responses and logs. Preserve request signatures against the original bytes where applicable.
-5. Define replay/idempotency behavior and persistence ordering for writes; do not promise exactly-once remote execution without evidence.
-6. Add focused request-level checks for success and relevant failure boundaries. Verify backward compatibility.
-7. Report the implemented contract and any migration needs. Use templates/contract.md for the handoff.
+1. 在实现之前，记录方法、路径、调用方、鉴权方式以及成功/错误响应的结构。
+2. 在产生副作用之前，校验必填字段、类型、取值范围和允许值。绝不信任模型生成的参数。
+3. 区分无效输入、访问被拒、资源缺失、冲突以及不确定的上游结果。
+4. 确保密钥不出现在响应和日志中。在适用情况下，基于原始字节校验请求签名。
+5. 为写操作定义重放/幂等行为和持久化顺序；在没有证据的情况下，不得承诺远程执行的恰好一次语义。
+6. 为成功场景和相关失败边界添加聚焦于请求级别的检查。验证向后兼容性。
+7. 报告已实现的契约和任何迁移需求。使用 templates/contract.md 进行交接。

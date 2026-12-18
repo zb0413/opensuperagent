@@ -67,6 +67,7 @@ import {
 } from "./components/ui/dialog";
 import { DetailPanel, type Selection } from "./components/Details";
 import { ComponentMessagesDialog } from "./components/ComponentMessagesDialog";
+import { InboxOverview } from "./components/InboxOverview";
 const SystemPage = lazy(() =>
   import("./pages/SystemPage").then((module) => ({
     default: module.SystemPage,
@@ -760,6 +761,12 @@ export default function App() {
                       />
                     </div>
                   </section>
+                  <InboxOverview
+                    inbox={data.inbox}
+                    onTask={openTask}
+                    onMessages={setMessagesKind}
+                    onViewAll={() => navigate("connections")}
+                  />
                   <div className="overview-bottom">
                     <section className="panel recent-tasks">
                       <SectionTitle

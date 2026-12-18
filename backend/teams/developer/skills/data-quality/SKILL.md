@@ -3,13 +3,13 @@ name: data-quality
 description: 数据质量分析：缺失、重复、字段类型与可复核的统计结果。
 ---
 
-# Data quality
+# 数据质量
 
-1. Establish the dataset source, encoding, delimiter, row grain and expected schema. Keep source data unchanged.
-2. Inspect headers and a small sample; count rows, columns, missing cells and exact duplicate rows.
-3. Distinguish empty strings, zero and null-like labels according to the stated contract.
-4. Validate numerical/date fields with explicit parsing rules. State denominators, exclusions and ambiguous cases.
-5. Use scripts/profile_csv.py for a dependency-free initial CSV profile when useful. Review its output before drawing conclusions.
-6. Write derived reports or scripts only inside the Task workspace. Avoid exposing raw private records in summaries.
+1. 确认数据集来源、编码、分隔符、行粒度和预期 schema。保持源数据不变。
+2. 检查表头和小样本；统计行数、列数、缺失单元格和完全重复的行。
+3. 按照约定的口径区分空字符串、零和类似 null 的占位值。
+4. 使用明确的解析规则校验数值/日期字段。说明分母、排除项和模糊情形。
+5. 需要时可使用 scripts/profile_csv.py 进行无依赖的初步 CSV 概况分析。在得出结论前先审阅其输出。
+6. 派生的报告或脚本只写入 Task 工作区。避免在摘要中暴露原始隐私记录。
 
-Deliver: reproducible counts, quality issues, assumptions and concrete next actions. Do not infer causation from descriptive statistics.
+交付：可复现的统计数字、质量问题、假设前提和具体的后续行动。不得从描述性统计推断因果关系。

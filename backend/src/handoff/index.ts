@@ -101,13 +101,22 @@ export class HandoffService {
     const targetId = canContinue
       ? original.definition.id
       : effective.targetDefinition?.trim() || "plan";
+    const enabledDefinitions = await this.deps.enabledDefinitions();
+    const availableWorkers = enabledDefinitions
+      .filter((candidate) => this.deps.isWorkerEnabled(candidate.id))
+      .map((candidate) => candidate.id);
+    const workerList = availableWorkers.join(", ") || "(none)";
     if (!this.deps.isWorkerEnabled(targetId))
-      throw new HttpError(409, `Worker "${targetId}" is not enabled by team workers`);
-    const definition = (await this.deps.enabledDefinitions()).find(
-      (d) => d.id === targetId,
-    );
+      throw new HttpError(
+        409,
+        `Worker "${targetId}" is not enabled by team workers; available workers: ${workerList}`,
+      );
+    const definition = enabledDefinitions.find((d) => d.id === targetId);
     if (!definition)
-      throw new HttpError(409, `Worker "${targetId}" is not available`);
+      throw new HttpError(
+        409,
+        `Worker "${targetId}" is not available; available workers: ${workerList}`,
+      );
 
     const traceId = canContinue
       ? original.traceId
@@ -116,21 +125,29 @@ export class HandoffService {
       ? original.sourceTaskId || original.id
       : source.sourceTaskId || source.id;
     const parentTaskId = canContinue ? original.id : source.id;
-    const idempotencyKey = `handoff:${source.id}:${targetId}`;
+    // A completion notice is a distinct event from the worker's own handoff.
+    // Give it a separate idempotency namespace so an earlier handoff to the
+    // same target cannot swallow the triage notification.
+    const isCompletionNotice = relationKind === "worker_completion";
+    const idempotencyKey = isCompletionNotice
+      ? `handoff:${source.id}:${targetId}:worker_completion`
+      : `handoff:${source.id}:${targetId}`;
 
     const prior = await store.toolActions.get(source.id, idempotencyKey);
     if (prior) return { ...(prior.result as HandoffResult), created: false };
-    const legacy = await store.toolActions.get(source.id, `handoff:${source.id}`);
-    if (legacy) {
-      const previous = legacy.result as { triggerId?: string };
-      return {
-        triggerId: previous.triggerId ?? `handoff:${source.id}`,
-        traceId: source.traceId,
-        status: "routed",
-        sourceTaskId: source.id,
-        targetDefinition: targetId,
-        created: false,
-      };
+    if (!isCompletionNotice) {
+      const legacy = await store.toolActions.get(source.id, `handoff:${source.id}`);
+      if (legacy) {
+        const previous = legacy.result as { triggerId?: string };
+        return {
+          triggerId: previous.triggerId ?? `handoff:${source.id}`,
+          traceId: source.traceId,
+          status: "routed",
+          sourceTaskId: source.id,
+          targetDefinition: targetId,
+          created: false,
+        };
+      }
     }
 
     const artifacts = source.result?.artifacts ?? [];
@@ -197,7 +214,7 @@ export class HandoffService {
       canContinue
         ? `Continuation of task ${original.id}. All files from the previous task are copied into this workspace; continue from them and do not redo completed work.`
         : relationKind === "worker_completion"
-          ? "Worker completion notification: as the team triage, judge whether the whole trace is finished; if not, dispatch the next worker; if finished, conclude the overall task."
+          ? "Worker completion notification: continue dispatching pending checklist items if any; the system enforces checklist completion and the final human-confirmation state."
           : "Continue this work as the next stage of the same trace.",
       `Source task: ${canContinue ? original.id : source.id}; trace: ${traceId}; target worker: ${targetId}.`,
       "",
@@ -226,7 +243,9 @@ export class HandoffService {
             : "Handoff";
     const result = await ingress.accept({
       source: "handoff",
-      externalId: `handoff:${source.id}:${targetId}:${traceId}`,
+      externalId: isCompletionNotice
+        ? `handoff:${source.id}:${targetId}:worker_completion:${traceId}`
+        : `handoff:${source.id}:${targetId}:${traceId}`,
       threadId: origin?.threadId ?? undefined,
       actorId: source.ownerId,
       forceRouter: true,

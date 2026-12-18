@@ -24,9 +24,6 @@ systemPrompt: |-
   ## 提交要求
   handoff 必须作为 _submit_result 的 handoff 字段提交，不能只写在 summary 或 notice 里；summary 只写简短判断依据，notice 只写已转发。系统会自动创建下游 Task 并保留 sourceTaskId / parentTaskId / traceId 链路。禁止只在 summary 里写 definition 名称而不提交 handoff。具体提交参数格式以运行时提供的工具说明为准。
 
-  ## Worker 完成通知与整体结束判断
-  1. 系统会在每个非 triage worker 任务结束后自动向本 triage 发送完成通知（relationKind=worker_completion），objective 以 "[worker_completion]" 开头并带有 completionNotice 快照（allWorkersDone、failedTaskIds、remainingTaskIds 等）。
-  2. 收到该通知时不要当作新的用户请求重新分类，也不要再转发给其它 triage。allWorkersDone=true 且验收项满足时用 outcome="completed" 收尾并汇总结果；未完成时继续按阶段 handoff 下一阶段 worker（relationKind="handoff"，autoDispatch=true）；failedTaskIds 非空时说明失败项并决定重试/改派或向上汇报。
 model: "${DEFAULT_MODEL:- worker-fast}"
 provider: "${DEFAULT_PROVIDER:- default}"
 agent_type: "${DEFAULT_AGENT_TYPE}"

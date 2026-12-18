@@ -191,6 +191,10 @@ export interface TriageCompletionNotice {
   remainingTaskIds: string[];
   /** Workers still active/waiting at snapshot time; empty when allWorkersDone. */
   openTaskIds: string[];
+  /** Development checklist item count found in this trace (0 = no checklist). */
+  checklistTotal: number;
+  /** Checklist items that still need a worker dispatch and a terminal result. */
+  checklistPendingIds: string[];
 }
 
 /** Optional handoff directive carried by a worker's _submit_result result. */
@@ -236,6 +240,8 @@ export interface TaskResult {
   handoff?: HandoffDirective;
   questions?: TaskQuestion[];
   answers?: TaskAnswer[];
+  /** Set by the code gate when a triage conclusion is held for human confirmation. */
+  awaitingConfirmation?: boolean;
 }
 
 export interface HandoffRequest {

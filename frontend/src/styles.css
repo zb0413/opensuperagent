@@ -778,6 +778,58 @@ h1 {
 .components-panel {
   margin-bottom: 24px;
 }
+.inbox-overview-panel {
+  margin-bottom: 24px;
+}
+.inbox-overview-list {
+  max-height: 320px;
+  overflow-y: auto;
+}
+.inbox-overview-list .message-row {
+  gap: 10px;
+  padding: 13px 0;
+}
+.inbox-overview-list .message-avatar {
+  height: 30px;
+  width: 30px;
+}
+.inbox-overview-list .message-meta {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.inbox-overview-list .message-body > p {
+  margin-top: 5px;
+  line-height: 1.7;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.inbox-status-pending {
+  background: #faf0e4;
+  color: #9a6044;
+  border-color: #f2dfd1;
+}
+.inbox-status-accepted {
+  background: #eef5f6;
+  color: #4a7078;
+  border-color: #dcebed;
+}
+.inbox-status-done {
+  background: #eef6ef;
+  color: #437451;
+  border-color: #dcebdd;
+}
+.inbox-status-cancelled {
+  background: #f4f4f2;
+  color: #7a7a72;
+  border-color: #e7e7e2;
+}
+.inbox-status-observed {
+  background: #f4f7ec;
+  color: #6b7460;
+  border-color: #eaf0df;
+}
 .component-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1823,6 +1875,16 @@ dd {
 .source-webhook {
   color: #7a6d78;
   background: #f6f1f3;
+}
+.source-router,
+.source-handoff {
+  color: #836d56;
+  background: #faf0e4;
+}
+.source-watchdog,
+.source-system {
+  color: #627381;
+  background: #f0f5f7;
 }
 .message-list {
   padding: 0 22px;

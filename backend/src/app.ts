@@ -280,6 +280,11 @@ export class App {
           definitionId,
         });
       },
+      new Set(
+        (config.teams ?? [])
+          .map((team) => team.triage)
+          .filter((id): id is string => !!id),
+      ),
     );
     this.handoffService = new HandoffService({
       store: this.store,
@@ -474,6 +479,11 @@ export class App {
     this.supervisor.start();
     this.scheduler.start();
     this.feishuConnection.reconcile();
+    void this.feishuSetup.ensureEventSubscription().catch((error) => {
+      this.logger.warn(
+        `[feishu] event subscription check failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    });
     this.pumpTimer = setInterval(() => {
       void this.pump();
     }, 400);

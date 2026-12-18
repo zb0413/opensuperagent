@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, overviewFixture, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -20,6 +20,28 @@ test("renders the workspace overview from API data", async ({ page }) => {
     "Refactor the login service",
   );
   await expect(page.locator(".flow-panel .react-flow")).toBeVisible();
+  await expect(page.locator(".inbox-overview-panel")).toContainText("Inbox");
+  await expect(page.locator(".inbox-overview-list .message-row")).toHaveCount(2);
+  await expect(page.locator(".inbox-overview-list")).toContainText(
+    "Review pull request #42",
+  );
+});
+
+test("overview renders without inbox data from an older backend", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("**/api/overview", (route) =>
+    route.fulfill({ json: { ...overviewFixture, inbox: undefined } }),
+  );
+  await page.reload();
+
+  await expect(page.locator(".inbox-overview-panel")).toContainText(
+    "No inbox messages yet",
+  );
+  await expect(page.locator(".inbox-overview-list .message-row")).toHaveCount(0);
+  expect(errors).toEqual([]);
 });
 
 test("navigates to task runs, filters them and opens task details", async ({

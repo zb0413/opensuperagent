@@ -1,6 +1,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { temporaryApp, httpServer, jsonBody } from "./helpers/harness.js";
+import {
+  temporaryApp,
+  httpServer,
+  jsonBody,
+  eventually,
+} from "./helpers/harness.js";
 import type {
   FeishuSetupAppConfig,
   RegisterAppFn,
@@ -507,6 +512,7 @@ describe("Feishu one-click setup", () => {
   });
 
   it("aggregates details with redacted secrets and updates local rules", async (t) => {
+    const configured: FeishuSetupAppConfig[] = [];
     const remote = await httpServer(async (req, res) => {
       res.setHeader("Content-Type", "application/json");
       if (req.url?.includes("tenant_access_token")) {
@@ -561,6 +567,11 @@ describe("Feishu one-click setup", () => {
           },
         } as any;
       },
+      {
+        configureApp: async (input) => {
+          configured.push(input);
+        },
+      },
     );
     await h.api.start();
     t.after(async () => {
@@ -594,6 +605,13 @@ describe("Feishu one-click setup", () => {
     assert.deepEqual(updated.config.actors, ["ou_second"]);
     assert.equal(updated.config.allowP2P, false);
     assert.equal(h.app.settings.adapters.feishu.appSecret, "super-secret-value");
+    assert.equal(configured.length, 1);
+    assert.equal(configured[0]?.domain, remote.url);
+    const afterRules = await (
+      await fetch(`${h.api.url}/api/settings/adapters/feishu/details`)
+    ).json();
+    assert.equal(afterRules.eventSubscription.state, "ok");
+    assert.ok(afterRules.eventSubscription.checkedAt);
 
     const invalid = await fetch(
       `${h.api.url}/api/settings/adapters/feishu/update`,
@@ -604,5 +622,151 @@ describe("Feishu one-click setup", () => {
       },
     );
     assert.equal(invalid.status, 400);
+  });
+
+  describe("event subscription diagnostics", () => {
+    async function remoteStub() {
+      return httpServer(async (req, res) => {
+        res.setHeader("Content-Type", "application/json");
+        if (req.url?.includes("tenant_access_token")) {
+          res.end(
+            JSON.stringify({
+              code: 0,
+              tenant_access_token: "temporary-token",
+              expire: 7200,
+            }),
+          );
+        } else if (req.url?.includes("/chats")) {
+          res.end(
+            JSON.stringify({ code: 0, data: { items: [], has_more: false } }),
+          );
+        } else res.end(JSON.stringify({ code: 0, data: {} }));
+      });
+    }
+
+    it("checks on startup and supports forced manual repair", async (t) => {
+      const remote = await remoteStub();
+      const configured: FeishuSetupAppConfig[] = [];
+      const h = await temporaryApp(
+        undefined,
+        (c) => {
+          c.connections = {
+            ...(c.connections ?? {}),
+            feishu: {
+              enabled: true,
+              receiveMode: "websocket",
+              appId: APP_ID,
+              appSecret: "saved-secret",
+              apiBaseUrl: `${remote.url}/open-apis`,
+              chats: [],
+              actors: [],
+              allowP2P: true,
+            },
+          } as any;
+        },
+        {
+          configureApp: async (input) => {
+            configured.push(input);
+          },
+        },
+      );
+      await h.app.start();
+      await h.api.start();
+      t.after(async () => {
+        await h.close();
+        await remote.close();
+      });
+      await eventually(() => configured.length === 1);
+      assert.deepEqual(configured[0], {
+        appId: APP_ID,
+        appSecret: "saved-secret",
+        domain: remote.url,
+      });
+      const details = await (
+        await fetch(`${h.api.url}/api/settings/adapters/feishu/details`)
+      ).text();
+      const parsed = JSON.parse(details);
+      assert.equal(parsed.eventSubscription.state, "ok");
+      assert.ok(parsed.eventSubscription.checkedAt);
+      assert.ok(!details.includes("saved-secret"));
+
+      const repaired = await post<{ state: string }>(
+        h.api.url,
+        "/api/settings/adapters/feishu/ensure-events",
+        {},
+      );
+      assert.equal(repaired.state, "ok");
+      assert.equal(configured.length, 2);
+    });
+
+    it("persists a redacted warning and retries on update and repair", async (t) => {
+      const remote = await remoteStub();
+      let fail = true;
+      let calls = 0;
+      const h = await temporaryApp(
+        undefined,
+        (c) => {
+          c.connections = {
+            ...(c.connections ?? {}),
+            feishu: {
+              enabled: true,
+              receiveMode: "websocket",
+              appId: APP_ID,
+              appSecret: "saved-secret",
+              apiBaseUrl: `${remote.url}/open-apis`,
+              chats: [],
+              actors: [],
+              allowP2P: true,
+            },
+          } as any;
+        },
+        {
+          configureApp: async () => {
+            calls++;
+            if (fail)
+              throw { code: 99991672, message: "token=saved-secret is invalid" };
+          },
+        },
+      );
+      await h.app.start();
+      await h.api.start();
+      t.after(async () => {
+        await h.close();
+        await remote.close();
+      });
+      await eventually(() => calls === 1);
+      const details = await (
+        await fetch(`${h.api.url}/api/settings/adapters/feishu/details`)
+      ).json();
+      assert.equal(details.eventSubscription.state, "warning");
+      assert.match(String(details.eventSubscription.message), /99991672/);
+      assert.doesNotMatch(
+        String(details.eventSubscription.message),
+        /saved-secret/,
+      );
+      assert.ok(!JSON.stringify(details).includes("saved-secret"));
+
+      await post(h.api.url, "/api/settings/adapters/feishu/update", {
+        chats: [],
+        actors: [],
+        botOpenId: "",
+        allowP2P: true,
+      });
+      assert.equal(calls, 2);
+
+      fail = false;
+      const repaired = await post<{ state: string; message?: string }>(
+        h.api.url,
+        "/api/settings/adapters/feishu/ensure-events",
+        {},
+      );
+      assert.equal(repaired.state, "ok");
+      assert.equal(repaired.message, undefined);
+      assert.equal(calls, 3);
+      const after = await (
+        await fetch(`${h.api.url}/api/settings/adapters/feishu/details`)
+      ).json();
+      assert.equal(after.eventSubscription.state, "ok");
+    });
   });
 });

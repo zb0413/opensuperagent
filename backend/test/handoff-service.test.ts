@@ -177,6 +177,59 @@ it("is idempotent per source task and target worker", async () => {
   }
 });
 
+it("keeps worker_completion idempotency separate from a prior handoff", async () => {
+  const h = await temporaryApp(undefined, (config) =>
+    setFixtureTeams(config, FIXTURE_WORKS, "dev-triage"),
+  );
+  try {
+    const { app } = h;
+    const trigger = (await app.submitConsole({ text: "completion notice" })).trigger;
+    const started = await app.routerTools.startTask({
+      sessionId: "router",
+      toolCallId: "start:completion-source",
+      runId: "start:completion-source",
+      triggerIds: [trigger.id],
+      definition: "docs",
+      objective: "completion notice",
+    });
+    await app.store.tasks.complete(
+      started.taskId,
+      ["pending", "active", "waiting"],
+      "completed",
+      { outcome: "completed", notice: "done", summary: "done" },
+    );
+
+    const handoff = await app.handoffService.requestHandoff({
+      sourceTaskId: started.taskId,
+      targetDefinition: "dev-triage",
+      relationKind: "handoff",
+      initiatedBy: "worker",
+    });
+    const completion = await app.handoffService.requestHandoff({
+      sourceTaskId: started.taskId,
+      targetDefinition: "dev-triage",
+      relationKind: "worker_completion",
+      autoDispatch: true,
+      initiatedBy: "worker",
+    });
+    assert.equal(handoff.created, true);
+    assert.equal(completion.created, true);
+    assert.notEqual(completion.triggerId, handoff.triggerId);
+
+    const completionAgain = await app.handoffService.requestHandoff({
+      sourceTaskId: started.taskId,
+      targetDefinition: "dev-triage",
+      relationKind: "worker_completion",
+      autoDispatch: true,
+      initiatedBy: "worker",
+    });
+    assert.equal(completionAgain.triggerId, completion.triggerId);
+    assert.equal(completionAgain.created, false);
+  } finally {
+    await h.close();
+  }
+});
+
 it("rejects an incomplete source task or a disabled target worker", async () => {
   const h = await temporaryApp();
   try {

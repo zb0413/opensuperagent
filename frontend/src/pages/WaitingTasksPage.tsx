@@ -127,6 +127,7 @@ export function WaitingTasksPage({
   const [answersSubmitted, setAnswersSubmitted] = useState(false);
   const [sending, setSending] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [confirmingCompletion, setConfirmingCompletion] = useState(false);
   const [handoffOpen, setHandoffOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [handoffTeamId, setHandoffTeamId] = useState<string | null>(null);
@@ -300,6 +301,20 @@ export function WaitingTasksPage({
       notify(e instanceof Error ? e.message : String(e), true);
     } finally {
       setConfirming(false);
+    }
+  }
+
+  async function confirmCompletion() {
+    if (!activeId || confirmingCompletion || sending) return;
+    setConfirmingCompletion(true);
+    try {
+      await api.confirmTask(activeId);
+      notify(tr("waiting.completionConfirmed"));
+      await refresh();
+    } catch (e) {
+      notify(e instanceof Error ? e.message : String(e), true);
+    } finally {
+      setConfirmingCompletion(false);
     }
   }
 
@@ -582,6 +597,24 @@ export function WaitingTasksPage({
                     </h3>
                     <p>{selected.result?.summary || tr("waiting.runningHint")}</p>
                     {detailMeta}
+                  </div>
+                )}
+                {isWaiting && selected.result?.awaitingConfirmation && !selected.result?.handoff && (
+                  <div className="waiting-confirm">
+                    <p className="muted">{tr("waiting.completionHint")}</p>
+                    <Button
+                      disabled={confirmingCompletion || sending}
+                      onClick={() => void confirmCompletion()}
+                    >
+                      {confirmingCompletion ? (
+                        <CircleNotchIcon className="spin" />
+                      ) : (
+                        <ArrowUpRightIcon />
+                      )}
+                      {confirmingCompletion
+                        ? tr("waiting.completionConfirming")
+                        : tr("waiting.completionConfirm")}
+                    </Button>
                   </div>
                 )}
                 {isWaiting && selected.result?.handoff && (

@@ -64,6 +64,9 @@ export class VmPathResolver {
     const absolute = this.tryHostPath(raw, allowSkills);
     if (absolute) return absolute;
 
+    const vmMountPath = this.tryDriveVmPath(raw, allowSkills);
+    if (vmMountPath) return this.assertAllowed(vmMountPath, allowSkills, rawPath);
+
     if (/^[A-Za-z]:[\\/]/.test(raw) || raw.startsWith("\\\\"))
       throw new Error(`Path escapes workspace: ${rawPath}`);
 
@@ -98,6 +101,30 @@ export class VmPathResolver {
           .replace(/^\/+/, "");
         return this.assertAllowed(posix.join(vmRoot, rest), allowSkills, raw);
       }
+    }
+    return undefined;
+  }
+
+  /**
+   * Pi SDK resolves tool paths with Node's path.resolve before calling our
+   * operations. On Windows that turns a VM mount path such as /skills/A.md
+   * into D:\skills\A.md. Recognize the drive-prefixed form of the configured
+   * VM mounts and map it back to the VM path; the caller still runs the full
+   * assertAllowed() scope check.
+   */
+  private tryDriveVmPath(raw: string, allowSkills: boolean): string | undefined {
+    if (!/^[A-Za-z]:[\\/]/.test(raw)) return undefined;
+    const candidate = normalizeVmPath(raw.slice(2).replace(/\\/g, "/"));
+    const roots = allowSkills
+      ? [this.paths.workspace, this.paths.skills]
+      : [this.paths.workspace];
+    for (const root of roots) {
+      if (isWithin(root, candidate)) return candidate;
+      if (
+        process.platform === "win32" &&
+        isWithin(root.toLowerCase(), candidate.toLowerCase())
+      )
+        return `${root}${candidate.slice(root.length)}`;
     }
     return undefined;
   }

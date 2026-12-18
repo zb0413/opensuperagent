@@ -197,6 +197,7 @@ export class ApiServer {
         if (!config.enabled || config.receiveMode !== "websocket")
           throw new HttpError(409, "Enable Feishu WebSocket mode first");
         this.app.feishuConnection.reconnect();
+        void this.app.feishuSetup.ensureEventSubscription();
         return json(res, 200, this.app.feishuConnection.snapshot());
       }
       if (
@@ -204,6 +205,20 @@ export class ApiServer {
         path === "/api/settings/adapters/feishu/details"
       )
         return json(res, 200, await this.app.feishuSetup.details());
+      if (
+        req.method === "POST" &&
+        path === "/api/settings/adapters/feishu/ensure-events"
+      ) {
+        await readJson(req);
+        const config = this.app.settings.adapters.feishu;
+        if (!config.enabled || config.receiveMode !== "websocket")
+          throw new HttpError(409, "Enable Feishu WebSocket mode first");
+        return json(
+          res,
+          200,
+          await this.app.feishuSetup.ensureEventSubscription(undefined, true),
+        );
+      }
       if (
         req.method === "POST" &&
         path === "/api/settings/adapters/feishu/update"

@@ -52,6 +52,12 @@ export interface FeishuConfigUpdateInput {
   allowP2P: boolean;
 }
 
+export interface FeishuEventSubscriptionStatus {
+  state: "ok" | "warning" | "skipped";
+  message?: string;
+  checkedAt?: string;
+}
+
 export interface FeishuConfigDetails {
   config: {
     enabled: boolean;
@@ -70,6 +76,7 @@ export interface FeishuConfigDetails {
   appInfo: FeishuAppInfo;
   chats: FeishuSetupChat[];
   chatWarning?: string;
+  eventSubscription?: FeishuEventSubscriptionStatus;
 }
 
 export interface FeishuSetupAppConfig {
@@ -147,6 +154,12 @@ export class FeishuSetupService {
   private readonly registerAppFn: RegisterAppFn;
   private readonly configureAppFn: ConfigureAppFn;
   private readonly qrWaitMs: number;
+  private subscriptionStatus: FeishuEventSubscriptionStatus = {
+    state: "skipped",
+  };
+  private subscriptionIdentity = "";
+  private subscriptionInFlight: Promise<FeishuEventSubscriptionStatus> | null =
+    null;
 
   constructor(
     private readonly settings: SettingsStore,
@@ -159,6 +172,73 @@ export class FeishuSetupService {
     this.qrWaitMs = opts?.qrWaitMs ?? QR_WAIT_MS;
     this.cleaner = setInterval(() => this.prune(), 30_000);
     this.cleaner.unref();
+  }
+
+  /**
+   * Apply the long-connection event subscription. Safe to call repeatedly:
+   * successful checks are cached per credential identity, failures are retried.
+   */
+  async ensureEventSubscription(
+    credentials?: Credentials,
+    force = false,
+  ): Promise<FeishuEventSubscriptionStatus> {
+    const config = this.settings.adapters.feishu;
+    const target = credentials ?? {
+      appId: config.appId,
+      appSecret: config.appSecret,
+      apiBaseUrl: config.apiBaseUrl,
+    };
+    if (
+      !credentials &&
+      (!config.enabled || config.receiveMode !== "websocket")
+    ) {
+      this.subscriptionStatus = {
+        state: "skipped",
+        checkedAt: new Date().toISOString(),
+      };
+      return this.subscriptionStatus;
+    }
+    if (!target.appId || !target.appSecret) {
+      this.subscriptionStatus = {
+        state: "skipped",
+        checkedAt: new Date().toISOString(),
+      };
+      return this.subscriptionStatus;
+    }
+    if (this.subscriptionInFlight) return this.subscriptionInFlight;
+    const identity = `${target.appId}:${target.appSecret}:${target.apiBaseUrl}`;
+    if (
+      !force &&
+      this.subscriptionIdentity === identity &&
+      this.subscriptionStatus.state === "ok"
+    )
+      return this.subscriptionStatus;
+    const pending = (async () => {
+      const checkedAt = new Date().toISOString();
+      try {
+        await this.configureAppFn({
+          appId: target.appId,
+          appSecret: target.appSecret,
+          domain: target.apiBaseUrl.replace(/\/open-apis$/, ""),
+        });
+        this.subscriptionStatus = { state: "ok", checkedAt };
+        this.subscriptionIdentity = identity;
+      } catch (error) {
+        const message = describeFeishuError(error, (text) =>
+          this.settings.redact(text),
+        ).slice(0, 500);
+        this.subscriptionStatus = { state: "warning", message, checkedAt };
+        this.subscriptionIdentity = "";
+        logger.warn(`Feishu event subscription check failed: ${message}`);
+      }
+      return this.subscriptionStatus;
+    })();
+    this.subscriptionInFlight = pending;
+    try {
+      return await pending;
+    } finally {
+      if (this.subscriptionInFlight === pending) this.subscriptionInFlight = null;
+    }
   }
 
   async start(): Promise<FeishuSetupSessionView> {
@@ -278,6 +358,7 @@ export class FeishuSetupService {
       botOpenId: input.botOpenId ?? "",
       allowP2P,
     });
+    await this.ensureEventSubscription(credentials);
     this.connection.reconcile();
     session.credentials = undefined;
     session.status = "completed";
@@ -322,6 +403,7 @@ export class FeishuSetupService {
       appInfo,
       chats: listing.chats ?? [],
       ...(listing.warning ? { chatWarning: listing.warning } : {}),
+      eventSubscription: { ...this.subscriptionStatus },
     };
   }
 
@@ -337,7 +419,7 @@ export class FeishuSetupService {
       for (const item of value as unknown[]) {
         if (typeof item !== "string" || !item.trim())
           invalid(`Invalid Feishu ${name}`);
-        const trimmed = item.trim();
+        const trimmed = (item as string).trim();
         if (!result.includes(trimmed)) result.push(trimmed);
       }
       return result;
@@ -355,6 +437,7 @@ export class FeishuSetupService {
       botOpenId: input.botOpenId.trim(),
       allowP2P: input.allowP2P,
     });
+    await this.ensureEventSubscription();
     this.connection.reconcile();
     return this.details();
   }
@@ -422,16 +505,17 @@ export class FeishuSetupService {
       const apiBaseUrl = isLark
         ? `${domain}/open-apis`
         : configuredBase || `${domain}/open-apis`;
-      try {
-        await this.configureAppFn({ appId, appSecret, domain });
-      } catch (error) {
-        // The self-built app cannot always patch its own event subscription
-        // (requires the application:application scope approved manually).
-        // Keep the setup usable and tell the user to finish it in the console.
+      // The self-built app cannot always patch its own event subscription
+      // (requires the application:application scope approved manually).
+      // Keep the setup usable and tell the user to finish it in the console.
+      const subscription = await this.ensureEventSubscription({
+        appId,
+        appSecret,
+        apiBaseUrl,
+      });
+      if (subscription.state === "warning") {
         session.warning = "event_subscription";
-        logger.warn(
-          `Feishu event subscription was not configured automatically: ${describeFeishuError(error, (text) => this.settings.redact(text))}`,
-        );
+        session.warningMessage = subscription.message;
       }
       let chats: FeishuSetupChat[] = [];
       let listingWarning: string | undefined;

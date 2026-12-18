@@ -189,6 +189,8 @@ export class ConsoleView {
       inboxGroups,
       handoffInboxGroups,
       deliveryGroups,
+      inboxStatusGroups,
+      recentInboxItems,
     ] = await Promise.all([
       store.inbox.listPending("router"),
       store.catalog.listSkills(),
@@ -223,6 +225,25 @@ export class ConsoleView {
         by: ["status"],
         _count: { _all: true },
         _max: { createdAt: true },
+      }),
+      db.inbox.groupBy({
+        by: ["status"],
+        _count: { _all: true },
+      }),
+      db.inbox.findMany({
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: 8,
+        include: {
+          trigger: {
+            select: {
+              source: true,
+              preview: true,
+              actorId: true,
+              threadId: true,
+              externalId: true,
+            },
+          },
+        },
       }),
     ]);
     const routerInboxGroups = inboxGroups.filter(
@@ -266,6 +287,31 @@ export class ConsoleView {
         messageCount: countAll(deliveryGroups),
         lastMessageAt: latestCreatedAt(deliveryGroups),
       },
+    };
+    const inboxCount = (status: string) =>
+      inboxStatusGroups.find((group) => group.status === status)?._count._all ?? 0;
+    const inbox = {
+      total: inboxStatusGroups.reduce((sum, group) => sum + group._count._all, 0),
+      pending: inboxCount("pending"),
+      accepted: inboxCount("accepted"),
+      done: inboxCount("done"),
+      cancelled: inboxCount("cancelled"),
+      observed: inboxCount("observed"),
+      items: recentInboxItems.map((item) => ({
+        id: item.id,
+        target: item.target,
+        triggerId: item.triggerId,
+        source: item.trigger.source,
+        preview: item.trigger.preview,
+        actorId: item.trigger.actorId,
+        threadId: item.trigger.threadId,
+        externalId: item.trigger.externalId,
+        status: item.status,
+        mode: item.mode,
+        steer: item.steer === 1,
+        runId: item.runId,
+        createdAt: item.createdAt,
+      })),
     };
     const enabledSchedules = scheduleViews.filter((s) => s.enabled);
     const nextRunAt =
@@ -312,6 +358,7 @@ export class ConsoleView {
         journal: routerEvents,
       },
       runtimeComponents,
+      inbox,
       watchdog: {
         active: watchdogPending.length > 0,
         pending: watchdogPending.length,

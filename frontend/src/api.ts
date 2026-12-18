@@ -97,6 +97,7 @@ export interface Task {
     };
     questions?: TaskQuestion[];
     answers?: TaskAnswer[];
+    awaitingConfirmation?: boolean;
   } | null;
   createdAt: string;
   updatedAt: string;
@@ -209,6 +210,32 @@ export interface MessageRouteView {
   workerId?: string;
 }
 
+export interface InboxOverviewItem {
+  id: string;
+  target: string;
+  triggerId: string;
+  source: string;
+  preview: string;
+  actorId: string | null;
+  threadId: string | null;
+  externalId: string;
+  status: "pending" | "accepted" | "done" | "cancelled" | "observed";
+  mode: "execute" | "observe";
+  steer: boolean;
+  runId: string | null;
+  createdAt: string;
+}
+
+export interface InboxOverview {
+  total: number;
+  pending: number;
+  accepted: number;
+  done: number;
+  cancelled: number;
+  observed: number;
+  items: InboxOverviewItem[];
+}
+
 export interface Overview {
   tasks: Task[];
   definitions: WorkerDefinition[];
@@ -217,6 +244,7 @@ export interface Overview {
   skills: Skill[];
   sources: Source[];
   runtimeComponents: Record<RuntimeComponentKind, RuntimeComponentStats>;
+  inbox?: InboxOverview;
   router: {
     model: string;
     instructions: string;
@@ -590,6 +618,11 @@ export interface FeishuAppInfo {
   botOpenId: string | null;
   issue?: string;
 }
+export interface FeishuEventSubscriptionStatus {
+  state: "ok" | "warning" | "skipped";
+  message?: string;
+  checkedAt?: string;
+}
 export interface FeishuConfigDetails {
   config: {
     enabled: boolean;
@@ -608,6 +641,7 @@ export interface FeishuConfigDetails {
   appInfo: FeishuAppInfo;
   chats: { id: string; name: string }[];
   chatWarning?: string;
+  eventSubscription?: FeishuEventSubscriptionStatus;
 }
 export interface FeishuConfigUpdateInput {
   chats: string[];
@@ -696,6 +730,11 @@ export const api = {
     req<FeishuConnectionStatus>("/api/settings/adapters/feishu/status"),
   feishuDetails: () =>
     req<FeishuConfigDetails>("/api/settings/adapters/feishu/details"),
+  feishuEnsureEvents: () =>
+    req<FeishuEventSubscriptionStatus>(
+      "/api/settings/adapters/feishu/ensure-events",
+      { method: "POST", body: "{}" },
+    ),
   feishuUpdate: (input: FeishuConfigUpdateInput) =>
     req<FeishuConfigDetails>("/api/settings/adapters/feishu/update", {
       method: "POST",

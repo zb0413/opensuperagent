@@ -55,6 +55,61 @@ it("keeps VM file paths inside the workspace and optional skill roots", () => {
   }
 });
 
+it("maps drive-prefixed VM mount paths from Pi's Windows path.resolve back to VM paths", () => {
+  const root = mkdtempSync(join(tmpdir(), "osa-agentos-drive-paths-"));
+  try {
+    const workspace = join(root, "workspace");
+    const skills = join(root, "skills");
+    mkdirSync(workspace);
+    mkdirSync(skills);
+    const resolver = new VmPathResolver({ config, hostWorkspace: workspace, hostSkills: skills });
+
+    assert.equal(
+      resolver.resolve("D:\\skills\\SKILL.md", { allowSkills: true }),
+      "/skills/SKILL.md",
+    );
+    assert.equal(
+      resolver.resolve("D:/skills/guide/intro.md", { allowSkills: true }),
+      "/skills/guide/intro.md",
+    );
+    assert.equal(
+      resolver.resolveHostPath(join(skills, "SKILL.md"), true),
+      "/skills/SKILL.md",
+    );
+    assert.equal(
+      resolver.resolve("D:\\workspace\\src\\a.ts"),
+      "/workspace/src/a.ts",
+    );
+
+    assert.throws(
+      () => resolver.resolve("D:\\outside.txt", { allowSkills: true }),
+      /Path escapes workspace/,
+    );
+    assert.throws(
+      () => resolver.resolve("D:\\Windows\\system.ini", { allowSkills: true }),
+      /Path escapes workspace/,
+    );
+    assert.throws(
+      () => resolver.resolve("\\\\server\\share\\SKILL.md", { allowSkills: true }),
+      /Path escapes workspace/,
+    );
+    // Skills remain write-protected without explicit permission.
+    assert.throws(
+      () => resolver.resolve("D:\\skills\\SKILL.md"),
+      /Path escapes workspace/,
+    );
+
+    if (process.platform === "win32") {
+      assert.equal(
+        resolver.resolve("D:\\SKILLS\\SKILL.md", { allowSkills: true }),
+        "/skills/SKILL.md",
+      );
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 it("runs shell and file operations in the AgentOS VM when the sidecar is available", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "osa-agentos-vm-"));
   try {

@@ -3,13 +3,13 @@ name: technical-writing
 description: 技术文档写作：面向读者说明配置、使用步骤、验证与边界。
 ---
 
-# Technical writing
+# 技术文档写作
 
-1. Identify the reader, goal, prerequisites and source of truth in the implementation.
-2. Lead with the behavior or outcome. Use plain language and concrete examples.
-3. Keep commands copyable and label placeholders. Include required permissions and expected results only where relevant.
-4. Separate configuration examples from actual production settings. Never copy API keys, tokens or private data into documentation.
-5. Explain meaningful limitations and recovery steps. Cross-check names, paths and links against source files.
-6. Verify document structure and any local examples that can safely be executed.
+1. 确定读者、目标、前置条件，以及实现中的事实来源。
+2. 先讲行为或结果。使用平实的语言和具体示例。
+3. 保证命令可直接复制，并标注占位符。仅在相关处包含所需权限和预期结果。
+4. 将配置示例与实际生产设置分开。绝不把 API 密钥、令牌或隐私数据复制进文档。
+5. 说明有意义的限制和恢复步骤。对照源文件核对名称、路径和链接。
+6. 验证文档结构以及可安全执行的本地示例。
 
-Deliver: the requested document with consistent terminology and a brief validation note. Do not claim deployment or external verification without doing it.
+交付：术语一致的目标文档和简要验证说明。未经实际执行，不得声称已完成部署或外部验证。

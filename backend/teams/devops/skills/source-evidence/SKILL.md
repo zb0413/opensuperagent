@@ -3,13 +3,13 @@ name: source-evidence
 description: 证据调研：区分事实与推断，保留来源和可追溯的结论。
 ---
 
-# Source evidence
+# 证据调研
 
-1. Translate the question into specific factual claims and identify available primary sources.
-2. Inspect local implementation and connected records before asking for context already available.
-3. For changing or uncertain external facts, consult current authoritative documentation when the necessary tool is available.
-4. Record supporting source paths/URLs and the exact scope of each claim. Respect access boundaries.
-5. Mark inferences and disagreements explicitly. Never invent quotations, references or access to unavailable material.
-6. Summarize the answer for the reader, including relevant limitations and unanswered questions.
+1. 将问题转化为具体的事实性断言，并确定可用的一手来源。
+2. 在索取上下文之前，先检查本地实现和已关联的记录，避免重复询问已可获得的信息。
+3. 对于易变或不确定的外部事实，在所需工具可用时查阅当前的权威文档。
+4. 记录支持性来源的路径/URL 以及每条断言的确切适用范围。遵守访问边界。
+5. 明确标注推断和分歧。绝不虚构引文、参考文献或对不可获取材料的访问。
+6. 面向读者总结答案，包括相关限制和尚未解答的问题。
 
-Deliver: concise findings with supporting evidence and a clear distinction between observation and inference.
+交付：简明的调研结果，附支持性证据，并清晰区分观察事实与推断。

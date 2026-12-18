@@ -114,6 +114,26 @@ export function FeishuConfigDialog({
     }
   }
 
+  async function repairSubscription() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const status = await api.feishuEnsureEvents();
+      await load();
+      setNotice(
+        status.state === "ok"
+          ? tr("adapter.eventSubRepaired")
+          : tr("adapter.eventSubRepairFailed"),
+      );
+      await Promise.resolve(onChanged?.());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const connection = details?.connection;
 
   return (
@@ -272,6 +292,31 @@ export function FeishuConfigDialog({
                   }
                 />
               </dl>
+              {details.eventSubscription &&
+                details.eventSubscription.state !== "ok" && (
+                <div className="feishu-detail-event-sub">
+                  <p className="feishu-detail-warning" role="status">
+                    <WarningCircleIcon size={13} />{" "}
+                    {tr("adapter.eventSubWarning", {
+                      v0:
+                        details.eventSubscription.message ||
+                        tr("adapter.eventSubNotChecked"),
+                    })}
+                  </p>
+                  <div className="feishu-detail-actions">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => void repairSubscription()}
+                    >
+                      {busy
+                        ? tr("adapter.eventSubRepairing")
+                        : tr("adapter.eventSubRepair")}
+                    </Button>
+                  </div>
+                </div>
+              )}
               {connection?.lastIgnoredReason && (
                 <p className="feishu-detail-warning" role="status">
                   {tr("adapter.lastIgnoredReason", {

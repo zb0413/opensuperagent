@@ -3,14 +3,14 @@ name: regression-testing
 description: 回归验证：构造复现、边界用例、并发与稳定的故障断言。
 ---
 
-# Regression testing
+# 回归测试
 
-1. Translate the requested behavior into observable outcomes and identify the smallest failing example.
-2. Separate product failures from fixture or timing failures. Avoid asserting implementation details.
-3. Choose meaningful boundaries: empty/invalid input, duplicates, ordering, cancellation and partial failure when relevant.
-4. Use temporary workspaces and deterministic local fixtures. Prefer explicit readiness/condition checks over sleeps.
-5. For concurrent work, verify attribution and ordering as well as total counts. Confirm real side effects, not just status labels.
-6. Keep the regression small enough to explain; run the relevant suite and report exact results.
-7. Wait for owned processes and output callbacks before deleting fixture directories.
+1. 将所要求的行为转化为可观察的结果，并找出最小的失败示例。
+2. 区分产品缺陷与测试夹具或时序问题。避免对实现细节做断言。
+3. 选择有意义的边界：空/无效输入、重复项、排序、取消以及相关时的部分失败。
+4. 使用临时工作区和确定性的本地夹具。优先使用显式的就绪/条件检查，而非 sleep。
+5. 对并发场景，除总数外还要验证归属和顺序。确认真实的副作用，而不只是状态标签。
+6. 保持回归用例足够小以便解释；运行相关测试套件并报告确切结果。
+7. 删除夹具目录之前，等待自有进程结束并接收输出回调。
 
-Deliver: reproduction, expected/observed results, tests run and remaining unverified paths. Use templates/cases.md.
+交付：复现步骤、预期/实际结果、已运行的测试以及尚未验证的路径。使用 templates/cases.md。

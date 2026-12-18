@@ -4,6 +4,7 @@ import type { EventBus } from "../events/bus.js";
 import { emitTaskDiagnosticOnce } from "../events/diagnostics.js";
 import { normalizeTaskQuestions } from "../tasks/questions.js";
 import { getRedactor } from "../logging/index.js";
+import { analyzeTraceCompletion } from "../triage/development-tasks.js";
 import type {
   HandoffDirective,
   SubmitOutcome,
@@ -16,6 +17,11 @@ export interface HandoffCallbackInput {
   directive: HandoffDirective;
   outcome: SubmitOutcome;
 }
+
+/** `warning` reports a non-fatal downstream failure (e.g. a rejected handoff). */
+export type SubmitResultResponse =
+  | { ok: true; deliveryId?: string; warning?: string }
+  | { ok: false; reason: string };
 
 /** Called once a task reached a terminal outcome. */
 export interface TaskSettledInput {
@@ -44,6 +50,7 @@ export class WorkerControls {
     private readonly onWorkerCompletion?: (
       input: WorkerCompletionInput,
     ) => Promise<void> | void,
+    private readonly triageIds: ReadonlySet<string> = new Set(),
   ) {}
 
   async definition(taskId: string): Promise<WorkerDefinitionSpec> {
@@ -65,15 +72,13 @@ export class WorkerControls {
     artifactTypes?: string[];
     questions?: TaskQuestion[];
     handoff?: HandoffDirective;
-  }): Promise<{ ok: true; deliveryId?: string } | { ok: false; reason: string }> {
+  }): Promise<SubmitResultResponse> {
     const existing = await this.store.toolActions.get(
       input.sessionId,
       input.toolCallId,
     );
     if (existing) {
-      return existing.result as
-        | { ok: true; deliveryId?: string }
-        | { ok: false; reason: string };
+      return existing.result as SubmitResultResponse;
     }
 
     const task = await this.store.tasks.get(input.taskId);
@@ -87,6 +92,48 @@ export class WorkerControls {
         result,
       });
       return result;
+    }
+
+    // A triage task that submits `completed` without a handoff is concluding the
+    // whole trace. Enforce checklist completion here and hold the final state for
+    // human confirmation; never trust the prompt to make that decision.
+    const isTriageConclusion =
+      this.triageIds.has(task.definition.id) &&
+      input.outcome === "completed" &&
+      !input.handoff;
+    let heldForConfirmation = false;
+    if (isTriageConclusion) {
+      const checklist = await analyzeTraceCompletion(
+        this.store,
+        task.traceId,
+        this.triageIds,
+      );
+      if (checklist.hasChecklist && checklist.pendingIds.length > 0) {
+        const reason =
+          `开发任务清单仍有 ${checklist.pendingIds.length} 项未派发或未完成：` +
+          `${checklist.pendingIds.join(", ")}；请继续通过 handoff 派发后重新提交。`;
+        const result = { ok: false as const, reason };
+        await this.store.toolActions.recordOrGet({
+          sessionId: input.sessionId,
+          toolCallId: input.toolCallId,
+          runId: input.runId,
+          tool: "submit_result",
+          result,
+        });
+        emitTaskDiagnosticOnce(this.events, {
+          key: `triage-gate:${task.id}:${checklist.pendingIds.join(",")}`,
+          scope: task.id,
+          kind: "error",
+          summary: reason,
+          payload: {
+            traceId: task.traceId,
+            checklistTotal: checklist.total,
+            checklistPendingIds: checklist.pendingIds,
+          },
+        });
+        return result;
+      }
+      heldForConfirmation = true;
     }
 
     if (input.outcome === "completed") {
@@ -142,17 +189,21 @@ export class WorkerControls {
       summary: input.summary,
     });
     const persistQuestions = input.outcome === "needs_input" || !!input.questions?.length;
+    const notice = heldForConfirmation
+      ? `${input.notice}\n\n[系统] 开发任务清单已完成，结果已转入人工确认，请人工确认后完成。`
+      : input.notice;
     const taskResult = {
       outcome: input.outcome,
-      notice: input.notice,
+      notice,
       summary: input.summary,
       artifacts: input.artifacts,
       artifactTypes: input.artifactTypes,
       ...(persistQuestions ? { questions: normalizedQuestions } : {}),
       ...(input.handoff ? { handoff: input.handoff } : {}),
+      ...(heldForConfirmation ? { awaitingConfirmation: true } : {}),
     };
     const status =
-      input.outcome === "needs_input"
+      input.outcome === "needs_input" || heldForConfirmation
         ? "waiting"
         : input.outcome === "failed"
           ? "failed"
@@ -171,19 +222,13 @@ export class WorkerControls {
       return this.delivery.enqueue({
         channel,
         target,
-        content: input.notice,
+        content: notice,
         idempotencyKey: `submit:${input.sessionId}:${input.toolCallId}`,
       });
     });
 
-    const result = { ok: true as const, deliveryId: delivery.id };
-    await this.store.toolActions.recordOrGet({
-      sessionId: input.sessionId,
-      toolCallId: input.toolCallId,
-      runId: input.runId,
-      tool: "submit_result",
-      result,
-    });
+    let handoffDispatched = false;
+    let warning: string | undefined;
     if (
       input.handoff &&
       (input.outcome === "completed" ||
@@ -196,11 +241,14 @@ export class WorkerControls {
           directive: input.handoff,
           outcome: input.outcome,
         });
+        handoffDispatched = true;
       } catch (error) {
+        const detail = getRedactor().error(error);
+        warning = `Handoff was not dispatched; the team triage was notified instead: ${detail}`;
         this.events.emit({
           scope: task.id,
           kind: "error",
-          summary: `Handoff request failed: ${getRedactor().error(error)}`,
+          summary: `Handoff request failed: ${detail}`,
           payload: {
             traceId: task.traceId,
             targetDefinition: input.handoff.targetDefinition ?? null,
@@ -224,7 +272,9 @@ export class WorkerControls {
         });
       }
     }
-    if (this.onWorkerCompletion && status !== "waiting" && !input.handoff) {
+    // A worker whose handoff did not dispatch must still report completion to
+    // the team triage; otherwise the trace silently stops with no next task.
+    if (this.onWorkerCompletion && status !== "waiting" && !handoffDispatched) {
       try {
         await this.onWorkerCompletion({
           taskId: task.id,
@@ -240,6 +290,18 @@ export class WorkerControls {
         });
       }
     }
+    const result: SubmitResultResponse = {
+      ok: true as const,
+      deliveryId: delivery.id,
+      ...(warning ? { warning } : {}),
+    };
+    await this.store.toolActions.recordOrGet({
+      sessionId: input.sessionId,
+      toolCallId: input.toolCallId,
+      runId: input.runId,
+      tool: "submit_result",
+      result,
+    });
     return result;
   }
 }

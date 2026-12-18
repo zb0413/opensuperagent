@@ -8,6 +8,7 @@ import { createTaskForTrigger } from "../tasks/create.js";
 import { isReservation } from "../tasks/reservation.js";
 import { readTriggerPayload } from "../ingress/text.js";
 import { isPendingToolAction } from "../storage/repos/tool-actions.js";
+import { TRIAGE_CORE_PROMPT } from "../triage/prompts.js";
 import type { Task, TeamSpec, ToolAction, WorkerDefinitionSpec } from "../types.js";
 
 const STALE_CLAIM_MS = 60_000;
@@ -108,13 +109,18 @@ export class RouterTools {
           `Worker definition not enabled by team workers: ${definitionId}`,
         );
       }
-      // Snapshot the team scope into the triage definition so its second-level
-      // dispatch only considers members of the selected team.
+      // Snapshot the shared triage core prompt and team scope into the triage
+      // definition so every team gets the same dispatch/completion rules while
+      // second-level dispatch only considers members of the selected team.
       const scopedDef: WorkerDefinitionSpec =
         team && definitionId === team.triage
           ? {
               ...def,
-              systemPrompt: `${def.systemPrompt}\n\nTeam scope (id=${team.id}): only dispatch to these workers: ${team.workers.filter((id) => id !== team.triage).join(", ")}. Never dispatch outside this team.`,
+              systemPrompt: [
+                def.systemPrompt,
+                TRIAGE_CORE_PROMPT,
+                `Team scope (id=${team.id}): only dispatch to these workers: ${team.workers.filter((id) => id !== team.triage).join(", ")}. Never dispatch outside this team.`,
+              ].join("\n\n"),
             }
           : def;
 

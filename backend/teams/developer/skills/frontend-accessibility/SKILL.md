@@ -3,16 +3,16 @@ name: frontend-accessibility
 description: 界面实现与无障碍检查：键盘操作、语义、响应式与状态反馈。
 ---
 
-# Frontend accessibility
+# 界面实现与无障碍
 
-Use when implementing or reviewing UI. Preserve the existing component system.
+在实现或评审 UI 时使用。保持现有组件体系不变。
 
-1. Identify the intended user flow, existing tokens and component conventions. Inspect before changing.
-2. Implement semantic buttons, links, headings and labelled inputs. Keep visible focus and predictable tab order.
-3. Check keyboard access, Escape behavior and focus return for dialogs and menus.
-4. Check narrow and wide viewports for overflow, readable controls and useful empty/loading/error states.
-5. Respect reduced motion. Keep status text available without relying on color alone.
-6. For translated UI, inspect both short and long labels; preserve user-entered data during language changes.
-7. Verify the concrete change using the available browser or tests. If unavailable, report the exact unverified steps.
+1. 确定预期的用户流程、现有的设计令牌和组件约定。修改之前先检查现状。
+2. 实现语义化的按钮、链接、标题和带标签的输入框。保持可见的焦点和可预期的 Tab 顺序。
+3. 检查对话框和菜单的键盘可访问性、Escape 行为和焦点归还。
+4. 在窄屏和宽屏视口下检查溢出、控件可读性，以及有用的空状态/加载中/错误状态。
+5. 尊重减弱动效偏好。状态文案必须可获取，不得仅依赖颜色传达信息。
+6. 对已翻译的 UI，同时检查短标签和长标签；在语言切换时保留用户输入的数据。
+7. 使用可用的浏览器或测试验证具体改动。若不可用，报告尚未验证的确切步骤。
 
-Deliver: changed files, user-visible behavior, checks performed and remaining issues. See references/checklist.md for a compact review list.
+交付：改动的文件、用户可见的行为、已执行的检查和遗留问题。紧凑的评审清单见 references/checklist.md。

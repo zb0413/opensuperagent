@@ -3,13 +3,13 @@ name: incident-diagnosis
 description: 故障诊断：收集时间线、定位故障层并提出可验证的恢复步骤。
 ---
 
-# Incident diagnosis
+# 故障诊断
 
-1. State the symptom, affected scope, first/last known times and current impact.
-2. Gather available logs and health/read-only status near the event, keeping credentials out of output.
-3. Separate transport, authentication, authorization, application and downstream failures. Use exact status codes when available.
-4. Build a short evidence-backed timeline and test the most likely explanation with a bounded read-only check.
-5. Preserve unknown outcomes. Do not retry uncertain writes or restart/change services without task authorization.
-6. Propose recovery with a success check and rollback; distinguish performed checks from proposed actions.
+1. 说明症状、影响范围、最早/最晚已知时间和当前影响。
+2. 收集事件附近可用的日志和健康/只读状态，确保输出中不包含凭据。
+3. 区分传输、鉴权、授权、应用和下游故障。尽可能使用准确的状态码。
+4. 建立简短的、有证据支撑的时间线，并用有边界的只读检查验证最可能的解释。
+5. 保留未知的结果。未经任务授权，不得重试不确定的写操作，也不得重启或变更服务。
+6. 提出带成功校验和回滚方案的恢复步骤；区分已执行的检查与建议执行的操作。
 
-Deliver: facts, likely cause, supporting evidence, current status and next recovery action.
+交付：事实、可能的成因、支持证据、当前状态以及下一步恢复操作。

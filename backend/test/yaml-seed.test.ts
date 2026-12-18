@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { importSeed, importSkillDir, parseDefinitionFile, parseSkillFrontmatter } from "../src/catalog/index.js";
+import { TRIAGE_CORE_PROMPT } from "../src/triage/prompts.js";
 import { temporaryStore } from "./helpers/harness.js";
 
 describe("YAML seed configuration", () => {
@@ -239,8 +240,11 @@ describe("YAML seed configuration", () => {
       assert.deepEqual(plan.skills, ["development-task-breakdown"]);
       assert.equal(plan.tools.includes("_edit"), false);
       const triage = (await h.store.catalog.getDefinition("dev-triage"))!;
-      assert.match(triage.systemPrompt, /判断整体任务是否结束/);
-      assert.match(triage.systemPrompt, /worker_completion/);
+      assert.match(triage.systemPrompt, /只做分流与派发/);
+      assert.match(triage.systemPrompt, /## 转发规则/);
+      assert.doesNotMatch(triage.systemPrompt, /## Worker 完成通知与继续派发/);
+      assert.match(TRIAGE_CORE_PROMPT, /worker_completion/);
+      assert.match(TRIAGE_CORE_PROMPT, /人工确认/);
       const skill = await h.store.catalog.getSkillFiles("development-task-breakdown");
       assert.ok(skill.some((file) => /只做拆解|only decomposes/.test(file.content.toString("utf8"))));
     } finally {

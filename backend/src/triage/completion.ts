@@ -3,6 +3,7 @@ import type { EventBus } from "../events/bus.js";
 import type { HandoffService } from "../handoff/index.js";
 import type { TeamSpec, TriageCompletionNotice } from "../types.js";
 import { getRedactor } from "../logging/index.js";
+import { analyzeTraceCompletion } from "./development-tasks.js";
 
 export interface TriageCompletionInput {
   taskId: string;
@@ -50,6 +51,14 @@ export class TriageCompletionService {
         (member) => member.status === "active" || member.status === "waiting",
       );
       const failed = workerTasks.filter((member) => member.status === "failed");
+      const checklist = await analyzeTraceCompletion(
+        this.store,
+        task.traceId,
+        triageIds,
+      );
+      const allWorkersDone =
+        remaining.length === 0 &&
+        (!checklist.hasChecklist || checklist.pendingIds.length === 0);
 
       const notice: TriageCompletionNotice = {
         traceId: task.traceId,
@@ -57,10 +66,12 @@ export class TriageCompletionService {
         workerId: task.definition.id,
         outcome: input.outcome,
         summary: task.result?.summary ?? "",
-        allWorkersDone: remaining.length === 0,
+        allWorkersDone,
         failedTaskIds: failed.map((member) => member.id),
         remainingTaskIds: remaining.map((member) => member.id),
         openTaskIds: open.map((member) => member.id),
+        checklistTotal: checklist.total,
+        checklistPendingIds: checklist.pendingIds,
       };
 
       const triageId = team.triage;
@@ -92,11 +103,9 @@ export class TriageCompletionService {
   private buildObjective(notice: TriageCompletionNotice): string {
     return [
       `[worker_completion] Worker "${notice.workerId}" finished task ${notice.workerTaskId} with outcome=${notice.outcome} (trace ${notice.traceId}).`,
-      `allWorkersDone=${notice.allWorkersDone}; failedTaskIds=${JSON.stringify(notice.failedTaskIds)}; remainingTaskIds=${JSON.stringify(notice.remainingTaskIds)}.`,
-      "As the team triage, decide whether the overall task is finished:",
-      "- If finished, submit result with outcome=completed and summarize the final outcome.",
-      "- If not finished, dispatch the next worker with handoff.relationKind=\"handoff\" and autoDispatch=true, or ask the user with outcome=needs_input.",
-      "Do not re-classify this notification as a brand-new user request.",
+      `allWorkersDone=${notice.allWorkersDone}; failedTaskIds=${JSON.stringify(notice.failedTaskIds)}; remainingTaskIds=${JSON.stringify(notice.remainingTaskIds)}; openTaskIds=${JSON.stringify(notice.openTaskIds)}; checklistTotal=${notice.checklistTotal}; checklistPendingIds=${JSON.stringify(notice.checklistPendingIds)}.`,
+      "This is a completion notification for the same trace; do not re-classify it as a new user request.",
+      "Checklist completion and the final human-confirmation state are enforced by the system; report the facts in your summary.",
     ].join("\n");
   }
 }

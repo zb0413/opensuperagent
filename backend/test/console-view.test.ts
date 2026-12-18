@@ -235,6 +235,16 @@ describe("console read models", () => {
       assert.equal(overview.runtimeComponents.delivery.pending, 1);
       assert.equal(overview.runtimeComponents.delivery.processed, 1);
       assert.equal(overview.runtimeComponents.delivery.messageCount, 2);
+      assert.equal(overview.inbox.total, 4);
+      assert.equal(overview.inbox.pending, 3);
+      assert.equal(overview.inbox.done, 1);
+      assert.equal(overview.inbox.items.length, 4);
+      assert.ok(
+        overview.inbox.items.some(
+          (item) =>
+            item.target === "router" && item.preview === "route this request",
+        ),
+      );
 
       const routerMessages = await view.messages("router");
       assert.equal(routerMessages.total, 3);
