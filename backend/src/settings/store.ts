@@ -102,6 +102,7 @@ const FeishuSchema = z.object({
   chats: names.default([]),
   actors: names.default([]),
   botOpenId: z.string().max(200).default(""),
+  allowP2P: z.boolean().default(false),
 });
 const WebhookSchema = z.object({
   enabled: z.boolean().default(false),
@@ -377,11 +378,11 @@ export class SettingsStore {
       f.enabled &&
       (!f.appId ||
         !f.appSecret ||
-        !f.chats.length ||
+        (!f.chats.length && !f.allowP2P) ||
         (f.receiveMode === "webhook" && !f.verificationToken))
     )
       throw new SettingsError(
-        "Feishu requires app credentials and allowed chat IDs; Webhook mode also requires a verification token",
+        "Feishu requires app credentials and allowed chat IDs (or direct messages enabled); Webhook mode also requires a verification token",
       );
     if (w.enabled && (!w.secret || !w.callbackUrl || !w.outboundSecret))
       throw new SettingsError(

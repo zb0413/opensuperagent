@@ -3,7 +3,10 @@ import { Client, registerApp } from "@larksuiteoapi/node-sdk";
 import type { SettingsStore } from "../settings/store.js";
 import { HttpError } from "./http.js";
 import type { FeishuAdapter } from "./adapters/feishu.js";
+import type { FeishuAppInfo } from "./adapters/feishu.js";
 import type { FeishuConnection } from "./feishu-connection.js";
+import { logger } from "../logging/index.js";
+import { describeFeishuError } from "./feishu-errors.js";
 
 export type RegisterAppFn = typeof registerApp;
 type RegisterResult = Awaited<ReturnType<RegisterAppFn>>;
@@ -21,6 +24,8 @@ export interface FeishuSetupChat {
   name: string;
 }
 
+export type FeishuSetupWarningCode = "event_subscription" | "chat_listing";
+
 export interface FeishuSetupSessionView {
   sessionId: string;
   status: SetupStatus;
@@ -28,6 +33,8 @@ export interface FeishuSetupSessionView {
   expireIn?: number;
   chats?: FeishuSetupChat[];
   error?: string;
+  warning?: FeishuSetupWarningCode;
+  warningMessage?: string;
 }
 
 export interface FeishuSetupCompleteInput {
@@ -35,6 +42,34 @@ export interface FeishuSetupCompleteInput {
   chats: string[];
   actors?: string[];
   botOpenId?: string;
+  allowP2P?: boolean;
+}
+
+export interface FeishuConfigUpdateInput {
+  chats: string[];
+  actors: string[];
+  botOpenId: string;
+  allowP2P: boolean;
+}
+
+export interface FeishuConfigDetails {
+  config: {
+    enabled: boolean;
+    receiveMode: string;
+    apiBaseUrl: string;
+    appId: string;
+    appSecretConfigured: boolean;
+    verificationTokenConfigured: boolean;
+    encryptKeyConfigured: boolean;
+    chats: string[];
+    actors: string[];
+    botOpenId: string;
+    allowP2P: boolean;
+  };
+  connection: ReturnType<FeishuConnection["snapshot"]>;
+  appInfo: FeishuAppInfo;
+  chats: FeishuSetupChat[];
+  chatWarning?: string;
 }
 
 export interface FeishuSetupAppConfig {
@@ -66,6 +101,8 @@ interface SetupSession {
   chats: FeishuSetupChat[];
   credentials?: Credentials;
   error?: string;
+  warning?: FeishuSetupWarningCode;
+  warningMessage?: string;
   updatedAt: number;
   resolveQR?: (info: { url: string; expireIn: number }) => void;
   rejectQR?: (error: unknown) => void;
@@ -79,26 +116,6 @@ const ACTIVE: ReadonlySet<SetupStatus> = new Set([
 const MAX_SESSIONS = 4;
 const QR_WAIT_MS = 10_000;
 const RETENTION_MS = 5 * 60_000;
-
-const SAFE_REGISTRATION_ERRORS: Record<string, string> = {
-  abort: "Registration was aborted",
-  expired_token: "The verification link expired",
-  access_denied: "Authorization was denied",
-  slow_down: "Feishu asked the client to slow down",
-};
-
-function describeError(error: unknown): string {
-  if (error && typeof error === "object") {
-    const value = error as Record<string, unknown>;
-    const code = value.code === undefined ? "" : String(value.code);
-    const safe = code ? SAFE_REGISTRATION_ERRORS[code] : undefined;
-    if (code && safe) return `${code}: ${safe}`;
-    if (code) return code;
-    if (value.message !== undefined) return String(value.message);
-    return "Unknown Feishu registration error";
-  }
-  return String(error || "Unknown Feishu registration error");
-}
 
 async function configureApp(input: FeishuSetupAppConfig): Promise<void> {
   const client = new Client({
@@ -179,7 +196,7 @@ export class FeishuSetupService {
       if (error instanceof HttpError) throw error;
       throw new HttpError(
         400,
-        `Feishu app registration failed: ${this.settings.redact(describeError(error))}`,
+        `Feishu app registration failed: ${describeFeishuError(error, (text) => this.settings.redact(text))}`,
       );
     } finally {
       if (timer) clearTimeout(timer);
@@ -208,13 +225,23 @@ export class FeishuSetupService {
   async complete(input: FeishuSetupCompleteInput): Promise<FeishuSetupSessionView> {
     if (!input || typeof input.sessionId !== "string" || !input.sessionId)
       throw new HttpError(400, "Missing setup session id");
+    const allowP2P = input.allowP2P === true;
+    if (
+      input.allowP2P !== undefined &&
+      typeof input.allowP2P !== "boolean"
+    )
+      throw new HttpError(400, "Invalid Feishu direct message option");
     if (
       !Array.isArray(input.chats) ||
-      !input.chats.length ||
       input.chats.length > 200 ||
       !input.chats.every((chat) => typeof chat === "string" && chat.trim())
     )
-      throw new HttpError(400, "Select at least one accessible Feishu chat");
+      throw new HttpError(400, "Invalid Feishu chat allowlist");
+    if (!input.chats.length && !allowP2P)
+      throw new HttpError(
+        400,
+        "Select at least one accessible Feishu chat or enable direct messages",
+      );
     if (
       input.actors !== undefined &&
       (!Array.isArray(input.actors) ||
@@ -237,7 +264,7 @@ export class FeishuSetupService {
     const chats = [...new Set(input.chats.map((chat) => chat.trim()))].filter(
       (chat) => allowed.has(chat),
     );
-    if (!chats.length)
+    if (input.chats.length && !chats.length)
       throw new HttpError(400, "Selected chats are not accessible to this bot");
     const credentials = session.credentials;
     await this.settings.saveAdapter("feishu", {
@@ -249,12 +276,87 @@ export class FeishuSetupService {
       chats,
       actors: input.actors ?? [],
       botOpenId: input.botOpenId ?? "",
+      allowP2P,
     });
     this.connection.reconcile();
     session.credentials = undefined;
     session.status = "completed";
     session.updatedAt = Date.now();
     return this.view(session);
+  }
+
+  /** Aggregated read-only view for the Connections detail dialog. */
+  async details(): Promise<FeishuConfigDetails> {
+    const snapshot = this.settings.snapshot();
+    const config = snapshot.adapters.feishu as unknown as Record<
+      string,
+      unknown
+    >;
+    const [appInfo, listing] = await Promise.all([
+      this.adapter.appInfo(),
+      this.adapter
+        .testCredentials()
+        .then((result) => result)
+        .catch((error) => ({
+          chats: [] as { id: string; name: string }[],
+          warning: describeFeishuError(error, (text) =>
+            this.settings.redact(text),
+          ),
+        })),
+    ]);
+    return {
+      config: {
+        enabled: config.enabled === true,
+        receiveMode: String(config.receiveMode ?? "websocket"),
+        apiBaseUrl: String(config.apiBaseUrl ?? ""),
+        appId: String(config.appId ?? ""),
+        appSecretConfigured: config.appSecretConfigured === true,
+        verificationTokenConfigured: config.verificationTokenConfigured === true,
+        encryptKeyConfigured: config.encryptKeyConfigured === true,
+        chats: Array.isArray(config.chats) ? [...config.chats] : [],
+        actors: Array.isArray(config.actors) ? [...config.actors] : [],
+        botOpenId: String(config.botOpenId ?? ""),
+        allowP2P: config.allowP2P === true,
+      },
+      connection: this.connection.snapshot(),
+      appInfo,
+      chats: listing.chats ?? [],
+      ...(listing.warning ? { chatWarning: listing.warning } : {}),
+    };
+  }
+
+  /** Update local allow rules only; credentials stay read-only. */
+  async updateRules(input: FeishuConfigUpdateInput): Promise<FeishuConfigDetails> {
+    const invalid = (message: string): never => {
+      throw new HttpError(400, message);
+    };
+    const list = (value: unknown, name: string): string[] => {
+      if (!Array.isArray(value) || value.length > 200)
+        invalid(`Invalid Feishu ${name}`);
+      const result: string[] = [];
+      for (const item of value as unknown[]) {
+        if (typeof item !== "string" || !item.trim())
+          invalid(`Invalid Feishu ${name}`);
+        const trimmed = item.trim();
+        if (!result.includes(trimmed)) result.push(trimmed);
+      }
+      return result;
+    };
+    if (!input || typeof input !== "object") invalid("Missing Feishu update");
+    const chats = list(input.chats, "chats");
+    const actors = list(input.actors, "actors");
+    if (typeof input.botOpenId !== "string" || input.botOpenId.length > 200)
+      invalid("Invalid Feishu bot open id");
+    if (typeof input.allowP2P !== "boolean")
+      invalid("Invalid Feishu direct message option");
+    await this.settings.saveAdapter("feishu", {
+      chats,
+      actors,
+      botOpenId: input.botOpenId.trim(),
+      allowP2P: input.allowP2P,
+    });
+    this.connection.reconcile();
+    return this.details();
   }
 
   stop(): void {
@@ -281,6 +383,8 @@ export class FeishuSetupService {
               "im:message:send_as_bot",
               "im:message:readonly",
               "im:resource",
+              "im:chat:readonly",
+              "application:application:patch",
             ],
           },
           events: { items: { tenant: ["im.message.receive_v1"] } },
@@ -318,19 +422,43 @@ export class FeishuSetupService {
       const apiBaseUrl = isLark
         ? `${domain}/open-apis`
         : configuredBase || `${domain}/open-apis`;
-      await this.configureAppFn({ appId, appSecret, domain });
-      const probe = await this.adapter.testCredentials({
-        appId,
-        appSecret,
-        apiBaseUrl,
-      });
+      try {
+        await this.configureAppFn({ appId, appSecret, domain });
+      } catch (error) {
+        // The self-built app cannot always patch its own event subscription
+        // (requires the application:application scope approved manually).
+        // Keep the setup usable and tell the user to finish it in the console.
+        session.warning = "event_subscription";
+        logger.warn(
+          `Feishu event subscription was not configured automatically: ${describeFeishuError(error, (text) => this.settings.redact(text))}`,
+        );
+      }
+      let chats: FeishuSetupChat[] = [];
+      let listingWarning: string | undefined;
+      try {
+        const probe = await this.adapter.testCredentials({
+          appId,
+          appSecret,
+          apiBaseUrl,
+        });
+        chats = probe.chats;
+        listingWarning = probe.warning;
+      } catch (error) {
+        // Missing chat-read scopes must not block credential saving or p2p setup.
+        session.warning = "chat_listing";
+        listingWarning = describeFeishuError(error, (text) =>
+          this.settings.redact(text),
+        );
+        logger.warn(`Feishu chat listing failed: ${listingWarning}`);
+      }
+      if (listingWarning && !chats.length) {
+        session.warning ??= "chat_listing";
+        session.warningMessage = listingWarning;
+      }
       session.credentials = { appId, appSecret, apiBaseUrl };
-      session.chats = probe.chats;
-      session.status = probe.chats.length ? "ready" : "failed";
-      session.error = probe.chats.length
-        ? undefined
-        : probe.warning ??
-          "No chats are accessible to the new bot. Add the bot to a chat and start again.";
+      session.chats = chats;
+      session.status = "ready";
+      session.error = undefined;
       session.updatedAt = Date.now();
     } catch (error) {
       this.fail(session, error);
@@ -340,7 +468,9 @@ export class FeishuSetupService {
   private fail(session: SetupSession, error: unknown): void {
     if (!ACTIVE.has(session.status)) return;
     session.status = "failed";
-    session.error = this.settings.redact(describeError(error));
+    session.error = describeFeishuError(error, (text) =>
+      this.settings.redact(text),
+    );
     session.credentials = undefined;
     session.updatedAt = Date.now();
     const reject = session.rejectQR;
@@ -384,6 +514,15 @@ export class FeishuSetupService {
       ...(session.status === "ready" ? { chats: [...session.chats] } : {}),
       ...(session.error && session.status === "failed"
         ? { error: session.error }
+        : {}),
+      ...(session.warning &&
+      (session.status === "ready" || session.status === "completed")
+        ? {
+            warning: session.warning,
+            ...(session.warningMessage
+              ? { warningMessage: session.warningMessage }
+              : {}),
+          }
         : {}),
     };
   }

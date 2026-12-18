@@ -5,6 +5,25 @@ import { join } from "node:path";
 import { pizzaHarness, submitResultCall } from "./helpers/pizza.js";
 import { temporaryApp } from "./helpers/harness.js";
 import { currentClient } from "../src/storage/client.js";
+import { buildResultFollowupPrompt } from "../src/worker/loop.js";
+
+it("builds agent-specific automatic follow-up prompts for missing results", () => {
+  const pi = buildResultFollowupPrompt("pi", 1, 2);
+  assert.match(pi, /automatic follow-up 1\/2/);
+  assert.match(pi, /call the _submit_result tool/);
+  assert.match(pi, /top level/);
+  assert.match(pi, /Do not wrap the JSON in an "arguments" field/);
+  assert.doesNotMatch(pi, /call the cli tool/);
+  assert.doesNotMatch(pi, /_submit_result --outcome/);
+
+  const pizza = buildResultFollowupPrompt("pizza", 2, 2);
+  assert.match(pizza, /automatic follow-up 2\/2/);
+  assert.match(
+    pizza,
+    /call the cli tool now with _submit_result --outcome completed/,
+  );
+  assert.doesNotMatch(pizza, /Do not wrap the JSON/);
+});
 
 it("continues a text-only Worker turn and completes through a later result submission", async () => {
   let calls = 0;

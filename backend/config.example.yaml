@@ -122,6 +122,7 @@ sources:
 #     appId: "${FEISHU_APP_ID}"
 #     appSecret: "${FEISHU_APP_SECRET}"
 #     chats: [oc_xxx]
+#     allowP2P: false            # true: accept direct messages (p2p) without a chat allowlist entry
 #     # websocket requires a self-built App ID (cli_ + 16 hex characters);
 #     # webhook mode also requires verificationToken / encryptKey.
 #   github:
@@ -143,6 +144,9 @@ sources:
 #     filesystem: [_read]        # omit a server key to allow all its tools
 # Tools are exposed to models as mcp__<server>__<tool>.
 # stdio servers run on the host process (not inside the AgentOS VM).
+# `http` servers speaking the legacy handshake (2025-11-25) or the stateless
+# 2026-07-28 Streamable HTTP protocol are both supported and auto-detected;
+# no extra configuration is needed.
 # Use ${ENV_VAR} for tokens — never write plaintext secrets in this file.
 # mcpServers:
 #   - name: filesystem

@@ -63,6 +63,7 @@ export class HandoffService {
       relationKind: input.relationKind ?? deferred?.relationKind,
       continueFromTaskId:
         input.continueFromTaskId ?? deferred?.continueFromTaskId,
+      completionNotice: input.completionNotice ?? deferred?.completionNotice,
       reason: input.reason ?? deferred?.reason,
       sourceOutcome: input.sourceOutcome ?? source.result?.outcome,
     };
@@ -74,7 +75,16 @@ export class HandoffService {
     const canReassign = relationKind === "reassign" && source.status === "failed";
     const canConfirm = source.status === "waiting" && !!deferred;
     const canContinue = relationKind === "continue";
-    if (source.status !== "completed" && !canReassign && !canConfirm && !canContinue)
+    const canNotify =
+      relationKind === "worker_completion" &&
+      (source.status === "completed" || source.status === "failed");
+    if (
+      source.status !== "completed" &&
+      !canReassign &&
+      !canConfirm &&
+      !canContinue &&
+      !canNotify
+    )
       throw new HttpError(409, "Source task must be completed before handoff");
 
     // A continue handoff is a relay: the original Task, never the triage Task,
@@ -126,11 +136,18 @@ export class HandoffService {
     const artifacts = source.result?.artifacts ?? [];
     const artifactTypes = effective.artifactTypes ?? source.result?.artifactTypes ?? [];
     let artifactIndex = effective.artifactIndex ?? artifactTypes.indexOf("requirements-document");
-    if (artifactIndex < 0)
-      artifactIndex = artifacts.findIndex(
-        (path) => /requirements/i.test(path) && /\.md$/i.test(path),
+    if (relationKind === "worker_completion") {
+      // Completion notices stay focused: only attach the development task list.
+      artifactIndex = artifacts.findIndex((path) =>
+        /development-tasks\.md$/i.test(path),
       );
-    if (artifactIndex < 0 && artifacts.length > 0) artifactIndex = 0;
+    } else {
+      if (artifactIndex < 0)
+        artifactIndex = artifacts.findIndex(
+          (path) => /requirements/i.test(path) && /\.md$/i.test(path),
+        );
+      if (artifactIndex < 0 && artifacts.length > 0) artifactIndex = 0;
+    }
     const requiresDocument = artifactTypes.includes("requirements-document");
     if (
       !canContinue &&
@@ -141,7 +158,7 @@ export class HandoffService {
 
     // Continuation copies the whole work product set in createTaskForTrigger;
     // inlining a single document here would lose everything else.
-    const documentPath = canContinue
+    let documentPath = canContinue
       ? undefined
       : artifactIndex >= 0
         ? artifacts[artifactIndex]
@@ -151,16 +168,20 @@ export class HandoffService {
     let artifactSize = 0;
     if (documentPath) {
       const sourceAbsolute = resolveArtifactPath(source, documentPath);
-      if (!sourceAbsolute || !existsSync(sourceAbsolute))
-        throw new HttpError(400, "Handoff artifact file is missing in task workspace");
-      const bytes = readFileSync(sourceAbsolute);
-      artifactSize = bytes.length;
-      if (bytes.length <= MAX_HANDOFF_INLINE_BYTES) {
-        inlineDocumentContent = bytes.toString("utf8");
+      if (!sourceAbsolute || !existsSync(sourceAbsolute)) {
+        if (relationKind !== "worker_completion")
+          throw new HttpError(400, "Handoff artifact file is missing in task workspace");
+        documentPath = undefined;
       } else {
-        mkdirSync(this.deps.paths.blobs, { recursive: true });
-        artifactPath = join(this.deps.paths.blobs, `handoff-${traceId}.md`);
-        writeFileSync(artifactPath, bytes);
+        const bytes = readFileSync(sourceAbsolute);
+        artifactSize = bytes.length;
+        if (bytes.length <= MAX_HANDOFF_INLINE_BYTES) {
+          inlineDocumentContent = bytes.toString("utf8");
+        } else {
+          mkdirSync(this.deps.paths.blobs, { recursive: true });
+          artifactPath = join(this.deps.paths.blobs, `handoff-${traceId}.md`);
+          writeFileSync(artifactPath, bytes);
+        }
       }
     }
 
@@ -175,7 +196,9 @@ export class HandoffService {
         : null,
       canContinue
         ? `Continuation of task ${original.id}. All files from the previous task are copied into this workspace; continue from them and do not redo completed work.`
-        : "Continue this work as the next stage of the same trace.",
+        : relationKind === "worker_completion"
+          ? "Worker completion notification: as the team triage, judge whether the whole trace is finished; if not, dispatch the next worker; if finished, conclude the overall task."
+          : "Continue this work as the next stage of the same trace.",
       `Source task: ${canContinue ? original.id : source.id}; trace: ${traceId}; target worker: ${targetId}.`,
       "",
       `# Handoff payload (source task: ${canContinue ? original.id : source.id})`,
@@ -198,7 +221,9 @@ export class HandoffService {
         ? "Continue"
         : relationKind === "reassign"
           ? "Reassign"
-          : "Handoff";
+          : relationKind === "worker_completion"
+            ? "Completion"
+            : "Handoff";
     const result = await ingress.accept({
       source: "handoff",
       externalId: `handoff:${source.id}:${targetId}:${traceId}`,
@@ -219,6 +244,7 @@ export class HandoffService {
           relationKind,
           continueFromTaskId: canContinue ? original.id : null,
           copyArtifactsFrom: canContinue ? original.id : null,
+          completionNotice: effective.completionNotice ?? null,
           reason: reason ?? null,
           sourceOutcome: effective.sourceOutcome ?? null,
         },

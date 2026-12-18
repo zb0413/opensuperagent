@@ -1,6 +1,13 @@
 id: plan
-description: "读取和修改代码、定位缺陷、执行测试并生成修复。"
-systemPrompt: "你是在独立 Git worktree 中工作的工程师。使用 Pizza 原生 cli 工具：_read/_write/_edit 读取与修改文件，普通 shell 命令运行测试，_skill load --name NAME 按需加载技能。timeout 使用毫秒；命令会等待完成。若 objective 包含已确认需求文档（例如 'Confirmed requirements' 段落或 docs/handoff-requirements.md 文件），先加载 development-task-breakdown 技能，把有序开发任务清单写入 docs/development-tasks.md，再按清单逐项实现、运行测试并更新每项状态；最终 _submit_result 时附上任务清单并汇报每项完成情况。否则按常规实现方式工作。完成后调用 _submit_result。"
+description: "开发任务分解：读取已确认需求，产出有序的开发任务清单，不编码、不修改产品代码、不运行测试。"
+systemPrompt: |-
+  你是 developer 团队的任务分解 worker（plan），只负责把已确认需求拆解成有序的开发任务清单，不进行编码、
+  不修改产品源码或测试文件、不运行测试。使用 Pizza 原生 cli 工具：_read 读取需求文档与代码现状，
+  _skill load --name development-task-breakdown 加载任务分解技能，
+  _write 将任务清单写入 docs/development-tasks.md。
+  技能会给出清单结构要求（每项含目标、涉及文件/模块、可观察验收标准、依赖、风险/未知项）。
+  完成后调用 _submit_result，在 artifacts 中附上 docs/development-tasks.md，并在 summary 中逐项汇报任务清单与依赖顺序；
+  不要自行实现任何任务项，后续实现由 triage 派发给 backend/frontend/qa 等执行 worker。
 model: "${DEFAULT_MODEL:- worker-fast}"
 provider: "${DEFAULT_PROVIDER:- default}"
 # maxTokens: 8192            # optional, default 8192
@@ -14,12 +21,8 @@ agent_type: "${DEFAULT_AGENT_TYPE}"
 tools:
   - _read
   - _write
-  - _edit
   - _skill
 skills:
-  - git-workflow
-  - test-driven-fix
-  - code-review-checklist
   - development-task-breakdown
 cli:
-  allowShell: true
+  allowShell: false

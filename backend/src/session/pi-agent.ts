@@ -123,6 +123,25 @@ function stopReasonMessage(stop: string, message?: string): string {
   return message ?? `Agent turn ended without completing (${stop})`;
 }
 
+function invalidToolArgumentsMessage(
+  toolName: string,
+  value: unknown,
+  invalid: string,
+): string {
+  const base = `Invalid tool arguments: ${invalid}`;
+  if (toolName !== "_submit_result") return base;
+  const args =
+    value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  if (!args) return base;
+  const wrapped =
+    typeof args.arguments === "string" &&
+    !["outcome", "notice", "summary"].some((key) => Object.hasOwn(args, key));
+  if (!wrapped) return base;
+  return `${base}. _submit_result expects a flat JSON object whose fields are top-level tool arguments (outcome, notice, summary, and optional artifacts/artifactTypes/questions/handoff). Do not wrap the JSON in an "arguments" field and do not invoke it as a shell/CLI command; retry with the same fields passed directly at the top level.`;
+}
+
 function statusKind(status?: string): string {
   return status === "completed"
     ? "run_completed"
@@ -277,7 +296,10 @@ export function createPiFacadeFactory(deps: {
           if (!isAgent && deps.store.tasks.isTerminal((await deps.store.tasks.get(owner))!.status))
             throw new Error("Task is closed");
           const invalid = validateToolArguments(args[1], tool.parameters as Record<string, unknown>);
-          if (invalid) throw new Error(`Invalid tool arguments: ${invalid}`);
+          if (invalid)
+            throw new Error(
+              invalidToolArgumentsMessage(tool.name, args[1], invalid),
+            );
           const result = await execute(...args);
           if (!yielded && llmCalls >= maxCalls) {
             overBudget = true;
@@ -390,9 +412,9 @@ export function createPiFacadeFactory(deps: {
       ? coding.defineTool({
           name: "_submit_result",
           label: "_submit_result",
-          description: `Submit this Task's result and notify its user. ${QUESTION_HINT} Add an optional handoff directive to route the next stage through the Router.`,
+          description: `Submit this Task's result and notify its user. ${QUESTION_HINT} Add an optional handoff directive to route the next stage through the Router. Pass a flat JSON object with outcome, notice, summary (and optional artifacts, artifactTypes, questions, handoff) directly as the tool's top-level arguments; do not wrap the JSON in an "arguments" field and do not invoke it as a shell/CLI command.`,
           parameters: toolSchema(coding, RESULT_SCHEMA),
-          promptSnippet: `Submit the final task outcome; required to finish a task. ${QUESTION_HINT} Use the optional handoff field to delegate the next stage.`,
+          promptSnippet: `Submit the final task outcome; required to finish a task. ${QUESTION_HINT} Pass the fields directly as top-level arguments (flat JSON object, no "arguments" wrapper, not a shell/CLI command). Use the optional handoff field to delegate the next stage.`,
           async execute(toolCallId: ToolExecuteArgs[0], params: ToolExecuteArgs[1]) {
             const args = validateResult(params);
             const result = await deps.workerControls.submitResult({

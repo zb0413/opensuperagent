@@ -6,6 +6,7 @@ import {
   type WorkspaceChangeView,
   type WorkspaceFileView,
   type WorkspaceSnapshot,
+  type WorkspaceTreeView,
 } from "../../api";
 
 export type WorkspaceTab = "changes" | "artifacts";
@@ -47,6 +48,7 @@ export function useWorkspaceFiles({
 }) {
   useLocale();
   const [snapshot, setSnapshot] = useState<WorkspaceSnapshot | null>(null);
+  const [tree, setTree] = useState<WorkspaceTreeView | null>(null);
   const [loadedSnapshotKey, setLoadedSnapshotKey] = useState("");
   const [refreshingKey, setRefreshingKey] = useState("");
   const [session, setSession] = useState<WorkspaceSession>(() => ({
@@ -88,6 +90,14 @@ export function useWorkspaceFiles({
       .finally(() => {
         if (snapshotReq.current === id) setLoadedSnapshotKey(snapshotKey);
       });
+    api
+      .workspaceTree(taskId)
+      .then((result) => {
+        if (snapshotReq.current === id) setTree(result);
+      })
+      .catch(() => {
+        // Snapshot request already reports workspace errors to the user.
+      });
   }, [taskId, snapshotKey, notify]);
 
   useEffect(() => {
@@ -106,6 +116,14 @@ export function useWorkspaceFiles({
         })
         .finally(() => {
           if (!disposed && snapshotReq.current === id) setRefreshingKey("");
+        });
+      api
+        .workspaceTree(taskId)
+        .then((result) => {
+          if (!disposed && snapshotReq.current === id) setTree(result);
+        })
+        .catch(() => {
+          // Silent background refresh: avoid repeated error toasts.
         });
     }, 4000);
     return () => {
@@ -136,11 +154,21 @@ export function useWorkspaceFiles({
   }, [taskId, selectedFile, notify]);
 
   const activeSnapshot = snapshot?.taskId === taskId ? snapshot : null;
+  const activeTree = tree?.taskId === taskId ? tree : null;
   const files: (WorkspaceChangeView | WorkspaceArtifactView)[] =
     tab === "changes"
       ? (activeSnapshot?.changes ?? [])
       : (activeSnapshot?.artifacts ?? []);
-  const hint = activeSnapshot?.message ? messageFor(activeSnapshot.message) : "";
+  const hint =
+    tab === "changes"
+      ? activeSnapshot?.message
+        ? messageFor(activeSnapshot.message)
+        : ""
+      : activeTree?.message
+        ? messageFor(activeTree.message)
+        : activeTree?.truncated
+          ? tr("aichat.treeTruncated")
+          : "";
   const visibleFile =
     fileView?.taskId === taskId &&
     fileView.path === selectedFile?.path &&
@@ -167,6 +195,7 @@ export function useWorkspaceFiles({
   return {
     snapshot: activeSnapshot,
     files,
+    tree: activeTree,
     tab,
     hint,
     loading,

@@ -25,6 +25,7 @@ export class FeishuConnection {
   private generation = 0;
   private lastError: string | null = null;
   private lastEventAt: string | null = null;
+  private lastIgnoredReason: string | null = null;
   private receivedEvents = 0;
   private ignoredEvents = 0;
   constructor(
@@ -52,6 +53,7 @@ export class FeishuConnection {
         : null,
       lastError: this.lastError,
       lastEventAt: this.lastEventAt,
+      lastIgnoredReason: this.lastIgnoredReason,
       receivedEvents: this.receivedEvents,
       ignoredEvents: this.ignoredEvents,
     };
@@ -67,6 +69,7 @@ export class FeishuConnection {
     this.identity = identity;
     if (!identity) return;
     this.lastError = null;
+    this.lastIgnoredReason = null;
     const generation = this.generation;
     const current = () => this.generation === generation;
     const changed = (state: string) => {
@@ -117,6 +120,9 @@ export class FeishuConnection {
             const input = await this.adapter.receiveSdkEvent(data);
             if ("ignored" in input) {
               this.ignoredEvents++;
+              this.lastIgnoredReason = this.settings.redact(
+                String(input.ignored).slice(0, 200),
+              );
               return {};
             }
             await this.accept(input); // Durably persist before returning the SDK acknowledgement.
@@ -126,6 +132,9 @@ export class FeishuConnection {
           } catch (error) {
             if (error instanceof HttpError && error.status < 500) {
               this.ignoredEvents++;
+              this.lastIgnoredReason = this.settings.redact(
+                String(error.message).slice(0, 200),
+              );
               changed("event rejected by source policy");
               return {};
             }

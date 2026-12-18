@@ -324,6 +324,20 @@ export interface WorkspaceSnapshot {
   message: string | null;
 }
 
+export interface WorkspaceTreeNode {
+  path: string;
+  name: string;
+  type: "dir" | "file";
+  children: WorkspaceTreeNode[];
+}
+
+export interface WorkspaceTreeView {
+  taskId: string;
+  roots: WorkspaceTreeNode[];
+  truncated: boolean;
+  message: string | null;
+}
+
 export interface WorkspaceFileView {
   taskId: string;
   path: string;
@@ -541,12 +555,15 @@ export interface FeishuSetupSession {
   expireIn?: number;
   chats?: FeishuSetupChat[];
   error?: string;
+  warning?: "event_subscription" | "chat_listing";
+  warningMessage?: string;
 }
 export interface FeishuSetupCompleteInput {
   sessionId: string;
   chats: string[];
   actors?: string[];
   botOpenId?: string;
+  allowP2P?: boolean;
 }
 export interface FeishuConnectionStatus {
   mode: "websocket" | "webhook";
@@ -563,8 +580,40 @@ export interface FeishuConnectionStatus {
   lastConnectAt: string | null;
   lastError: string | null;
   lastEventAt: string | null;
+  lastIgnoredReason: string | null;
   receivedEvents: number;
   ignoredEvents: number;
+}
+export interface FeishuAppInfo {
+  appName: string | null;
+  botName: string | null;
+  botOpenId: string | null;
+  issue?: string;
+}
+export interface FeishuConfigDetails {
+  config: {
+    enabled: boolean;
+    receiveMode: string;
+    apiBaseUrl: string;
+    appId: string;
+    appSecretConfigured: boolean;
+    verificationTokenConfigured: boolean;
+    encryptKeyConfigured: boolean;
+    chats: string[];
+    actors: string[];
+    botOpenId: string;
+    allowP2P: boolean;
+  };
+  connection: FeishuConnectionStatus;
+  appInfo: FeishuAppInfo;
+  chats: { id: string; name: string }[];
+  chatWarning?: string;
+}
+export interface FeishuConfigUpdateInput {
+  chats: string[];
+  actors: string[];
+  botOpenId: string;
+  allowP2P: boolean;
 }
 export const api = {
   resolveDelivery: (id: string, status: "sent" | "failed") =>
@@ -620,6 +669,8 @@ export const api = {
     req<TaskGraphData>(`/api/tasks/${encodeURIComponent(id)}/graph`),
   workspaceSnapshot: (id: string) =>
     req<WorkspaceSnapshot>(`/api/tasks/${encodeURIComponent(id)}/workspace`),
+  workspaceTree: (id: string) =>
+    req<WorkspaceTreeView>(`/api/tasks/${encodeURIComponent(id)}/workspace/tree`),
   workspaceFile: (
     id: string,
     path: string,
@@ -643,6 +694,13 @@ export const api = {
     ),
   feishuStatus: () =>
     req<FeishuConnectionStatus>("/api/settings/adapters/feishu/status"),
+  feishuDetails: () =>
+    req<FeishuConfigDetails>("/api/settings/adapters/feishu/details"),
+  feishuUpdate: (input: FeishuConfigUpdateInput) =>
+    req<FeishuConfigDetails>("/api/settings/adapters/feishu/update", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
   feishuSetupStart: () =>
     req<FeishuSetupSession>("/api/settings/adapters/feishu/setup", {
       method: "POST",
@@ -680,6 +738,11 @@ export const api = {
     req<IngressResult>(`/api/tasks/${encodeURIComponent(taskId)}/continue`, {
       method: "POST",
       body: JSON.stringify(objective ? { objective } : {}),
+    }),
+  confirmTask: (taskId: string) =>
+    req<Task>(`/api/tasks/${encodeURIComponent(taskId)}/confirm`, {
+      method: "POST",
+      body: "{}",
     }),
   handoff: (
     taskId: string,

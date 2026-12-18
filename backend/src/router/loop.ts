@@ -367,6 +367,14 @@ export class RouterLoop {
           ? handoff.targetDefinition.trim()
           : "";
       if (!definition) continue;
+      const relationKind =
+        typeof handoff.relationKind === "string"
+          ? handoff.relationKind
+          : undefined;
+      const completionTeam =
+        relationKind === "worker_completion"
+          ? (this.config.teams ?? []).find((team) => team.triage === definition)
+          : undefined;
       const copyArtifactsFrom =
         typeof handoff.continueFromTaskId === "string" && handoff.continueFromTaskId
           ? handoff.continueFromTaskId
@@ -385,6 +393,7 @@ export class RouterLoop {
               runId: `auto-dispatch:${trigger.id}`,
               triggerIds: [trigger.id],
               definition,
+              ...(completionTeam ? { team: completionTeam.id } : {}),
               objective:
                 typeof payload?.text === "string" ? payload.text : trigger.preview,
               sourceTaskId:
@@ -405,8 +414,14 @@ export class RouterLoop {
         await this.store.inbox.markDone([item.id]);
         this.events?.emit({
           scope: created.taskId,
-          kind: "reassign.dispatched",
-          summary: `Automatically reassigned ${trigger.id} to ${definition}`,
+          kind:
+            relationKind === "worker_completion"
+              ? "triage.completion_dispatched"
+              : "reassign.dispatched",
+          summary:
+            relationKind === "worker_completion"
+              ? `Dispatched worker completion notice ${trigger.id} to triage ${definition}`
+              : `Automatically reassigned ${trigger.id} to ${definition}`,
           payload: {
             triggerId: trigger.id,
             sourceTaskId: handoff.sourceTaskId ?? null,

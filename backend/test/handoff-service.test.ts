@@ -9,6 +9,8 @@ import {
 } from "./helpers/harness.js";
 import { readTriggerPayload } from "../src/ingress/text.js";
 
+process.env.DEFAULT_AGENT_TYPE ??= "pizza";
+
 async function prepareSource(
   app: Awaited<ReturnType<typeof temporaryApp>>["app"],
   options: { text?: string; document?: string; threadId?: string } = {},
@@ -441,6 +443,124 @@ it("auto-dispatches a triage reassign and records the task lineage", async () =>
     assert.equal(await h.app.routerLoop.tick(), false);
     const after = await h.app.store.tasks.listByTraceId(source.traceId);
     assert.equal(after.filter((task) => task.definition.id === "qa").length, 1);
+  } finally {
+    await h.close();
+  }
+});
+
+it("confirms a waiting task before forwarding it to the selected team", async () => {
+  const h = await temporaryApp();
+  try {
+    const trigger = (await h.app.submitConsole({ text: "confirm and forward" })).trigger;
+    const started = await h.app.routerTools.startTask({
+      sessionId: "router",
+      toolCallId: "start:confirm-forward",
+      runId: "start:confirm-forward",
+      triggerIds: [trigger.id],
+      definition: "docs",
+      objective: "confirm and forward",
+    });
+    const source = (await h.app.store.tasks.get(started.taskId))!;
+    writeFileSync(
+      join(source.workspacePath, "requirements.md"),
+      "# Requirements\n- confirmed feature\n",
+    );
+
+    const submitted = await h.app.workerControls.submitResult({
+      taskId: started.taskId,
+      sessionId: started.taskId,
+      runId: "submit:confirm-forward",
+      toolCallId: "submit:confirm-forward",
+      outcome: "needs_input",
+      notice: "Please confirm",
+      summary: "Ready for review",
+      artifacts: ["requirements.md"],
+      artifactTypes: ["requirements-document"],
+      handoff: {
+        targetDefinition: "qa",
+        objective: "Implement the confirmed requirements",
+        artifactTypes: ["requirements-document"],
+        relationKind: "handoff",
+      },
+    });
+    assert.equal(submitted.ok, true);
+    assert.equal((await h.app.store.tasks.get(started.taskId))!.status, "waiting");
+
+    const confirmed = await h.app.confirmTask(started.taskId);
+    assert.equal(confirmed.status, "completed");
+    const settled = (await h.app.store.tasks.get(started.taskId))!;
+    assert.equal(settled.status, "completed");
+    assert.equal(
+      settled.result?.handoff?.objective,
+      "Implement the confirmed requirements",
+    );
+    assert.ok(
+      (await h.app.events.list(started.taskId)).some(
+        (event) => event.kind === "task.confirmed",
+      ),
+    );
+
+    // A second confirmation is a no-op.
+    assert.equal((await h.app.confirmTask(started.taskId)).status, "completed");
+
+    const result = await h.app.createHandoffTask({
+      sourceTaskId: started.taskId,
+      targetDefinition: "plan",
+      objective: settled.result?.handoff?.objective,
+      artifactIndex: settled.result?.handoff?.artifactIndex,
+    });
+    assert.equal(result.targetDefinition, "plan");
+    const handoffTrigger = (await h.app.store.triggers.get(result.triggerId))!;
+    const payload = readTriggerPayload(h.app.paths, handoffTrigger);
+    assert.match(String(payload?.text), /Implement the confirmed requirements/);
+    assert.ok(
+      await h.app.store.triggers.findByExternal(
+        "handoff",
+        `handoff:${started.taskId}:plan:${settled.traceId}`,
+      ),
+    );
+    assert.equal(
+      await h.app.store.triggers.findByExternal(
+        "handoff",
+        `handoff:${started.taskId}:qa:${settled.traceId}`,
+      ),
+      null,
+    );
+
+    await h.app.routerTools.startTask({
+      sessionId: "router",
+      toolCallId: "dispatch:confirmed",
+      runId: "dispatch:confirmed",
+      triggerIds: [result.triggerId],
+      definition: "plan",
+      objective: "ignore this objective",
+    });
+    const chain = await h.app.store.tasks.listByTraceId(settled.traceId);
+    const children = chain.filter((task) => task.parentTaskId === started.taskId);
+    assert.equal(children.length, 1);
+    assert.equal(children[0]!.definition.id, "plan");
+  } finally {
+    await h.close();
+  }
+});
+
+it("rejects confirming a task that is not waiting", async () => {
+  const h = await temporaryApp();
+  try {
+    const trigger = (await h.app.submitConsole({ text: "still running" })).trigger;
+    const started = await h.app.routerTools.startTask({
+      sessionId: "router",
+      toolCallId: "start:running",
+      runId: "start:running",
+      triggerIds: [trigger.id],
+      definition: "docs",
+      objective: "still running",
+    });
+    await assert.rejects(
+      h.app.confirmTask(started.taskId),
+      /not waiting for confirmation/,
+    );
+    await assert.rejects(h.app.confirmTask("missing-task"), /Task not found/);
   } finally {
     await h.close();
   }

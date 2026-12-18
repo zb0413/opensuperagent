@@ -1,7 +1,7 @@
 import { it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { loadSkillsFromDir } from "@tomsun28/pizza";
@@ -19,6 +19,27 @@ function pythonCommand(): string {
   }
   throw new Error("Python is required to run the data-quality skill");
 }
+
+it("keeps agent-specific submission syntax out of triage worker definitions", (t) => {
+  const previous = process.env.DEFAULT_AGENT_TYPE;
+  process.env.DEFAULT_AGENT_TYPE = "pi";
+  t.after(() => {
+    if (previous === undefined) delete process.env.DEFAULT_AGENT_TYPE;
+    else process.env.DEFAULT_AGENT_TYPE = previous;
+  });
+  for (const relative of [
+    "teams/requirements/definitions/requirements-triage.yaml",
+    "teams/developer/definitions/dev-triage.yaml",
+    "teams/devops/definitions/devops-triage.yaml",
+  ]) {
+    const spec = parseDefinitionFile(resolve(relative));
+    const prompt = spec.systemPrompt ?? "";
+    assert.doesNotMatch(prompt, /<<'RESULT'|--json|_submit_result\s+--/);
+    assert.doesNotMatch(prompt, /call the cli tool/i);
+    assert.match(prompt, /_submit_result/);
+    assert.match(prompt, /handoff/);
+  }
+});
 
 it("imports all specialized Workers with valid tools, useful skills and immutable per-Task snapshots", async () => {
   const h = await temporaryApp(undefined, (config) =>
@@ -61,10 +82,10 @@ it("imports all specialized Workers with valid tools, useful skills and immutabl
       if (definition.id === "plan") {
         const path = join(
           h.app.paths.taskSkills(taskId),
-          "git-workflow/SKILL.md",
+          "development-task-breakdown/SKILL.md",
         );
         const before = readFileSync(path, "utf8");
-        await h.app.store.catalog.replaceSkillFiles("git-workflow", [
+        await h.app.store.catalog.replaceSkillFiles("development-task-breakdown", [
           {
             path: "SKILL.md",
             content: Buffer.from("changed catalog"),

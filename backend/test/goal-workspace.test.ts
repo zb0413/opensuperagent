@@ -18,6 +18,8 @@ import { DataPaths } from "../src/paths.js";
 import type { TaskResult, TaskStatus } from "../src/types.js";
 import { temporaryStore } from "./helpers/harness.js";
 
+process.env.DEFAULT_AGENT_TYPE ??= "pizza";
+
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", args, {
     cwd,
@@ -320,6 +322,125 @@ describe("goal workspaces", () => {
       assert.equal(inherited.workspacePath, prepared.workspacePath);
       assert.equal(inherited.branch, prepared.branch);
       assert.equal(h.service.readMeta(child.id)?.rootTaskId, parent.id);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("handoff children inherit the main task's default workspace", async () => {
+    const h = await setup();
+    try {
+      const main = await h.makeTask();
+      const prepared = await h.service.prepare({
+        taskId: main.id,
+        traceId: main.traceId,
+        workspacePath: h.paths.workspace(main.id),
+      });
+
+      const child = await h.makeTask({
+        parentTaskId: main.id,
+        sourceTaskId: main.id,
+        traceId: main.traceId,
+      });
+      const inherited = await h.service.prepare({
+        taskId: child.id,
+        traceId: child.traceId,
+        workspacePath: h.paths.workspace(child.id),
+        parentTaskId: main.id,
+        sourceTaskId: main.id,
+      });
+
+      assert.equal(inherited.workspacePath, prepared.workspacePath);
+      assert.equal(inherited.workspacePath, h.paths.workspace(main.id));
+      assert.equal(inherited.branch, null);
+      const meta = h.service.readMeta(child.id)!;
+      assert.equal(meta.mode, "default");
+      assert.equal(meta.rootTaskId, main.id);
+      assert.equal(meta.worktreePath, h.paths.workspace(main.id));
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("multi-level handoff chains share the root workspace", async () => {
+    const h = await setup();
+    try {
+      const root = await h.makeTask();
+      const rootPrepared = await h.service.prepare({
+        taskId: root.id,
+        traceId: root.traceId,
+        workspacePath: h.paths.workspace(root.id),
+      });
+
+      const middle = await h.makeTask({
+        parentTaskId: root.id,
+        sourceTaskId: root.id,
+        traceId: root.traceId,
+      });
+      const middlePrepared = await h.service.prepare({
+        taskId: middle.id,
+        traceId: middle.traceId,
+        workspacePath: h.paths.workspace(middle.id),
+        parentTaskId: root.id,
+        sourceTaskId: root.id,
+      });
+
+      // Legacy lineage without sourceTaskId must fall back to the direct parent.
+      const leaf = await h.makeTask({
+        parentTaskId: middle.id,
+        traceId: root.traceId,
+      });
+      const leafPrepared = await h.service.prepare({
+        taskId: leaf.id,
+        traceId: leaf.traceId,
+        workspacePath: h.paths.workspace(leaf.id),
+        parentTaskId: middle.id,
+      });
+
+      assert.equal(middlePrepared.workspacePath, rootPrepared.workspacePath);
+      assert.equal(leafPrepared.workspacePath, rootPrepared.workspacePath);
+      assert.equal(h.service.readMeta(middle.id)?.rootTaskId, root.id);
+      assert.equal(h.service.readMeta(leaf.id)?.rootTaskId, root.id);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("settles a shared default workspace once for the whole chain", async () => {
+    const h = await setup();
+    try {
+      const main = await h.makeTask();
+      const prepared = await h.service.prepare({
+        taskId: main.id,
+        traceId: main.traceId,
+        workspacePath: h.paths.workspace(main.id),
+      });
+      const child = await h.makeTask({
+        parentTaskId: main.id,
+        sourceTaskId: main.id,
+        traceId: main.traceId,
+      });
+      await h.service.prepare({
+        taskId: child.id,
+        traceId: child.traceId,
+        workspacePath: h.paths.workspace(child.id),
+        parentTaskId: main.id,
+        sourceTaskId: main.id,
+      });
+
+      writeFileSync(join(prepared.workspacePath, "shared.txt"), "done");
+      await h.complete(main.id, "completed");
+      await h.complete(child.id, "completed");
+      await h.service.finalize(child.id, "completed");
+      await h.service.finalize(main.id, "completed");
+
+      assert.equal(h.service.readMeta(main.id)?.state, "committed");
+      assert.equal(h.service.readMeta(child.id)?.state, "committed");
+      assert.equal(git(prepared.workspacePath, "status", "--porcelain").trim(), "");
+      assert.equal(
+        git(prepared.workspacePath, "log", "--oneline").trim().split("\n").length,
+        1,
+      );
     } finally {
       await h.close();
     }

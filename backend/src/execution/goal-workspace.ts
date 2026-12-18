@@ -71,9 +71,9 @@ export interface PrepareGoalWorkspaceInput {
   workspacePath: string;
   /** User supplied working directory; empty means the default workspace. */
   workingDir?: string | null;
-  /** Parent task of a handoff chain; its worktree is reused when present. */
+  /** Direct upstream task of a handoff chain; used when the root is unknown. */
   parentTaskId?: string | null;
-  /** Root task of the chain; used as fallback when no parent is known. */
+  /** Root (main) task of the chain; its workspace is inherited by children. */
   sourceTaskId?: string | null;
 }
 
@@ -256,13 +256,16 @@ export class GoalWorkspaceService {
   private async inherit(
     input: PrepareGoalWorkspaceInput,
   ): Promise<PreparedGoalWorkspace | null> {
-    const candidates = [input.parentTaskId, input.sourceTaskId].filter(
-      (value): value is string => !!value,
+    // A handoff task shares the main task's workspace, in both default and
+    // worktree modes. Prefer the chain root (sourceTaskId) so multi-level
+    // chains resolve to the same directory; fall back to the direct parent.
+    const candidates = [input.sourceTaskId, input.parentTaskId].filter(
+      (value): value is string => !!value && value !== input.taskId,
     );
     for (const candidate of candidates) {
       const parentMeta = this.readMeta(candidate);
-      // Only explicit worktree goals share a workspace with their handoff children.
-      if (!parentMeta || parentMeta.mode !== "worktree") continue;
+      // A missing meta (legacy tasks, reservations) safely falls through.
+      if (!parentMeta) continue;
       const meta: GoalWorkspaceMeta = {
         version: 1,
         mode: parentMeta.mode,

@@ -11,6 +11,17 @@ import {
   parseBody,
 } from "../http.js";
 import type { DeliveryChannel } from "../../delivery/index.js";
+import {
+  describeFeishuError,
+  formatFeishuApiWarning,
+} from "../feishu-errors.js";
+
+export interface FeishuAppInfo {
+  appName: string | null;
+  botName: string | null;
+  botOpenId: string | null;
+  issue?: string;
+}
 
 export interface FeishuCredentialOverride {
   apiBaseUrl?: string;
@@ -125,7 +136,8 @@ export class FeishuAdapter implements DeliveryChannel {
     if (!message?.message_id || !body.header?.event_id || !message.chat_id)
       throw new HttpError(400, "Incomplete Feishu message event");
     const actor = String(sender?.sender_id?.open_id ?? "");
-    if (!config.chats.includes(message.chat_id))
+    const isP2P = message.chat_type === "p2p";
+    if (!(config.allowP2P && isP2P) && !config.chats.includes(message.chat_id))
       throw new HttpError(403, "Chat is outside the allowlist");
     if (config.actors.length && !config.actors.includes(actor))
       throw new HttpError(403, "Actor is outside the allowlist");
@@ -259,16 +271,99 @@ export class FeishuAdapter implements DeliveryChannel {
       hasMore: data.data?.has_more === true,
       ...(data.code !== 0
         ? {
-            warning: `Chat listing failed (code ${Number(data.code) || "invalid_response"})`,
+            warning: formatFeishuApiWarning(
+              Number(data.code) || "invalid_response",
+              data.msg ?? data.message ?? data.error?.message,
+              (text) => this.settings.redact(text),
+            ),
           }
         : {}),
     };
+  }
+  /** Best-effort app/bot identity for the details view; never throws. */
+  async appInfo(): Promise<FeishuAppInfo> {
+    const empty: FeishuAppInfo = {
+      appName: null,
+      botName: null,
+      botOpenId: null,
+    };
+    const config = this.settings.adapters.feishu;
+    if (!config.appId || !config.appSecret)
+      return { ...empty, issue: "App credentials are not configured" };
+    const clean = (value: unknown): string | null => {
+      if (typeof value !== "string" || !value.trim()) return null;
+      return this.settings.redact(value.trim()).slice(0, 200);
+    };
+    try {
+      const token = await this.tenantToken();
+      const headers = { Authorization: `Bearer ${token}` };
+      const [appResult, botResult] = await Promise.allSettled([
+        fetchJson(
+          `${config.apiBaseUrl}/application/v6/applications/${encodeURIComponent(config.appId)}`,
+          { headers },
+        ),
+        fetchJson(`${config.apiBaseUrl}/bot/v3/info`, { headers }),
+      ]);
+      const app =
+        appResult.status === "fulfilled" ? appResult.value : undefined;
+      const bot =
+        botResult.status === "fulfilled" ? botResult.value : undefined;
+      const issues: string[] = [];
+      if (appResult.status === "rejected")
+        issues.push(
+          describeFeishuError(appResult.reason, (text) =>
+            this.settings.redact(text),
+          ),
+        );
+      else if (app?.code !== 0 && app?.code !== undefined)
+        issues.push(
+          formatFeishuApiWarning(
+            Number(app.code) || "invalid_response",
+            app.msg ?? app.message ?? app.error?.message,
+            (text) => this.settings.redact(text),
+          ),
+        );
+      if (botResult.status === "rejected")
+        issues.push(
+          describeFeishuError(botResult.reason, (text) =>
+            this.settings.redact(text),
+          ),
+        );
+      else if (bot?.code !== 0 && bot?.code !== undefined)
+        issues.push(
+          formatFeishuApiWarning(
+            Number(bot.code) || "invalid_response",
+            bot.msg ?? bot.message ?? bot.error?.message,
+            (text) => this.settings.redact(text),
+          ),
+        );
+      return {
+        appName:
+          clean(app?.data?.app?.app_name ?? app?.data?.app?.name ?? app?.data?.app_name) ??
+          null,
+        botName: clean(bot?.data?.bot?.app_name ?? bot?.data?.bot?.name) ?? null,
+        botOpenId:
+          clean(bot?.data?.bot?.open_id ?? config.botOpenId) ?? null,
+        ...(issues.length
+          ? { issue: issues.join(" · ").slice(0, 500) }
+          : {}),
+      };
+    } catch (error) {
+      return {
+        ...empty,
+        issue: describeFeishuError(error, (text) => this.settings.redact(text)),
+      };
+    }
   }
   async send(delivery: Delivery): Promise<{ externalMessageId: string }> {
     const config = this.settings.adapters.feishu;
     if (!config.enabled) throw new HttpError(503, "Feishu adapter is disabled");
     const match = /^feishu:([^:]+):([^:]+)$/.exec(delivery.target);
-    if (!match || !config.chats.includes(match[1]!))
+    const isP2P = match?.[2] === "p2p";
+    if (
+      !match ||
+      (!(config.allowP2P && isP2P) && !config.chats.includes(match[1]!))
+    )
       throw new HttpError(403, "Delivery target is outside the chat allowlist");
     const routeTarget = await this.store.channelRoutes.get("feishu", delivery.target);
     const messageId = routeTarget

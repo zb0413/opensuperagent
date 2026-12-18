@@ -148,6 +148,10 @@ it("uses the real Feishu SDK over WebSocket: durable ACK, concurrent deduplicati
     assert.equal((await h.app.store.triggers.listPending()).length, 0);
     assert.equal((await h.app.store.inbox.listPending("router")).length, 10);
     assert.equal(connection.snapshot().ignoredEvents, 1);
+    assert.match(
+      String(connection.snapshot().lastIgnoredReason),
+      /outside the allowlist/,
+    );
     assert.equal(
       await h.app.store.triggers.findByExternal("feishu", "denied-event"),
       null,
@@ -186,6 +190,120 @@ it("uses the real Feishu SDK over WebSocket: durable ACK, concurrent deduplicati
     );
     assert.equal(connection.snapshot().state, "disabled");
     assert.equal(connection.snapshot().receivedEvents, 31);
+  } finally {
+    connection.stop();
+    for (const socket of sockets.clients) socket.terminate();
+    await new Promise<void>((resolve) => sockets.close(() => resolve()));
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await h.close();
+  }
+});
+
+it("accepts private messages over the SDK long connection when enabled", async () => {
+  const h = await temporaryApp();
+  const appId = "cli_0123456789abcdef";
+  let port = 0;
+  const server = createServer(async (req, res) => {
+    assert.equal(req.url, "/callback/ws/endpoint");
+    const body = await jsonBody(req);
+    assert.equal(body.AppID, appId);
+    res.setHeader("Content-Type", "application/json");
+    res.end(
+      JSON.stringify({
+        code: 0,
+        data: {
+          URL: `ws://127.0.0.1:${port}/events?ticket=p2p-ws-ticket&device_id=test-device&service_id=1`,
+          ClientConfig: {
+            PingInterval: 60,
+            ReconnectCount: 1,
+            ReconnectInterval: 0.01,
+            ReconnectNonce: 0,
+          },
+        },
+      }),
+    );
+  });
+  const sockets = new WebSocketServer({ server });
+  const clients: WebSocket[] = [];
+  const acks: { id: string; code: number }[] = [];
+  sockets.on("connection", (socket) => {
+    clients.push(socket);
+    socket.on("message", (raw) => {
+      const frame = Frame.decode(raw as Buffer) as any;
+      if (frame.method !== 1) return;
+      const headers = Object.fromEntries(
+        frame.headers.map((x: any) => [x.key, x.value]),
+      );
+      const response = JSON.parse(Buffer.from(frame.payload).toString());
+      acks.push({ id: headers.message_id, code: response.code });
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  port = (server.address() as { port: number }).port;
+  const connection = new FeishuConnection(
+    h.app.settings,
+    h.app.adapters.feishu,
+    async (input) => {
+      await h.app.submitExternal(input);
+    },
+    h.app.events,
+  );
+  try {
+    await h.app.settings.saveAdapter("feishu", {
+      enabled: true,
+      receiveMode: "websocket",
+      appId,
+      appSecret: "p2p-secret",
+      chats: [],
+      actors: [],
+      allowP2P: true,
+      botOpenId: "ou_bot",
+      apiBaseUrl: `http://127.0.0.1:${port}/open-apis`,
+    });
+    connection.reconcile();
+    await eventually(() => connection.snapshot().state === "connected");
+    const event = {
+      schema: "2.0",
+      header: {
+        app_id: appId,
+        event_id: "p2p-event",
+        event_type: "im.message.receive_v1",
+      },
+      event: {
+        sender: { sender_id: { open_id: "ou_user" }, sender_type: "user" },
+        message: {
+          message_id: "om_p2p",
+          chat_id: "oc_private",
+          chat_type: "p2p",
+          message_type: "text",
+          content: JSON.stringify({ text: "hello from phone" }),
+        },
+      },
+    };
+    clients.at(-1)!.send(
+      Frame.encode({
+        SeqID: 1,
+        LogID: 1,
+        service: 1,
+        method: 1,
+        headers: Object.entries({
+          type: "event",
+          message_id: "p2p-ack",
+          sum: "1",
+          seq: "0",
+          trace_id: "p2p-trace",
+        }).map(([key, value]) => ({ key, value })),
+        payload: Buffer.from(JSON.stringify(event)),
+      }).finish(),
+    );
+    await eventually(() =>
+      acks.some((ack) => ack.id === "p2p-ack" && ack.code === 200),
+    );
+    assert.ok(
+      await h.app.store.triggers.findByExternal("feishu", "p2p-event"),
+      "private message must be persisted before the SDK acknowledgement",
+    );
+    assert.equal(connection.snapshot().receivedEvents, 1);
   } finally {
     connection.stop();
     for (const socket of sockets.clients) socket.terminate();

@@ -263,6 +263,8 @@ function AdapterView({
               <small>
                 {tr("adapter.receivedPrefix")} {connection.receivedEvents}{" "}
                 {tr("adapter.countEvents")}{" "}
+                {tr("adapter.ignoredPrefix")} {connection.ignoredEvents}{" "}
+                {tr("adapter.countEvents")}{" "}
                 {connection.lastEventAt
                   ? ` ${tr("adapter.lastEvent", {
                       v0: time(connection.lastEventAt),
@@ -273,6 +275,13 @@ function AdapterView({
                       v0: connection.reconnectAttempts,
                     })}`
                   : ""}
+              </small>
+            )}
+            {connection?.lastIgnoredReason && (
+              <small role="status">
+                {tr("adapter.lastIgnoredReason", {
+                  v0: connection.lastIgnoredReason,
+                })}
               </small>
             )}
             {connection?.lastError && (

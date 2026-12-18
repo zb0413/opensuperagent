@@ -1,5 +1,12 @@
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import {
+  existsSync,
+  lstatSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { runGit } from "../execution/git.js";
 import type { Task } from "../types.js";
 
@@ -35,6 +42,34 @@ export interface WorkspaceFileView {
   truncated: boolean;
   message: string | null;
 }
+
+export interface WorkspaceTreeNode {
+  /** Workspace-relative path using forward slashes ("" for the virtual root). */
+  path: string;
+  /** Display name of the file or directory. */
+  name: string;
+  type: "dir" | "file";
+  children: WorkspaceTreeNode[];
+}
+
+export interface WorkspaceTreeView {
+  taskId: string;
+  roots: WorkspaceTreeNode[];
+  truncated: boolean;
+  message: string | null;
+}
+
+/** Runtime/build directories that are never work products. */
+const TREE_SKIP_DIRS = new Set([
+  ".git",
+  "node_modules",
+  ".cache",
+  ".opensuperagent",
+  "coverage",
+  "dist",
+  "build",
+]);
+const MAX_TREE_FILES = 500;
 
 export class WorkspacePathError extends Error {
   constructor(message: string) {
@@ -104,7 +139,7 @@ function isGitWorktree(root: string): boolean {
 }
 
 function readChanges(root: string): WorkspaceChangeView[] {
-  const output = runGit(root, ["status", "--porcelain", "-z", "--untracked-files=normal"]);
+  const output = runGit(root, ["status", "--porcelain", "-z", "--untracked-files=all"]);
   const parts = output.split("\0").filter(Boolean);
   const changes: WorkspaceChangeView[] = [];
   for (let i = 0; i < parts.length; i += 1) {
@@ -182,6 +217,98 @@ export function workspaceSnapshot(task: Task): WorkspaceSnapshot {
       message: "git-error",
     };
   }
+}
+
+function treeNodeComparator(a: WorkspaceTreeNode, b: WorkspaceTreeNode): number {
+  if (a.type !== b.type) return a.type === "dir" ? -1 : 1;
+  return a.name.localeCompare(b.name);
+}
+
+export function workspaceTree(task: Task): WorkspaceTreeView {
+  const empty: WorkspaceTreeView = {
+    taskId: task.id,
+    roots: [],
+    truncated: false,
+    message: "missing",
+  };
+  if (!existsSync(task.workspacePath)) return empty;
+
+  let root: string;
+  try {
+    root = workspaceRoot(task);
+  } catch {
+    return empty;
+  }
+
+  const virtualRoot: WorkspaceTreeNode = {
+    path: "",
+    name: "",
+    type: "dir",
+    children: [],
+  };
+  let fileCount = 0;
+  let truncated = false;
+
+  const walk = (dir: string, parent: WorkspaceTreeNode): void => {
+    let entries: string[];
+    try {
+      entries = readdirSync(dir).sort();
+    } catch {
+      return;
+    }
+    for (const name of entries) {
+      if (fileCount >= MAX_TREE_FILES) {
+        truncated = true;
+        return;
+      }
+      const absolute = join(dir, name);
+      let stat;
+      try {
+        stat = lstatSync(absolute);
+      } catch {
+        continue;
+      }
+      if (stat.isSymbolicLink()) continue;
+      if (stat.isDirectory()) {
+        if (TREE_SKIP_DIRS.has(name) || name.startsWith(".")) continue;
+        const path = gitPath(root, absolute);
+        const node: WorkspaceTreeNode = {
+          path,
+          name,
+          type: "dir",
+          children: [],
+        };
+        parent.children.push(node);
+        walk(absolute, node);
+        continue;
+      }
+      if (!stat.isFile()) continue;
+      fileCount += 1;
+      parent.children.push({
+        path: gitPath(root, absolute),
+        name,
+        type: "file",
+        children: [],
+      });
+    }
+  };
+  walk(root, virtualRoot);
+
+  const pruneAndSort = (node: WorkspaceTreeNode): boolean => {
+    node.children = node.children.filter((child) =>
+      child.type === "file" || pruneAndSort(child),
+    );
+    node.children.sort(treeNodeComparator);
+    return node.children.length > 0;
+  };
+  pruneAndSort(virtualRoot);
+
+  return {
+    taskId: task.id,
+    roots: virtualRoot.children,
+    truncated,
+    message: null,
+  };
 }
 
 export function workspaceFile(

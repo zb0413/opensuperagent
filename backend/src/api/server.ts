@@ -11,7 +11,10 @@ import { parseListen } from "../config.js";
 import { newId } from "../ids.js";
 import { HttpError, readBody, parseBody } from "../channels/http.js";
 import type { FeishuCredentialOverride } from "../channels/adapters/feishu.js";
-import type { FeishuSetupCompleteInput } from "../channels/feishu-setup.js";
+import type {
+  FeishuConfigUpdateInput,
+  FeishuSetupCompleteInput,
+} from "../channels/feishu-setup.js";
 import { GoalWorkspaceError } from "../execution/goal-workspace.js";
 import { SettingsError } from "../settings/store.js";
 import { LlmClient } from "../llm/client.js";
@@ -31,6 +34,7 @@ import {
   WorkspacePathError,
   workspaceFile,
   workspaceSnapshot,
+  workspaceTree,
 } from "./workspace-view.js";
 import { logger } from "../logging/index.js";
 
@@ -196,6 +200,24 @@ export class ApiServer {
         return json(res, 200, this.app.feishuConnection.snapshot());
       }
       if (
+        req.method === "GET" &&
+        path === "/api/settings/adapters/feishu/details"
+      )
+        return json(res, 200, await this.app.feishuSetup.details());
+      if (
+        req.method === "POST" &&
+        path === "/api/settings/adapters/feishu/update"
+      ) {
+        const body = await readJson(req);
+        return json(
+          res,
+          200,
+          await this.app.feishuSetup.updateRules(
+            body as unknown as FeishuConfigUpdateInput,
+          ),
+        );
+      }
+      if (
         req.method === "POST" &&
         path === "/api/settings/adapters/feishu/setup"
       ) {
@@ -347,6 +369,14 @@ export class ApiServer {
         const task = await this.app.store.tasks.get(path.split("/")[3]!);
         if (!task) return json(res, 404, { error: "not found" });
         return json(res, 200, workspaceSnapshot(task));
+      }
+      if (
+        req.method === "GET" &&
+        path.match(/^\/api\/tasks\/[^/]+\/workspace\/tree$/)
+      ) {
+        const task = await this.app.store.tasks.get(path.split("/")[3]!);
+        if (!task) return json(res, 404, { error: "not found" });
+        return json(res, 200, workspaceTree(task));
       }
       if (
         req.method === "GET" &&
@@ -503,6 +533,17 @@ export class ApiServer {
         });
         void this.app.pump();
         return json(res, result.created ? 201 : 200, result);
+      }
+
+      if (
+        req.method === "POST" &&
+        path.match(/^\/api\/tasks\/[^/]+\/confirm$/)
+      ) {
+        const taskId = path.split("/")[3]!;
+        await readJson(req);
+        const task = await this.app.confirmTask(taskId);
+        void this.app.pump();
+        return json(res, 200, task);
       }
 
       if (

@@ -331,6 +331,12 @@ export class WorkerLoop {
       );
 
     const externalId = `worker-result:${run.id}:${attempt}`;
+    const agentType = resolveAgentType(task.definition, this.defaultAgentType);
+    const followupPrompt = buildResultFollowupPrompt(
+      agentType,
+      attempt,
+      MAX_RESULT_FOLLOWUPS,
+    );
     await this.store.transaction(async () => {
       const trigger =
         (await this.store.triggers.findByExternal("system", externalId)) ??
@@ -340,7 +346,7 @@ export class WorkerLoop {
           threadId: null,
           actorId: "system",
           payloadRef: `run:${run.id}`,
-          preview: `Your previous Run ended without submitting a Task result. This is automatic follow-up ${attempt}/${MAX_RESULT_FOLLOWUPS}. Continue the original goal using the existing workspace and conversation; do not repeat completed side effects. If the work is finished, call the cli tool now with _submit_result --outcome completed --notice 'Short user-facing outcome' --summary 'Your full findings and evidence'. A prose answer alone does not finish the Task. Use needs_input only if you need a specific answer from the user, and include the question in notice and summary. Use failed if you cannot proceed. ${QUESTION_HINT} Reply in the user's language.`,
+          preview: followupPrompt,
           status: "routed",
         }));
       await this.store.inbox.insertOrGet({ target: taskId, triggerId: trigger.id });
@@ -386,6 +392,19 @@ function orderInbox(items: InboxItem[]): InboxItem[] {
   return [...steer, ...rest];
 }
 
+export function buildResultFollowupPrompt(
+  agentType: AgentType,
+  attempt: number,
+  max: number,
+): string {
+  const prefix = `Your previous Run ended without submitting a Task result. This is automatic follow-up ${attempt}/${max}. Continue the original goal using the existing workspace and conversation; do not repeat completed side effects.`;
+  const submit =
+    agentType === "pi"
+      ? `If the work is finished, call the _submit_result tool now with a JSON object whose fields are at the top level, for example {"outcome":"completed","notice":"Short user-facing outcome","summary":"Your full findings and evidence"} (add "handoff" when routing the next stage). Do not wrap the JSON in an "arguments" field and do not invoke _submit_result as a shell/CLI command.`
+      : `If the work is finished, call the cli tool now with _submit_result --outcome completed --notice 'Short user-facing outcome' --summary 'Your full findings and evidence'.`;
+  return `${prefix} ${submit} A prose answer alone does not finish the Task. Use needs_input only if you need a specific answer from the user, and include the question in notice and summary. Use failed if you cannot proceed. ${QUESTION_HINT} Reply in the user's language.`;
+}
+
 function buildWorkerPrompt(
   systemPrompt: string,
   skills: string[],
@@ -400,7 +419,7 @@ function buildWorkerPrompt(
         : `\n\nAvailable skills (use _skill through cli, or read the snapshot files listed by Pizza):\n${skills.map((s) => `- ${s}`).join("\n")}`;
   const toolInterface =
     agentType === "pi"
-      ? `Tool interface: use Pi tools (read/write/edit and, when authorized, bash/powershell). File and shell operations run inside an AgentOS VM; prefer relative paths under the workspace (mounted at /workspace). Available skills are listed in the system prompt and mounted read-only at /skills. Submit the final result with the _submit_result tool: pass a JSON object with outcome (completed/failed/needs_input), notice and summary. A prose answer does not finish the Task: call _submit_result before ending your turn. Use needs_input only for a concrete question that requires a user answer. ${QUESTION_HINT}`
+      ? `Tool interface: use Pi tools (read/write/edit and, when authorized, bash/powershell). File and shell operations run inside an AgentOS VM; prefer relative paths under the workspace (mounted at /workspace). Available skills are listed in the system prompt and mounted read-only at /skills. Submit the final result with the _submit_result tool: pass a JSON object whose fields are the tool's top-level arguments — outcome (completed/failed/needs_input), notice, and summary, plus optional artifacts, artifactTypes, questions, and handoff when needed. Do not wrap the JSON in an "arguments" field, and do not invoke _submit_result as a shell/CLI command. A prose answer does not finish the Task: call _submit_result before ending your turn. Use needs_input only for a concrete question that requires a user answer. ${QUESTION_HINT}`
       : `Tool interface: the only model tool is Pizza native cli. Use _read/_write/_edit for file operations, _skill list/load/read for skills, and authorized shell commands for execution. File and shell operations run inside an AgentOS VM; prefer relative paths under the workspace (mounted at /workspace), and skills are mounted read-only at /skills. cli.timeout is in milliseconds and commands wait for completion. Submit results with _submit_result --outcome completed --notice TEXT --summary TEXT; choose failed or needs_input when appropriate. A prose answer does not finish the Task: invoke _submit_result through cli before ending your turn. Use needs_input only for a concrete question that requires a user answer. ${QUESTION_HINT} Quote text values. Run _submit_result --help for JSON/heredoc input. It is always available.`;
   const mcpLines = mcpTools.length
     ? `\n\nAvailable MCP tools (call directly by name with a JSON object of arguments):\n${mcpTools.map((tool) => `- ${tool.exposedName} (MCP server ${tool.server}): ${tool.description ?? tool.name}`).join("\n")}`

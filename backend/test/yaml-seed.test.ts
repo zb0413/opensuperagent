@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { importSeed, importSkillDir, parseDefinitionFile, parseSkillFrontmatter } from "../src/catalog/index.js";
 import { temporaryStore } from "./helpers/harness.js";
 
@@ -226,6 +226,25 @@ describe("YAML seed configuration", () => {
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("ships plan as a decomposition-only worker and records triage completion duties", async () => {
+    const h = await temporaryStore();
+    try {
+      await importSeed(h.store, resolve("teams/developer"));
+      const plan = (await h.store.catalog.getDefinition("plan"))!;
+      assert.deepEqual(plan.tools, ["_read", "_write", "_skill"]);
+      assert.equal(plan.cli?.allowShell, false);
+      assert.deepEqual(plan.skills, ["development-task-breakdown"]);
+      assert.equal(plan.tools.includes("_edit"), false);
+      const triage = (await h.store.catalog.getDefinition("dev-triage"))!;
+      assert.match(triage.systemPrompt, /判断整体任务是否结束/);
+      assert.match(triage.systemPrompt, /worker_completion/);
+      const skill = await h.store.catalog.getSkillFiles("development-task-breakdown");
+      assert.ok(skill.some((file) => /只做拆解|only decomposes/.test(file.content.toString("utf8"))));
+    } finally {
+      await h.close();
     }
   });
 });

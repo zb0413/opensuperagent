@@ -1,12 +1,30 @@
-import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { McpServerSpec, McpTransport, WorkerDefinitionSpec } from "../types.js";
 import {
   buildMcpToolDescriptors,
   parseMcpToolName,
   type McpToolDescriptor,
+  type RawMcpTool,
 } from "./tool-bridge.js";
+import { StatelessHttpMcpClient } from "./stateless-http-client.js";
 import { logger } from "../logging/index.js";
+
+/** Minimal surface shared by legacy SDK clients and the stateless HTTP client. */
+export interface McpToolClient {
+  listTools(): Promise<{ tools: RawMcpTool[] }>;
+  callTool(params: {
+    name: string;
+    arguments?: Record<string, unknown>;
+  }): Promise<McpToolCallResult>;
+  close(): Promise<void>;
+}
+
+export interface McpToolCallResult {
+  content?: unknown;
+  structuredContent?: unknown;
+  isError?: boolean;
+  [key: string]: unknown;
+}
 
 export interface McpLogger {
   warn(message: string): void;
@@ -69,7 +87,7 @@ export interface McpServerView {
 
 interface Connection {
   spec: McpServerSpec;
-  client?: Client;
+  client?: McpToolClient;
   tools: McpToolDescriptor[];
   status: "connected" | "failed";
   error?: string;
@@ -181,12 +199,60 @@ export class McpClientManager {
   }
 
   private async connect(spec: McpServerSpec): Promise<Connection> {
+    if (spec.transport.type !== "http") {
+      return this.connectLegacy(spec);
+    }
+    // HTTP endpoints may speak either the legacy handshake protocol or the
+    // stateless 2026-07-28 protocol; fall back to the stateless client when
+    // the SDK's initialize flow is rejected.
+    try {
+      return await this.connectLegacy(spec);
+    } catch (legacyError) {
+      try {
+        return await this.connectStateless(spec);
+      } catch {
+        throw legacyError;
+      }
+    }
+  }
+
+  private async connectLegacy(spec: McpServerSpec): Promise<Connection> {
     const sdk = await loadSdk();
     const client = new sdk.Client(
       { name: "opensuperagent", version: "0.1.1" },
       { capabilities: {} },
     );
+    const toolClient: McpToolClient = {
+      listTools: async () => {
+        const listed = await client.listTools();
+        return { tools: listed.tools ?? [] };
+      },
+      callTool: (params) => client.callTool(params),
+      close: () => client.close(),
+    };
     await client.connect(createTransport(sdk, spec));
+    try {
+      const listed = await toolClient.listTools();
+      return {
+        spec,
+        client: toolClient,
+        tools: buildMcpToolDescriptors(spec.name, listed.tools ?? []),
+        status: "connected",
+      };
+    } catch (error) {
+      await client.close().catch(() => undefined);
+      throw error;
+    }
+  }
+
+  private async connectStateless(spec: McpServerSpec): Promise<Connection> {
+    if (spec.transport.type !== "http") {
+      throw new Error("Stateless MCP transport is only supported for HTTP");
+    }
+    const client = new StatelessHttpMcpClient(new URL(spec.transport.url), {
+      headers: spec.transport.headers,
+      clientInfo: { name: "opensuperagent", version: "0.1.1" },
+    });
     try {
       const listed = await client.listTools();
       return {
@@ -269,7 +335,7 @@ export class McpClientManager {
   async close(): Promise<void> {
     const clients = [...this.connections.values()]
       .map((connection) => connection.client)
-      .filter((client): client is Client => !!client);
+      .filter((client): client is McpToolClient => !!client);
     this.connections.clear();
     await Promise.allSettled(clients.map((client) => client.close()));
   }

@@ -192,4 +192,158 @@ describe("Pi agent type", () => {
       await h.close();
     }
   });
+
+  it("describes _submit_result as a flat top-level JSON tool", async () => {
+    const h = await piHarness();
+    try {
+      const id = await h.task();
+      await h.app.workerLoop.tick(id);
+      const submitTool = h.requests[0].tools.find(
+        (tool: any) => tool.function?.name === "_submit_result",
+      );
+      assert.ok(submitTool, "expected _submit_result in Pi tools");
+      assert.match(submitTool.function.description, /top-level arguments/);
+      assert.match(submitTool.function.description, /"arguments"/);
+      assert.ok(
+        !Object.hasOwn(
+          submitTool.function.parameters?.properties ?? {},
+          "arguments",
+        ),
+      );
+      assert.match(
+        JSON.stringify(h.requests[0].messages),
+        /Do not wrap the JSON in an "arguments" field/,
+      );
+      assert.match(
+        JSON.stringify(h.requests[0].messages),
+        /do not invoke _submit_result as a shell\/CLI command/,
+      );
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("rejects wrapped arguments and recovers when retried with top-level fields", async () => {
+    const h = await piHarness(undefined, (_body, index) => {
+      if (index === 0)
+        return {
+          calls: [
+            {
+              name: "_submit_result",
+              args: {
+                arguments: JSON.stringify({
+                  outcome: "completed",
+                  notice: "Pi done",
+                  summary: "Pi verification",
+                }),
+              },
+              id: "call-pi-wrap",
+            },
+          ],
+        };
+      if (index === 1)
+        return {
+          calls: [
+            {
+              name: "_submit_result",
+              args: {
+                outcome: "completed",
+                notice: "Pi done",
+                summary: "Pi verification",
+              },
+              id: "call-pi-flat",
+            },
+          ],
+        };
+      return { text: "Done" };
+    });
+    try {
+      const id = await h.task();
+      await h.app.workerLoop.tick(id);
+      assert.equal(h.requests.length, 2);
+      assert.match(
+        JSON.stringify(h.requests[1].messages),
+        /Do not wrap the JSON in an "arguments" field/,
+      );
+      assert.match(JSON.stringify(h.requests[1].messages), /top-level/);
+      const events = await h.app.events.list(id);
+      assert.ok(
+        events.some(
+          (event) =>
+            event.kind === "tool_result" &&
+            (event.payload as { isError?: boolean } | undefined)?.isError === true,
+        ),
+        "expected the wrapped call to be reported as an error",
+      );
+      assert.ok(
+        events.some(
+          (event) =>
+            event.kind === "tool_result" &&
+            (event.payload as { isError?: boolean } | undefined)?.isError === false &&
+            event.summary.includes("_submit_result"),
+        ),
+        "expected the flat retry to succeed",
+      );
+      const task = (await h.app.store.tasks.get(id))!;
+      assert.equal(task.status, "completed");
+      assert.equal(task.result?.summary, "Pi verification");
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("auto-triggers a Pi-specific follow-up after a run ends without a result", async () => {
+    const h = await piHarness(undefined, (_body, index) =>
+      index === 0
+        ? { text: "The analysis is ready." }
+        : {
+            calls: [
+              {
+                name: "_submit_result",
+                args: {
+                  outcome: "completed",
+                  notice: "Pi done",
+                  summary: "Pi verification",
+                },
+                id: `call-pi-${index}`,
+              },
+            ],
+          },
+    );
+    try {
+      const id = await h.task();
+      await h.app.workerLoop.tick(id);
+      assert.equal((await h.app.store.tasks.get(id))!.status, "active");
+      const pending = await h.app.store.inbox.listPending(id);
+      assert.equal(pending.length, 1);
+      const trigger = (await h.app.store.triggers.get(pending[0]!.triggerId))!;
+      assert.match(trigger.preview, /call the _submit_result tool/);
+      assert.match(trigger.preview, /Do not wrap the JSON in an "arguments" field/);
+      assert.doesNotMatch(trigger.preview, /call the cli tool/);
+      await h.app.workerLoop.tick(id);
+      assert.equal((await h.app.store.tasks.get(id))!.status, "completed");
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("caps automatic Pi result follow-ups after two reminders", async () => {
+    const h = await piHarness(undefined, () => ({
+      text: "Working, no result yet.",
+    }));
+    try {
+      const id = await h.task();
+      await h.app.workerLoop.tick(id);
+      assert.equal((await h.app.store.tasks.get(id))!.status, "active");
+      await h.app.workerLoop.tick(id);
+      assert.equal((await h.app.store.tasks.get(id))!.status, "active");
+      await h.app.workerLoop.tick(id);
+      const task = (await h.app.store.tasks.get(id))!;
+      assert.equal(task.status, "failed");
+      assert.match(task.result!.summary, /未提交任务结果/);
+      assert.equal(await h.app.workerLoop.tick(id), false);
+    } finally {
+      await h.close();
+    }
+  });
 });

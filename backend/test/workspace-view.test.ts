@@ -10,6 +10,7 @@ import {
   WorkspacePathError,
   workspaceFile,
   workspaceSnapshot,
+  workspaceTree,
 } from "../src/api/workspace-view.js";
 
 function taskAt(workspacePath: string, artifacts: string[] = []): Task {
@@ -94,6 +95,34 @@ it("lists git changes and reads diffs or untracked content", () => {
   });
 });
 
+it("expands untracked directories into individual files", () => {
+  withTempDir((dir) => {
+    git(dir, ["init", "-q"]);
+    git(dir, ["config", "user.email", "test@example.com"]);
+    git(dir, ["config", "user.name", "Test"]);
+    writeFileSync(join(dir, "tracked.txt"), "before\n");
+    git(dir, ["add", "tracked.txt"]);
+    git(dir, ["commit", "-qm", "initial"]);
+
+    mkdirSync(join(dir, "doc"));
+    writeFileSync(join(dir, "doc", "requirements.md"), "# requirements\n");
+
+    const task = taskAt(dir);
+    const snapshot = workspaceSnapshot(task);
+    assert.equal(snapshot.mode, "git");
+    assert.ok(
+      snapshot.changes.some(
+        (c) => c.path === "doc/requirements.md" && c.isUntracked,
+      ),
+    );
+    assert.ok(!snapshot.changes.some((c) => c.path === "doc"));
+
+    const file = workspaceFile(task, "doc/requirements.md", "change", "??");
+    assert.equal(file.message, null);
+    assert.equal(file.content, "# requirements\n");
+  });
+});
+
 it("returns a diff for deleted tracked files", () => {
   withTempDir((dir) => {
     git(dir, ["init", "-q"]);
@@ -133,5 +162,51 @@ it("truncates large file contents", () => {
     assert.equal(file.truncated, true);
     assert.equal(file.content.length, MAX_FILE_BYTES);
     assert.equal(file.message, null);
+  });
+});
+
+it("builds a workspace file tree with nested directories", () => {
+  withTempDir((dir) => {
+    mkdirSync(join(dir, "doc"));
+    writeFileSync(join(dir, "doc", "requirements.md"), "# requirements\n");
+    mkdirSync(join(dir, "src", "nested"), { recursive: true });
+    writeFileSync(join(dir, "src", "nested", "code.ts"), "export {};\n");
+    writeFileSync(join(dir, "README.md"), "# readme\n");
+    mkdirSync(join(dir, "node_modules", "pkg"), { recursive: true });
+    writeFileSync(join(dir, "node_modules", "pkg", "index.js"), "module.exports = {};\n");
+    mkdirSync(join(dir, ".git"));
+    writeFileSync(join(dir, ".git", "config"), "[core]\n");
+    mkdirSync(join(dir, "empty"));
+    mkdirSync(join(dir, ".hidden"));
+    writeFileSync(join(dir, ".hidden", "secret.txt"), "secret\n");
+
+    const tree = workspaceTree(taskAt(dir));
+    assert.equal(tree.message, null);
+    assert.equal(tree.taskId, "task_test");
+    assert.deepEqual(
+      tree.roots.map((node) => node.path),
+      ["doc", "src", "README.md"],
+    );
+    const doc = tree.roots.find((node) => node.path === "doc");
+    assert.deepEqual(doc?.children.map((node) => node.path), [
+      "doc/requirements.md",
+    ]);
+    const src = tree.roots.find((node) => node.path === "src");
+    assert.deepEqual(src?.children.map((node) => node.path), ["src/nested"]);
+    assert.deepEqual(src?.children[0]?.children.map((node) => node.path), [
+      "src/nested/code.ts",
+    ]);
+    assert.ok(!tree.roots.some((node) => node.path === "node_modules"));
+    assert.ok(!tree.roots.some((node) => node.path === ".git"));
+    assert.ok(!tree.roots.some((node) => node.path === ".hidden"));
+    assert.ok(!tree.roots.some((node) => node.path === "empty"));
+  });
+});
+
+it("reports a missing workspace for the file tree", () => {
+  withTempDir((dir) => {
+    const tree = workspaceTree(taskAt(join(dir, "not-there")));
+    assert.equal(tree.message, "missing");
+    assert.deepEqual(tree.roots, []);
   });
 });

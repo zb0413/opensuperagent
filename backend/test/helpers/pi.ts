@@ -5,14 +5,39 @@ import { App } from "../../src/app.js";
 import { loadConfig } from "../../src/config.js";
 import { importSeed } from "../../src/catalog/index.js";
 import { FIXTURE_WORKS, httpServer, setFixtureTeams } from "./harness.js";
+import { streamReply, type Reply } from "./pizza.js";
 
 process.env.OPENSUPERAGENT_AGENTOS_TEST_MODE = "1";
 
 const TOOL_RESULT = "_submit_result";
 
+function defaultPiReply(body: any): Reply {
+  const wantTool = !body.messages?.some(
+    (m: any) =>
+      Array.isArray(m.tool_calls) &&
+      m.tool_calls.some((call: any) => call.function?.name === TOOL_RESULT),
+  );
+  return wantTool
+    ? {
+        calls: [
+          {
+            name: TOOL_RESULT,
+            args: {
+              outcome: "completed",
+              notice: "Pi done",
+              summary: "Pi verification",
+            },
+            id: "call-pi-1",
+          },
+        ],
+      }
+    : { text: "Done" };
+}
+
 /** Minimal OpenAI-compatible mock for Pi SDK tool calls. */
 export async function piHarness(
   configure?: (config: import("../../src/config.js").AppConfig) => void,
+  respond?: (body: any, requestIndex: number) => Reply | Promise<Reply>,
 ) {
   const requests: any[] = [];
   const remote = await httpServer(async (req, res) => {
@@ -20,61 +45,10 @@ export async function piHarness(
     for await (const chunk of req) chunks.push(Buffer.from(chunk));
     const body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
     requests.push(body);
-    const wantTool = !body.messages?.some(
-      (m: any) =>
-        Array.isArray(m.tool_calls) &&
-        m.tool_calls.some((call: any) => call.function?.name === TOOL_RESULT),
-    );
-    const toolCall = {
-      index: 0,
-      id: "call-pi-1",
-      type: "function",
-      function: {
-        name: TOOL_RESULT,
-        arguments: JSON.stringify({
-          outcome: "completed",
-          notice: "Pi done",
-          summary: "Pi verification",
-        }),
-      },
-    };
-    const chunksOut = [
-      {
-        id: "pi",
-        object: "chat.completion.chunk",
-        created: 1,
-        model: "fixture",
-        choices: [
-          {
-            index: 0,
-            delta: wantTool
-              ? { role: "assistant", tool_calls: [toolCall] }
-              : { role: "assistant", content: "Done" },
-            finish_reason: null,
-          },
-        ],
-      },
-      {
-        id: "pi",
-        object: "chat.completion.chunk",
-        created: 1,
-        model: "fixture",
-        choices: [
-          {
-            index: 0,
-            delta: {},
-            finish_reason: wantTool ? "tool_calls" : "stop",
-          },
-        ],
-      },
-    ];
-    res.writeHead(200, {
-      "Content-Type": "text/event-stream",
-      "Cache-Control": "no-cache",
-    });
-    for (const chunk of chunksOut)
-      res.write(`data: ${JSON.stringify(chunk)}\n\n`);
-    res.end("data: [DONE]\n\n");
+    const reply = respond
+      ? await respond(body, requests.length - 1)
+      : defaultPiReply(body);
+    streamReply(res, reply);
   });
 
   const dir = mkdtempSync(join(tmpdir(), "osa-pi-test-"));

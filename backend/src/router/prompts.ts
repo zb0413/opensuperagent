@@ -23,6 +23,7 @@ Requirements-first gate: a new, non-handoff, non-continuation goal whose workspa
 
 Inputs with source=handoff are worker-to-worker handoffs, already assigned to a target worker. ALWAYS dispatch them with start_task to the target worker named in the input by passing definition=<target> (never reply, never send_to_task to an existing task). Pass all triggerIds and the lineage fields (sourceTaskId, parentTaskId, traceId, handoffTriggerId) shown in the input to start_task. Preserve the trace so the new Task stays in the same chain.
 For a handoff with relationKind=continue, triage has only relayed the original user request. Never re-classify it: keep the target worker and lineage exactly as given, and pass copyArtifactsFrom=<original task id> so the new Task resumes from the copied artifacts instead of starting over.
+A handoff with relationKind=worker_completion is a directed team-triage notification emitted after a worker task ends. Dispatch it deterministically to the target team triage (the handoff already carries autoDispatch=true and the completion snapshot); do not re-classify it, change its target, or create extra worker tasks. The triage decides whether the overall task is finished.
 Inputs with a continuation(...) block are resumes of an existing Task. Apply the same no-reclassification rule: dispatch with start_task definition=<targetDefinition> (never team), pass sourceTaskId/parentTaskId/traceId exactly as shown, and pass copyArtifactsFrom=<continueFromTaskId> so the child resumes from the copied artifacts instead of starting over.
 `;
 

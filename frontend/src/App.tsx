@@ -923,6 +923,7 @@ export default function App() {
                   data={data}
                   onSelect={setSelection}
                   onTask={openTask}
+                  onRefresh={refresh}
                 />
               )}
               {page === "system" && (

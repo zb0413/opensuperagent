@@ -17,8 +17,17 @@ export {
   type McpConnectionStatus,
   type McpLogger,
   type McpServerView,
+  type McpToolCallResult,
+  type McpToolClient,
   type McpTransportView,
 } from "./client-manager.js";
+export {
+  MCP_STATELESS_PROTOCOL_VERSION,
+  McpHttpError,
+  StatelessHttpMcpClient,
+  type StatelessHttpClientOptions,
+  type StatelessToolCallResult,
+} from "./stateless-http-client.js";
 export {
   MCP_TOOL_PREFIX,
   buildMcpToolDescriptors,

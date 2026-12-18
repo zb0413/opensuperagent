@@ -322,11 +322,19 @@ export function WaitingTasksPage({
 
   async function submitHandoff() {
     const team = handoffTeams.find((candidate) => candidate.teamId === handoffTeamId);
-    if (!activeId || !team || handoffSubmitting) return;
+    const taskId = activeId;
+    const deferred = selected?.result?.handoff;
+    if (!taskId || !team || handoffSubmitting) return;
     setHandoffSubmitting(true);
     try {
-      await api.handoff(activeId);
-      await api.handoff(activeId, { targetDefinition: team.definitionId });
+      await api.confirmTask(taskId);
+      await api.handoff(taskId, {
+        targetDefinition: team.definitionId,
+        ...(deferred?.objective ? { objective: deferred.objective } : {}),
+        ...(typeof deferred?.artifactIndex === "number"
+          ? { artifactIndex: deferred.artifactIndex }
+          : {}),
+      });
       notify(tr("waiting.handoffSubmitted", { v0: team.teamId }));
       setHandoffOpen(false);
       await refresh();
@@ -688,6 +696,7 @@ export function WaitingTasksPage({
           <aside className="aichat-panel aichat-results">
             <WorkspaceFileList
               files={workspace.files}
+              tree={workspace.tree}
               tab={workspace.tab}
               selectedFile={workspace.selectedFile}
               loading={workspace.loading}

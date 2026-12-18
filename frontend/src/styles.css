@@ -1757,7 +1757,17 @@ dd {
 .connection-card.available {
   border-color: #c5d6b6;
 }
-.connection-card > div:first-child {
+.connection-card-main {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.connection-card-main > div:first-child {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1768,11 +1778,20 @@ dd {
   font-weight: 550;
   margin: 17px 0 7px;
 }
-.connection-card > p {
+.connection-card-main > p {
   color: #6e7366;
   font-size: 10px;
   line-height: 1.8;
   min-height: 28px;
+}
+.connection-card-actions {
+  display: flex;
+  gap: 7px;
+  padding: 0 18px 14px;
+}
+.connection-card-actions button {
+  flex: 1;
+  justify-content: center;
 }
 .connection-status {
   display: flex;
@@ -2984,7 +3003,10 @@ dd {
   .connection-card {
     padding: 15px 13px 0;
   }
-  .connection-card > p {
+  .connection-card-actions {
+    padding: 0 13px 12px;
+  }
+  .connection-card-main > p {
     font-size: 9px;
   }
   .connection-status {
@@ -3144,7 +3166,7 @@ dd {
 }
 .worker-card > p,
 .skill-main p,
-.connection-card > p,
+.connection-card-main > p,
 .message-body > p {
   font-size: 12px;
 }
@@ -3191,7 +3213,7 @@ dd {
   }
   .worker-card > p,
   .skill-main p,
-  .connection-card > p,
+  .connection-card-main > p,
   .message-body > p {
     font-size: 11px;
   }
@@ -3658,7 +3680,8 @@ dd {
 }
 .feishu-setup-head span,
 .feishu-setup > small,
-.feishu-setup-step p {
+.feishu-setup-step p,
+.feishu-setup-hint {
   display: block;
   font-size: 11px;
   line-height: 1.8;
@@ -3759,6 +3782,134 @@ dd {
   gap: 9px;
   flex-wrap: wrap;
   margin-top: 13px;
+}
+.feishu-detail {
+  display: grid;
+  gap: 18px;
+}
+.feishu-detail-section {
+  border: 1px solid #e4eada;
+  border-radius: 9px;
+  background: #fdfbf7;
+  padding: 16px 18px;
+}
+.feishu-detail-section > h3 {
+  font-size: 13px;
+  font-weight: 600;
+  color: #35473a;
+  margin-bottom: 12px;
+}
+.feishu-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 18px;
+}
+.feishu-detail-field {
+  min-width: 0;
+}
+.feishu-detail-field dt {
+  font-size: 11px;
+  color: #71836a;
+  margin-bottom: 4px;
+}
+.feishu-detail-field dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.feishu-detail-field code {
+  font-size: 11px;
+  color: #3e4c40;
+}
+.feishu-detail-muted,
+.feishu-detail-note,
+.feishu-detail-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: #71836a;
+  margin-top: 10px;
+}
+.feishu-detail-warning {
+  color: #a8452f;
+  background: #fdf1ec;
+  border: 1px solid #f3d9cd;
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+.feishu-detail-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid #e8eddd;
+}
+.feishu-detail-form .feishu-setup-field small {
+  display: block;
+  font-size: 10px;
+  color: #8a9b7c;
+  margin-top: 4px;
+}
+.feishu-detail-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+  color: #46584a;
+}
+.feishu-detail-check input {
+  accent-color: #bd7954;
+}
+.feishu-detail-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.feishu-detail-collapse {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: #35473a;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+.feishu-detail-caret {
+  transition: transform 160ms ease;
+}
+.feishu-detail-caret.open {
+  transform: rotate(180deg);
+}
+.feishu-detail-section .feishu-setup {
+  margin-top: 13px;
+  margin-bottom: 0;
+}
+.feishu-detail-chats b {
+  display: block;
+  font-size: 11px;
+  color: #46584a;
+  margin: 12px 0 6px;
+}
+.feishu-detail-chats p {
+  font-size: 11px;
+  color: #71836a;
+  line-height: 1.8;
+}
+.feishu-detail-chats code {
+  color: #8a9b7c;
+  font-size: 10px;
+}
+@media (max-width: 640px) {
+  .feishu-detail-grid {
+    grid-template-columns: 1fr;
+  }
+  .feishu-detail-section {
+    padding: 13px 14px;
+  }
 }
 .settings-form .enable-adapter {
   flex-direction: row;
@@ -4067,10 +4218,14 @@ dd {
   scrollbar-width: thin;
   scrollbar-color: #d9c0ac transparent;
 }
+.aichat-session-list {
+  overflow-x: hidden;
+}
 .aichat-session {
   display: grid;
   gap: 7px;
   width: calc(100% - 16px);
+  min-width: 0;
   margin: 4px 8px;
   padding: 11px 12px;
   text-align: left;
@@ -4094,13 +4249,16 @@ dd {
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
 }
 .aichat-session-top strong {
+  min-width: 0;
   color: #272c29;
   font-size: 12px;
   font-weight: 600;
   line-height: 1.45;
   overflow: hidden;
+  overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -4113,8 +4271,14 @@ dd {
   display: flex;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
   color: #7a817d;
   font-size: 10px;
+  overflow: hidden;
+}
+.aichat-session-meta > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .aichat-thread-head {
   display: flex;
@@ -4400,6 +4564,51 @@ dd {
 }
 .aichat-file-status {
   color: #90684f !important;
+}
+.aichat-workspace-tree {
+  padding: 2px 0;
+}
+.aichat-tree-branch > summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 9px;
+  border-radius: 6px;
+  color: #6d6f68;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+  transition: background 160ms ease, color 160ms ease;
+}
+.aichat-tree-branch > summary::-webkit-details-marker {
+  display: none;
+}
+.aichat-tree-branch > summary:hover {
+  background: #faf6f2;
+  color: #2f6f5e;
+}
+.aichat-tree-branch > summary > svg:first-child {
+  flex: none;
+  transition: transform 160ms ease;
+}
+.aichat-tree-branch[open] > summary > svg:first-child {
+  transform: rotate(90deg);
+}
+.aichat-tree-branch > summary > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aichat-tree-nested {
+  border-left: 1px solid #eef0ea;
+  margin-left: 19px;
+}
+.aichat-tree-file {
+  font-size: 11px;
 }
 .aichat-file-preview {
   flex: 1;
@@ -4755,8 +4964,10 @@ dd {
   margin-top: 0;
 }
 .waiting-session-question {
+  min-width: 0;
   display: -webkit-box;
   overflow: hidden;
+  overflow-wrap: anywhere;
   color: #906851;
   font-size: 10px;
   line-height: 1.5;

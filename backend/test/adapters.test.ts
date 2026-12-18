@@ -77,7 +77,13 @@ function github(
     },
   };
 }
-function feishu(id: string, root: string, chatType = "group") {
+function feishu(
+  id: string,
+  root: string,
+  chatType = "group",
+  chatId = "oc_test",
+  actor = "ou_user",
+) {
   const body = {
     schema: "2.0",
     header: {
@@ -90,7 +96,7 @@ function feishu(id: string, root: string, chatType = "group") {
     },
     event: {
       sender: {
-        sender_id: { open_id: "ou_user", user_id: "user_1" },
+        sender_id: { open_id: actor, user_id: "user_1" },
         sender_type: "user",
         tenant_key: "tenant_test",
       },
@@ -98,7 +104,7 @@ function feishu(id: string, root: string, chatType = "group") {
         message_id: "om_" + id,
         root_id: chatType === "p2p" ? undefined : root,
         parent_id: chatType === "p2p" ? undefined : root,
-        chat_id: "oc_test",
+        chat_id: chatId,
         chat_type: chatType,
         message_type: "text",
         content: JSON.stringify({ text: "@_user_1 璇锋鏌ュ苟鍙戞秷鎭?" + id }),
@@ -379,6 +385,171 @@ describe("native adapters over HTTP", () => {
       if ("source" in a && "source" in b) assert.equal(a.threadId, b.threadId);
     } finally {
       await h.close();
+    }
+  });
+  it("accepts direct messages when allowP2P is enabled and keeps actor guardrails", async () => {
+    const h = await temporaryApp();
+    await h.app.settings.saveAdapter("feishu", {
+      enabled: true,
+      receiveMode: "webhook",
+      appId: "cli_test",
+      appSecret: "feishu-app-secret",
+      verificationToken: "verification-test",
+      encryptKey: "feishu-encrypt-test",
+      chats: [],
+      actors: [],
+      botOpenId: "ou_bot",
+      allowP2P: true,
+      apiBaseUrl: "http://127.0.0.1:1/open-apis",
+    });
+    await h.api.start();
+    const receive = (event: ReturnType<typeof feishu>) =>
+      h.app.adapters.feishu.receive(
+        Buffer.from(event.raw),
+        Object.fromEntries(
+          Object.entries(event.headers).map(([k, v]) => [k.toLowerCase(), v]),
+        ),
+      );
+    try {
+      const input = await receive(
+        feishu("p2p-allowed", "unused", "p2p", "oc_private"),
+      );
+      assert.ok("source" in input);
+      if ("source" in input) {
+        assert.equal(input.source, "feishu");
+        assert.equal(input.threadId, "feishu:oc_private:p2p");
+      }
+      await h.app.settings.saveAdapter("feishu", { actors: ["ou_user"] });
+      await assert.rejects(
+        () =>
+          receive(
+            feishu(
+              "p2p-outsider",
+              "unused",
+              "p2p",
+              "oc_private",
+              "ou_intruder",
+            ),
+          ),
+        /Actor is outside the allowlist/,
+      );
+      await h.app.settings.saveAdapter("feishu", {
+        allowP2P: false,
+        actors: [],
+      });
+      assert.equal(
+        (
+          await post(
+            h.api.url,
+            feishu("p2p-denied", "unused", "p2p", "oc_private"),
+          )
+        ).status,
+        403,
+      );
+    } finally {
+      await h.close();
+    }
+  });
+  it("delivers replies to private chats when direct messages are enabled", async () => {
+    const replies: string[] = [];
+    const remote = await httpServer(async (req, res) => {
+      res.setHeader("Content-Type", "application/json");
+      if (req.url?.includes("tenant_access_token")) {
+        res.end(
+          JSON.stringify({
+            code: 0,
+            tenant_access_token: "tenant-token",
+            expire: 7200,
+          }),
+        );
+        return;
+      }
+      replies.push(String(req.url));
+      res.end(JSON.stringify({ code: 0, data: { message_id: "om_reply" } }));
+    });
+    const h = await temporaryApp();
+    await h.app.settings.saveAdapter("feishu", {
+      enabled: true,
+      receiveMode: "webhook",
+      appId: "cli_test",
+      appSecret: "feishu-app-secret",
+      verificationToken: "verification-test",
+      encryptKey: "feishu-encrypt-test",
+      chats: [],
+      allowP2P: true,
+      apiBaseUrl: remote.url + "/open-apis",
+    });
+    const delivery = {
+      id: "delivery-p2p",
+      idempotencyKey: "p2p",
+      channel: "feishu",
+      target: "feishu:oc_private:p2p",
+      content: "hello from the server",
+      status: "pending",
+      externalMessageId: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    try {
+      const result = await h.app.adapters.feishu.send(delivery as any);
+      assert.equal(result.externalMessageId, "om_reply");
+      assert.ok(
+        replies.some(
+          (url) =>
+            url.includes("/im/v1/messages/") && url.includes("/reply"),
+        ),
+      );
+      await h.app.settings.saveAdapter("feishu", { allowP2P: false });
+      await assert.rejects(
+        () => h.app.adapters.feishu.send(delivery as any),
+        /outside the chat allowlist/,
+      );
+    } finally {
+      await h.close();
+      await remote.close();
+    }
+  });
+  it("reports Feishu chat listing errors with the provider message", async () => {
+    const remote = await httpServer(async (req, res) => {
+      res.setHeader("Content-Type", "application/json");
+      if (req.url?.includes("tenant_access_token")) {
+        res.end(
+          JSON.stringify({
+            code: 0,
+            tenant_access_token: "tenant-token",
+            expire: 7200,
+          }),
+        );
+        return;
+      }
+      res.end(
+        JSON.stringify({
+          code: 99991672,
+          msg: "Access denied. Grant im:chat:readonly for this app.",
+        }),
+      );
+    });
+    const h = await temporaryApp();
+    await h.app.settings.saveAdapter("feishu", {
+      enabled: true,
+      receiveMode: "webhook",
+      appId: "cli_test",
+      appSecret: "feishu-app-secret",
+      verificationToken: "verification-test",
+      encryptKey: "feishu-encrypt-test",
+      chats: ["oc_test"],
+      actors: [],
+      botOpenId: "ou_bot",
+      apiBaseUrl: remote.url + "/open-apis",
+    });
+    try {
+      const result = await h.app.adapters.feishu.testCredentials();
+      assert.equal(result.chats.length, 0);
+      assert.match(String(result.warning), /99991672/);
+      assert.match(String(result.warning), /Grant im:chat:readonly/);
+    } finally {
+      await h.close();
+      await remote.close();
     }
   });
   it("queues concurrent follow-ups into the same active Task and resumes them in a new Run", async () => {

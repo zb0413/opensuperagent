@@ -21,6 +21,14 @@ export interface HandoffCallbackInput {
 export interface TaskSettledInput {
   taskId: string;
   outcome: "completed" | "failed" | "cancelled";
+  definitionId: string;
+}
+
+/** Called when a worker task finishes, so the team triage can be notified. */
+export interface WorkerCompletionInput {
+  taskId: string;
+  outcome: "completed" | "failed";
+  definitionId: string;
 }
 
 /** Application task controls. Generic tools execute in Pizza. */
@@ -32,6 +40,9 @@ export class WorkerControls {
     private readonly onHandoff?: (input: HandoffCallbackInput) => Promise<void> | void,
     private readonly onTaskSettled?: (
       input: TaskSettledInput,
+    ) => Promise<void> | void,
+    private readonly onWorkerCompletion?: (
+      input: WorkerCompletionInput,
     ) => Promise<void> | void,
   ) {}
 
@@ -202,6 +213,7 @@ export class WorkerControls {
         await this.onTaskSettled({
           taskId: task.id,
           outcome: status === "completed" ? "completed" : "failed",
+          definitionId: task.definition.id,
         });
       } catch (error) {
         this.events.emit({
@@ -209,6 +221,22 @@ export class WorkerControls {
           kind: "error",
           summary: `Workspace finalization failed: ${getRedactor().error(error)}`,
           payload: { traceId: task.traceId },
+        });
+      }
+    }
+    if (this.onWorkerCompletion && status !== "waiting" && !input.handoff) {
+      try {
+        await this.onWorkerCompletion({
+          taskId: task.id,
+          outcome: status === "completed" ? "completed" : "failed",
+          definitionId: task.definition.id,
+        });
+      } catch (error) {
+        this.events.emit({
+          scope: task.id,
+          kind: "error",
+          summary: `Worker completion notification failed: ${getRedactor().error(error)}`,
+          payload: { traceId: task.traceId, definitionId: task.definition.id },
         });
       }
     }

@@ -22,6 +22,20 @@ function parseList(value: string): string[] {
   ];
 }
 
+function WarningNotice({ session }: { session: FeishuSetupSession }) {
+  if (!session.warning) return null;
+  return (
+    <div className="error-banner" role="alert">
+      {session.warning === "chat_listing"
+        ? tr("adapter.oneClickChatListingWarning")
+        : tr("adapter.oneClickEventSubWarning")}
+      {session.warningMessage && (
+        <small className="feishu-setup-hint">{session.warningMessage}</small>
+      )}
+    </div>
+  );
+}
+
 export function FeishuSetupWizard({
   onChanged,
 }: {
@@ -34,6 +48,7 @@ export function FeishuSetupWizard({
   const [selected, setSelected] = useState<string[]>([]);
   const [actors, setActors] = useState("");
   const [botOpenId, setBotOpenId] = useState("");
+  const [allowP2P, setAllowP2P] = useState(true);
   const timer = useRef<number | null>(null);
   const sessionId = session?.sessionId;
   const sessionStatus = session?.status;
@@ -115,7 +130,7 @@ export function FeishuSetupWizard({
 
   function complete() {
     if (!session) return;
-    if (!selected.length) {
+    if (!selected.length && !allowP2P) {
       setError(tr("adapter.oneClickNoChats"));
       return;
     }
@@ -127,6 +142,7 @@ export function FeishuSetupWizard({
         chats: selected,
         actors: parseList(actors),
         botOpenId: botOpenId.trim() || undefined,
+        allowP2P,
       })
       .then((next) => {
         setSession(next);
@@ -202,6 +218,23 @@ export function FeishuSetupWizard({
       {session?.status === "ready" && (
         <div className="feishu-setup-step">
           <p>{tr("adapter.oneClickReady")}</p>
+          <WarningNotice session={session} />
+          <label className="feishu-setup-chat">
+            <input
+              type="checkbox"
+              checked={allowP2P}
+              onChange={(event) => setAllowP2P(event.target.checked)}
+            />
+            <span>{tr("adapter.oneClickAllowP2P")}</span>
+          </label>
+          <small className="feishu-setup-hint">
+            {tr("adapter.oneClickP2PHelp")}
+          </small>
+          {!(session.chats ?? []).length && (
+            <small className="feishu-setup-hint">
+              {session.warningMessage || tr("adapter.oneClickNoChatsHint")}
+            </small>
+          )}
           <div className="feishu-setup-chats">
             {(session.chats ?? []).map((chat) => (
               <label key={chat.id} className="feishu-setup-chat">
@@ -233,10 +266,13 @@ export function FeishuSetupWizard({
         </div>
       )}
       {session?.status === "completed" && (
-        <div className="save-notice">
-          <CheckCircleIcon size={15} />
-          {tr("adapter.oneClickCompleted")}
-        </div>
+        <>
+          <div className="save-notice">
+            <CheckCircleIcon size={15} />
+            {tr("adapter.oneClickCompleted")}
+          </div>
+          <WarningNotice session={session} />
+        </>
       )}
       {session?.status === "failed" && (
         <div className="error-banner" role="alert">

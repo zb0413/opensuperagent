@@ -29,6 +29,7 @@ export function AiChatWorkspace({
     <aside className="aichat-panel aichat-results">
       <WorkspaceFileList
         files={workspace.files}
+        tree={workspace.tree}
         tab={workspace.tab}
         selectedFile={workspace.selectedFile}
         loading={workspace.loading}

@@ -60,6 +60,7 @@ import {
 import type { LlmConfig } from "./llm/types.js";
 import type { IngressResult } from "./ingress/index.js";
 import { HandoffService } from "./handoff/index.js";
+import { TriageCompletionService } from "./triage/index.js";
 import { collectTeamWorkerIds } from "./team/index.js";
 import { normalizeTaskQuestions } from "./tasks/questions.js";
 import { reserveTaskForTrigger } from "./tasks/create.js";
@@ -125,6 +126,7 @@ export class App {
   readonly routerLoop: RouterLoop;
   readonly workerControls: WorkerControls;
   readonly handoffService: HandoffService;
+  readonly triageCompletion: TriageCompletionService;
   readonly workerLoop: WorkerLoop;
   readonly watchdogLoop: WatchdogLoop;
   readonly supervisor: Supervisor;
@@ -262,6 +264,7 @@ export class App {
           autoDispatch: directive.autoDispatch,
           relationKind: directive.relationKind,
           continueFromTaskId: directive.continueFromTaskId,
+          completionNotice: directive.completionNotice,
           reason: directive.reason,
           sourceOutcome: outcome,
           initiatedBy: "worker",
@@ -269,6 +272,13 @@ export class App {
       },
       async ({ taskId, outcome }) => {
         await this.goalWorkspaces.finalize(taskId, outcome);
+      },
+      async ({ taskId, outcome, definitionId }) => {
+        await this.triageCompletion.notifyWorkerCompletion({
+          taskId,
+          outcome,
+          definitionId,
+        });
       },
     );
     this.handoffService = new HandoffService({
@@ -280,6 +290,12 @@ export class App {
       enabledDefinitions: () => this.enabledDefinitions(),
       onConfirmed: (taskId) => this.goalWorkspaces.finalize(taskId, "completed"),
     });
+    this.triageCompletion = new TriageCompletionService(
+      this.store,
+      this.handoffService,
+      config.teams ?? [],
+      this.events,
+    );
 
     this.memory = new AgentMemoryService(
       this.store.agentMemories,
@@ -617,6 +633,41 @@ export class App {
       text: objective,
       continueFromTaskId: source.id,
     });
+  }
+
+  /**
+   * Approve a waiting task: settle it as completed before a user-selected
+   * handoff is routed. Idempotent when the task is already completed.
+   */
+  async confirmTask(taskId: string): Promise<Task> {
+    const task = await this.store.tasks.get(taskId);
+    if (!task) throw new HttpError(404, "Task not found");
+    if (task.status === "completed") return task;
+    if (task.status !== "waiting")
+      throw new HttpError(409, "Task is not waiting for confirmation");
+    const settled = await this.store.tasks.transition(
+      taskId,
+      "waiting",
+      "completed",
+    );
+    if (!settled) throw new HttpError(409, "Task is not waiting for confirmation");
+    this.events.emit({
+      scope: taskId,
+      kind: "task.confirmed",
+      summary: `Task ${taskId} confirmed and settled as completed`,
+      payload: { taskId, traceId: task.traceId },
+    });
+    try {
+      await this.goalWorkspaces.finalize(taskId, "completed");
+    } catch (error) {
+      this.events.emit({
+        scope: taskId,
+        kind: "error",
+        summary: `Workspace finalization failed after task confirmation: ${this.settings.redact(String(error))}`,
+        payload: { taskId, traceId: task.traceId },
+      });
+    }
+    return (await this.store.tasks.get(taskId)) ?? { ...task, status: "completed" };
   }
 
   /** Route a handoff through the router; the downstream Task is created by RouterTools. */

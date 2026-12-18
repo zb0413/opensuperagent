@@ -170,7 +170,28 @@ export interface Task extends TaskLineageFields {
   updatedAt: string;
 }
 
-export type HandoffRelationKind = "handoff" | "reassign" | "continue";
+export type HandoffRelationKind =
+  | "handoff"
+  | "reassign"
+  | "continue"
+  | "worker_completion";
+
+/**
+ * Deterministic snapshot attached to a worker-completion notification so the
+ * team triage can judge whether the whole trace is finished.
+ */
+export interface TriageCompletionNotice {
+  traceId: string;
+  workerTaskId: string;
+  workerId: string;
+  outcome: "completed" | "failed";
+  summary: string;
+  allWorkersDone: boolean;
+  failedTaskIds: string[];
+  remainingTaskIds: string[];
+  /** Workers still active/waiting at snapshot time; empty when allWorkersDone. */
+  openTaskIds: string[];
+}
 
 /** Optional handoff directive carried by a worker's _submit_result result. */
 export interface HandoffDirective {
@@ -184,6 +205,8 @@ export interface HandoffDirective {
   relationKind?: HandoffRelationKind;
   /** Original Task whose artifacts and worker must be carried into the new Task. */
   continueFromTaskId?: string;
+  /** Completion snapshot for relationKind="worker_completion". */
+  completionNotice?: TriageCompletionNotice;
   reason?: string;
 }
 
@@ -228,6 +251,8 @@ export interface HandoffRequest {
   relationKind?: HandoffRelationKind;
   /** Original Task for a `continue` relation; overrides directive-supplied routing. */
   continueFromTaskId?: string;
+  /** Completion snapshot for `worker_completion` notifications. */
+  completionNotice?: TriageCompletionNotice;
   reason?: string;
   sourceOutcome?: SubmitOutcome;
 }
