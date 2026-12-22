@@ -14,6 +14,7 @@ import type { WorkerPredicate } from "../worker/allowlist.js";
 import { HttpError } from "../channels/http.js";
 import { resolveArtifactPath } from "../api/workspace-view.js";
 import { getRedactor } from "../logging/index.js";
+import { reserveTaskForTrigger } from "../tasks/create.js";
 
 const MAX_HANDOFF_INLINE_BYTES = 32 * 1024;
 
@@ -153,11 +154,19 @@ export class HandoffService {
     const artifacts = source.result?.artifacts ?? [];
     const artifactTypes = effective.artifactTypes ?? source.result?.artifactTypes ?? [];
     let artifactIndex = effective.artifactIndex ?? artifactTypes.indexOf("requirements-document");
-    if (relationKind === "worker_completion") {
-      // Completion notices stay focused: only attach the development task list.
-      artifactIndex = artifacts.findIndex((path) =>
-        /development-tasks\.md$/i.test(path),
-      );
+    if (isCompletionNotice) {
+      // A completion notice carries the worker snapshot in its objective, so an
+      // artifact is optional. Prefer the development task list, then the
+      // requirements document. An explicit -1 opts out of artifacts entirely.
+      if (effective.artifactIndex === undefined) {
+        artifactIndex = artifacts.findIndex((path) =>
+          /development-tasks\.md$/i.test(path),
+        );
+        if (artifactIndex < 0)
+          artifactIndex = artifacts.findIndex(
+            (path) => /requirements/i.test(path) && /\.md$/i.test(path),
+          );
+      }
     } else {
       if (artifactIndex < 0)
         artifactIndex = artifacts.findIndex(
@@ -165,7 +174,10 @@ export class HandoffService {
         );
       if (artifactIndex < 0 && artifacts.length > 0) artifactIndex = 0;
     }
-    const requiresDocument = artifactTypes.includes("requirements-document");
+    // A completion notice must never be dropped because a document type is
+    // absent: its objective already carries the completion snapshot.
+    const requiresDocument =
+      !isCompletionNotice && artifactTypes.includes("requirements-document");
     if (
       !canContinue &&
       (artifactIndex < 0 || !artifacts[artifactIndex]) &&
@@ -272,6 +284,29 @@ export class HandoffService {
     if (result.decision?.kind === "ignore")
       throw new HttpError(409, "Handoff trigger was not routed to the router");
 
+    // Reserve the downstream Task synchronously so the API can return its id.
+    // The Router adopts this same Task by originTriggerId when it dispatches
+    // the handoff trigger, so the id stays stable through classification.
+    let taskId: string | undefined;
+    if (!result.duplicate) {
+      const reserved = await reserveTaskForTrigger({
+        store,
+        triggerId: result.trigger.id,
+        text: objective,
+        ownerId: source.ownerId,
+      });
+      taskId = reserved.id;
+      events.emit({
+        scope: reserved.id,
+        kind: "task.reserved",
+        summary: `Task ${reserved.id} reserved for an incoming handoff`,
+        payload: {
+          taskId: reserved.id,
+          triggerId: result.trigger.id,
+        },
+      });
+    }
+
     const handoffResult: HandoffResult = {
       triggerId: result.trigger.id,
       traceId,
@@ -280,6 +315,7 @@ export class HandoffService {
       targetDefinition: targetId,
       relationKind,
       created: !result.duplicate,
+      taskId,
     };
     await store.toolActions.recordOrGet({
       sessionId: source.id,

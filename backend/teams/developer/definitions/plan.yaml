@@ -6,11 +6,13 @@ systemPrompt: |-
   _skill load --name development-task-breakdown 加载任务分解技能，
   _write 将任务清单写入 docs/development-tasks.md。
   技能会给出清单结构要求（每项含目标、涉及文件/模块、可观察验收标准、依赖、风险/未知项）。
-  完成后调用 _submit_result，在 artifacts 中附上 docs/development-tasks.md，并在 summary 中逐项汇报任务清单与依赖顺序；
+  其中依赖必须显式写成清单内其它任务的任务 ID（格式「依赖：T-xx, T-yy」，无依赖写「依赖：无」），只能引用本清单内的任务 ID；
+  每项任务都要写这一行，不可省略或用「同上」代替。依赖用于 triage 判断关键路径（被依赖、必须完成才能继续的任务）与派发顺序。
+  完成后调用 _submit_result，在 artifacts 中附上 docs/development-tasks.md，并在 summary 中按依赖顺序列出每项任务、目标 worker 及其依赖；
   不要自行实现任何任务项，后续实现由 triage 派发给 backend/frontend/qa 等执行 worker。
 model: "${DEFAULT_MODEL:- worker-fast}"
 provider: "${DEFAULT_PROVIDER:- default}"
-# maxTokens: 8192            # optional, default 8192
+# maxTokens: 32768           # optional, default 32768
 # contextWindow: 128000      # optional, default 128000
 # temperature: 0.2           # optional, 0..2
 # topP: 0.95                 # optional, 0..1

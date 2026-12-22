@@ -30,6 +30,7 @@ export class WorkerLoop {
     private readonly defaultAgentType: AgentType = "pizza",
     private readonly isWorkerEnabled: WorkerPredicate = () => true,
     private readonly mcp?: McpClientManager,
+    private readonly vmWorkspacePath = "/workspace",
   ) {}
 
   async tickAll(): Promise<number> {
@@ -123,6 +124,8 @@ export class WorkerLoop {
           task.definition.skills,
           agentType,
           this.mcp?.toolsFor(task.definition) ?? [],
+          task.workspacePath,
+          this.vmWorkspacePath,
         ),
         model: task.definition.model,
         definition: task.definition,
@@ -158,7 +161,7 @@ export class WorkerLoop {
           }),
         );
         return (
-          `## Task objective\n${task.objective}\n\n## Runtime state\nCurrent UTC time: ${new Date().toISOString()}\nWorkspace: ${task.workspacePath}\nActive operation: ${operation ? `${operation.id} (${operation.status}), deadline=${operation.deadlineAt}. Do not poll or write while busy; wait for its completion event.` : "none"}\n\n## Earlier processed inputs (context; preserve outstanding requirements, do not repeat completed side effects)\n${history || "(none)"}\n\n## New inputs\n` +
+          `## Task objective\n${task.objective}\n\n## Runtime state\nCurrent UTC time: ${new Date().toISOString()}\nWorkspace (host): ${task.workspacePath}\nVM workspace (shell cwd): ${this.vmWorkspacePath}\nShell environment: Linux bash inside the AgentOS VM (not PowerShell). Before any shell command, probe the environment first (for example \`pwd && echo "$SHELL" && uname -s && ls\`) and confirm the working path.\nActive operation: ${operation ? `${operation.id} (${operation.status}), deadline=${operation.deadlineAt}. Do not poll or write while busy; wait for its completion event.` : "none"}\n\n## Earlier processed inputs (context; preserve outstanding requirements, do not repeat completed side effects)\n${history || "(none)"}\n\n## New inputs\n` +
           formatWorkerBatch(enriched)
         );
       });
@@ -172,9 +175,12 @@ export class WorkerLoop {
           error instanceof Error ? error.message : String(error),
         );
         await this.store.runs.transition(batch.run.id, "submitted", "failed");
+        const runStatus = (await this.store.runs.get(batch.run.id))?.status;
         const preserved = /Model call budget exceeded/i.test(reason)
-          ? await this.preserveBudgetWork(task, batch.run, reason)
-          : null;
+          ? await this.preservePartialWork(task, batch.run, reason, "budget")
+          : runStatus === "aborted"
+            ? await this.preservePartialWork(task, batch.run, reason, "aborted")
+            : null;
         if (!preserved) await this.failRun(taskId, batch.run, reason);
         throw error;
       } finally {
@@ -221,18 +227,21 @@ export class WorkerLoop {
   }
 
   /**
-   * A model-call budget is an internal guard, not a loss of the work already
-   * done. Register the files on disk as artifacts so the Task is terminal but
-   * resumable via Continue instead of ending with an empty failure result.
+   * A budget guard or an abort is an interruption, not a loss of the work
+   * already done. Register the files on disk as artifacts so the Task is
+   * terminal but resumable via Continue instead of ending with an empty
+   * failure result.
    */
-  private async preserveBudgetWork(
+  private async preservePartialWork(
     task: Task,
     run: Run,
     reason: string,
+    cause: "budget" | "aborted",
   ): Promise<{ paths: string[] } | null> {
     const scan = scanWorkspaceArtifacts(task.workspacePath);
+    const label = cause === "budget" ? "模型调用预算已用尽" : "任务执行被中断";
     const summary = [
-      `模型调用预算已用尽，本轮已完成的工作已保存在工作区并登记为成果物。${reason}`,
+      `${label}，本轮已完成的工作已保存在工作区并登记为成果物。${reason}`,
       scan.paths.length ? `成果物：${scan.paths.join(", ")}` : "",
       scan.truncated ? "部分文件因大小或数量限制未登记到成果物清单。" : "",
       "可点击“继续任务”，由新任务从这些成果物接着做。",
@@ -245,7 +254,7 @@ export class WorkerLoop {
       runId: run.id,
       toolCallId: `system:partial-result:${run.id}`,
       outcome: "failed",
-      notice: `模型调用预算用尽，已保存 ${scan.paths.length} 项已完成成果；可继续任务接着做。`,
+      notice: `${label}，已保存 ${scan.paths.length} 项已完成成果；可继续任务接着做。`,
       summary,
       artifacts: scan.paths,
     });
@@ -253,8 +262,8 @@ export class WorkerLoop {
     this.events.emit({
       scope: task.id,
       kind: "continuation",
-      summary: `预算耗尽后已落盘 ${scan.paths.length} 项成果物，任务可续接。`,
-      payload: { runId: run.id, artifacts: scan.paths, truncated: scan.truncated },
+      summary: `${label}后已落盘 ${scan.paths.length} 项成果物，任务可续接。`,
+      payload: { runId: run.id, cause, artifacts: scan.paths, truncated: scan.truncated },
     });
     return { paths: scan.paths };
   }
@@ -299,11 +308,17 @@ export class WorkerLoop {
     if (run.status === "failed" || run.status === "aborted") {
       const events = await this.events.list(taskId, 20);
       const reason = events.find((event) => event.kind === "error")?.summary;
-      return this.failRun(
-        taskId,
-        run,
-        reason ?? "本轮执行中断，可在任务中发送新的消息重试。",
-      );
+      const fallback = "本轮执行中断，可在任务中发送新的消息重试。";
+      if (run.status === "aborted") {
+        const preserved = await this.preservePartialWork(
+          task,
+          run,
+          reason ?? fallback,
+          "aborted",
+        );
+        if (preserved) return true;
+      }
+      return this.failRun(taskId, run, reason ?? fallback);
     }
     if (run.status !== "completed") return false;
 
@@ -332,10 +347,24 @@ export class WorkerLoop {
 
     const externalId = `worker-result:${run.id}:${attempt}`;
     const agentType = resolveAgentType(task.definition, this.defaultAgentType);
+    const truncated = (await this.events.list(taskId, 200)).find((event) => {
+      if (event.kind !== "warning") return false;
+      const payload = event.payload as {
+        runId?: string;
+        reason?: string;
+        partialOutput?: string;
+      } | null;
+      return (
+        payload?.runId === run.id &&
+        payload.reason === "response_length" &&
+        typeof payload.partialOutput === "string"
+      );
+    })?.payload as { partialOutput?: string } | undefined;
     const followupPrompt = buildResultFollowupPrompt(
       agentType,
       attempt,
       MAX_RESULT_FOLLOWUPS,
+      truncated?.partialOutput,
     );
     await this.store.transaction(async () => {
       const trigger =
@@ -357,7 +386,11 @@ export class WorkerLoop {
       scope: taskId,
       kind: "continuation",
       summary: `任务尚未提交结果，自动继续收尾（${attempt}/${MAX_RESULT_FOLLOWUPS}）`,
-      payload: { runId: run.id, attempt },
+      payload: {
+        runId: run.id,
+        attempt,
+        truncatedOutputChars: truncated?.partialOutput?.length ?? 0,
+      },
     });
     return true;
   }
@@ -396,20 +429,26 @@ export function buildResultFollowupPrompt(
   agentType: AgentType,
   attempt: number,
   max: number,
+  truncatedOutput?: string,
 ): string {
   const prefix = `Your previous Run ended without submitting a Task result. This is automatic follow-up ${attempt}/${max}. Continue the original goal using the existing workspace and conversation; do not repeat completed side effects.`;
   const submit =
     agentType === "pi"
       ? `If the work is finished, call the _submit_result tool now with a JSON object whose fields are at the top level, for example {"outcome":"completed","notice":"Short user-facing outcome","summary":"Your full findings and evidence"} (add "handoff" when routing the next stage). Do not wrap the JSON in an "arguments" field and do not invoke _submit_result as a shell/CLI command.`
       : `If the work is finished, call the cli tool now with _submit_result --outcome completed --notice 'Short user-facing outcome' --summary 'Your full findings and evidence'.`;
-  return `${prefix} ${submit} A prose answer alone does not finish the Task. Use needs_input only if you need a specific answer from the user, and include the question in notice and summary. Use failed if you cannot proceed. ${QUESTION_HINT} Reply in the user's language.`;
+  const continuation = truncatedOutput?.trim()
+    ? `\n\n## Your previous output before the response was truncated\n${truncatedOutput.trim().slice(0, 4000)}\nContinue from this output in the existing workspace. Do not repeat already completed side effects. Call the submit tool as soon as the remaining work is done.`
+    : "";
+  return `${prefix} ${submit} A prose answer alone does not finish the Task. Use needs_input only if you need a specific answer from the user, and include the question in notice and summary. Use failed if you cannot proceed. Before any shell command, probe the environment and confirm the working path (the shell is Linux bash inside the AgentOS VM, not PowerShell). ${QUESTION_HINT} Reply in the user's language.${continuation}`;
 }
 
-function buildWorkerPrompt(
+export function buildWorkerPrompt(
   systemPrompt: string,
   skills: string[],
   agentType: AgentType,
   mcpTools: readonly McpToolDescriptor[] = [],
+  workspacePath?: string,
+  vmWorkspacePath = "/workspace",
 ): string {
   const skillLines =
     skills.length === 0
@@ -417,14 +456,16 @@ function buildWorkerPrompt(
       : agentType === "pi"
         ? `\n\nAvailable skills (Pi loads them into the system prompt; use the read tool on the listed SKILL.md files):\n${skills.map((s) => `- ${s}`).join("\n")}`
         : `\n\nAvailable skills (use _skill through cli, or read the snapshot files listed by Pizza):\n${skills.map((s) => `- ${s}`).join("\n")}`;
+  const workspaceLines = `\n\nRuntime workspace: the host workspace is ${workspacePath ?? "(task workspace)"}; inside the AgentOS VM it is mounted at ${vmWorkspacePath} (skills are read-only at /skills). Use ${vmWorkspacePath} as the explicit working path in shell commands.`;
+  const shellProtocol = `\n\nShell execution protocol: the shell is Linux bash inside the AgentOS VM regardless of host OS — never use PowerShell cmdlets (Get-ChildItem, Format-Table, Select-Object, etc.) and never assume Windows paths. Before executing any shell command, first run a lightweight environment probe (for example \`pwd && echo "$SHELL" && uname -s && ls\`) to confirm the OS, shell, available tools and actual working directory; then pass or cd to the explicit working path ${vmWorkspacePath}. Check that a path exists instead of assuming it.`;
   const toolInterface =
     agentType === "pi"
-      ? `Tool interface: use Pi tools (read/write/edit and, when authorized, bash/powershell). File and shell operations run inside an AgentOS VM; prefer relative paths under the workspace (mounted at /workspace). Available skills are listed in the system prompt and mounted read-only at /skills. Submit the final result with the _submit_result tool: pass a JSON object whose fields are the tool's top-level arguments — outcome (completed/failed/needs_input), notice, and summary, plus optional artifacts, artifactTypes, questions, and handoff when needed. Do not wrap the JSON in an "arguments" field, and do not invoke _submit_result as a shell/CLI command. A prose answer does not finish the Task: call _submit_result before ending your turn. Use needs_input only for a concrete question that requires a user answer. ${QUESTION_HINT}`
-      : `Tool interface: the only model tool is Pizza native cli. Use _read/_write/_edit for file operations, _skill list/load/read for skills, and authorized shell commands for execution. File and shell operations run inside an AgentOS VM; prefer relative paths under the workspace (mounted at /workspace), and skills are mounted read-only at /skills. cli.timeout is in milliseconds and commands wait for completion. Submit results with _submit_result --outcome completed --notice TEXT --summary TEXT; choose failed or needs_input when appropriate. A prose answer does not finish the Task: invoke _submit_result through cli before ending your turn. Use needs_input only for a concrete question that requires a user answer. ${QUESTION_HINT} Quote text values. Run _submit_result --help for JSON/heredoc input. It is always available.`;
+      ? `Tool interface: use Pi tools (read/write/edit and, when authorized, bash). File and shell operations run inside an AgentOS VM; prefer relative paths under the workspace (mounted at ${vmWorkspacePath}). Available skills are listed in the system prompt and mounted read-only at /skills. Submit the final result with the _submit_result tool: pass a JSON object whose fields are the tool's top-level arguments — outcome (completed/failed/needs_input), notice, and summary, plus optional artifacts, artifactTypes, questions, and handoff when needed. Do not wrap the JSON in an "arguments" field, and do not invoke _submit_result as a shell/CLI command. A prose answer does not finish the Task: call _submit_result before ending your turn. Use needs_input only for a concrete question that requires a user answer. ${QUESTION_HINT}`
+      : `Tool interface: the only model tool is Pizza native cli. Use _read/_write/_edit for file operations, _skill list/load/read for skills, and authorized shell commands for execution. File and shell operations run inside an AgentOS VM; prefer relative paths under the workspace (mounted at ${vmWorkspacePath}), and skills are mounted read-only at /skills. cli.timeout is in milliseconds and commands wait for completion. Submit results with _submit_result --outcome completed --notice TEXT --summary TEXT; choose failed or needs_input when appropriate. A prose answer does not finish the Task: invoke _submit_result through cli before ending your turn. Use needs_input only for a concrete question that requires a user answer. ${QUESTION_HINT} Quote text values. Run _submit_result --help for JSON/heredoc input. It is always available.`;
   const mcpLines = mcpTools.length
     ? `\n\nAvailable MCP tools (call directly by name with a JSON object of arguments):\n${mcpTools.map((tool) => `- ${tool.exposedName} (MCP server ${tool.server}): ${tool.description ?? tool.name}`).join("\n")}`
     : "";
-  return `${systemPrompt}\n\n${toolInterface}${skillLines}${mcpLines}`;
+  return `${systemPrompt}\n\n${toolInterface}${workspaceLines}${shellProtocol}${skillLines}${mcpLines}`;
 }
 
 function formatWorkerBatch(

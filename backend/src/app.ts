@@ -362,6 +362,7 @@ export class App {
       config.supervisor.agent_type,
       this.workerAllowed,
       this.mcp,
+      config.execution.sandbox.workspaceMount,
     );
     this.watchdogLoop = new WatchdogLoop(
       this.store,
@@ -559,6 +560,41 @@ export class App {
   }
 
   /**
+   * Reserve a placeholder Task for a router-bound ingress result so the caller
+   * can return a taskId immediately. The Router later adopts the same Task by
+   * originTriggerId, so the id stays stable through classification.
+   */
+  private async reserveIngressTask(
+    result: IngressResult,
+    text: string,
+    label: string,
+  ): Promise<IngressResult> {
+    if (
+      this.agentMode === "llm" &&
+      !result.duplicate &&
+      result.decision?.kind === "router" &&
+      (await this.enabledDefinitions()).length > 0
+    ) {
+      const task = await reserveTaskForTrigger({
+        store: this.store,
+        triggerId: result.trigger.id,
+        text,
+      });
+      this.events.emit({
+        scope: task.id,
+        kind: "task.reserved",
+        summary: `Task ${task.id} reserved for an incoming ${label}`,
+        payload: {
+          taskId: task.id,
+          triggerId: result.trigger.id,
+        },
+      });
+      return { ...result, taskId: task.id };
+    }
+    return result;
+  }
+
+  /**
    * Accept a new console goal and reserve its Task synchronously so it is
    * visible in Task runs before the Router classifies it.
    */
@@ -570,29 +606,7 @@ export class App {
       text: input.text,
       workingDir: input.workingDir,
     });
-    if (
-      this.agentMode === "llm" &&
-      !result.duplicate &&
-      result.decision?.kind === "router" &&
-      (await this.enabledDefinitions()).length > 0
-    ) {
-      const task = await reserveTaskForTrigger({
-        store: this.store,
-        triggerId: result.trigger.id,
-        text: input.text,
-      });
-      this.events.emit({
-        scope: task.id,
-        kind: "task.reserved",
-        summary: `Task ${task.id} reserved for an incoming goal`,
-        payload: {
-          taskId: task.id,
-          triggerId: result.trigger.id,
-        },
-      });
-      return { ...result, taskId: task.id };
-    }
-    return result;
+    return this.reserveIngressTask(result, input.text, "goal");
   }
 
   /**
@@ -639,10 +653,11 @@ export class App {
       throw new HttpError(409, "Task must be terminal before it can be continued");
     const objective =
       input.objective?.trim() || `Continue Task ${source.id}: ${source.objective}`;
-    return this.submitConsole({
+    const result = await this.submitConsole({
       text: objective,
       continueFromTaskId: source.id,
     });
+    return this.reserveIngressTask(result, objective, "continuation");
   }
 
   /**

@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
-import { SettingsStore } from "../src/settings/store.js";
+import { ProviderSchema, SettingsStore } from "../src/settings/store.js";
 import { loadConfig, type AppConfig } from "../src/config.js";
 import {
   temporaryApp,
@@ -457,5 +457,17 @@ describe("worker definitions resolve models directly", () => {
       model: "worker-strong",
     });
     assert.equal(resolved.workerModel, "legacy-worker");
+  });
+});
+
+describe("provider token defaults", () => {
+  it("defaults maxTokens to 32768 when not configured", () => {
+    const parsed = ProviderSchema.parse({
+      id: "default-max",
+      name: "Default max",
+      baseUrl: "http://127.0.0.1:9999/v1",
+      models: ["m"],
+    });
+    assert.equal(parsed.maxTokens, 32_768);
   });
 });

@@ -4,6 +4,7 @@ import type { LlmConfig } from "../llm/types.js";
 import type { AppConfig } from "../config.js";
 import type { WorkerDefinitionSpec } from "../types.js";
 import { createRedactor, type Redactor } from "../logging/index.js";
+import { DEFAULT_MAX_TOKENS } from "../defaults.js";
 
 const httpUrl = z
   .string()
@@ -37,7 +38,7 @@ export const ProviderSchema = z.object({
   baseUrl: httpUrl,
   apiKey: z.string().max(4096).default(""),
   models: names.default([]),
-  maxTokens: z.number().int().min(64).max(262144).default(8192),
+  maxTokens: z.number().int().min(64).max(262144).default(DEFAULT_MAX_TOKENS),
   contextWindow: z.number().int().min(1000).max(2000000).optional(),
   temperature: z.number().min(0).max(2).optional(),
   topP: z.number().min(0).max(1).optional(),

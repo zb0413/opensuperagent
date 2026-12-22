@@ -1,8 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { readTriggerPayload } from "../src/ingress/text.js";
+import { importSeed } from "../src/catalog/index.js";
 import { TRIAGE_CORE_PROMPT } from "../src/triage/prompts.js";
 import {
   FIXTURE_WORKS,
@@ -99,6 +100,7 @@ describe("triage worker completion notifications", () => {
       assert.deepEqual(notice.remainingTaskIds, []);
       assert.equal(notice.checklistTotal, 1);
       assert.deepEqual(notice.checklistPendingIds, ["item 1"]);
+      assert.equal(notice.responseLengthTruncated, undefined);
       assert.match(String(payload?.text), /\[worker_completion\]/);
       assert.match(String(payload?.text), /item 1/);
 
@@ -112,6 +114,112 @@ describe("triage worker completion notifications", () => {
       assert.equal(triage!.sourceTaskId, task.sourceTaskId || task.id);
       assert.match(triage!.definition.systemPrompt, /Team scope \(id=fixture\)/);
       assert.ok(triage!.definition.systemPrompt.includes(TRIAGE_CORE_PROMPT));
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("notifies requirements triage when a completion notice has a requirements-document artifact but no development task list", async () => {
+    const h = await temporaryApp(undefined, (config) => {
+      setFixtureTeams(
+        config,
+        ["requirements-triage", "requirements-grill", "requirements-review"],
+        "requirements-triage",
+      );
+    });
+    try {
+      const { app } = h;
+      await importSeed(app.store, resolve("teams/requirements"));
+      const trigger = (await app.submitConsole({ text: "check requirements" })).trigger;
+      const started = await startTask(h, trigger.id, "requirements-review");
+      const task = (await app.store.tasks.get(started.taskId))!;
+      mkdirSync(join(task.workspacePath, "docs"), { recursive: true });
+      writeFileSync(join(task.workspacePath, "docs", "requirements.md"), "# Requirements\n");
+      await app.store.tasks.complete(task.id, ["pending"], "completed", {
+        outcome: "completed",
+        notice: "需求说明已获人工最终确认",
+        summary: "requirements complete",
+        artifacts: ["docs/requirements.md"],
+        artifactTypes: ["requirements-document"],
+      });
+
+      await app.triageCompletion.notifyWorkerCompletion({
+        taskId: task.id,
+        outcome: "completed",
+        definitionId: "requirements-review",
+      });
+
+      const handoffTriggers = await pendingHandoffTriggers(h);
+      assert.equal(handoffTriggers.length, 1);
+      const payload = readTriggerPayload(app.paths, handoffTriggers[0]!);
+      const handoff = payload?.handoff as Record<string, unknown>;
+      assert.equal(handoff.targetDefinition, "requirements-triage");
+      assert.equal(handoff.relationKind, "worker_completion");
+      assert.equal(handoff.autoDispatch, true);
+      assert.equal(handoff.artifactType, "requirements-document");
+      assert.match(String(payload?.text), /# Requirements/);
+
+      assert.equal(await app.routerLoop.tick(), true);
+      const triage = (await app.store.tasks.list()).find(
+        (candidate) =>
+          candidate.definition.id === "requirements-triage" &&
+          candidate.traceId === task.traceId,
+      );
+      assert.ok(triage);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("retries a completion notice without artifacts when the first handoff attempt fails", async () => {
+    const h = await temporaryApp(undefined, enableTriage);
+    try {
+      const { app } = h;
+      const trigger = (await app.submitConsole({ text: "implement feature Z" })).trigger;
+      const started = await startTask(h, trigger.id, "plan");
+      const task = (await app.store.tasks.get(started.taskId))!;
+      mkdirSync(join(task.workspacePath, "docs"), { recursive: true });
+      writeFileSync(
+        join(task.workspacePath, "docs", "development-tasks.md"),
+        "# Tasks\n",
+      );
+      await app.store.tasks.complete(task.id, ["pending"], "completed", {
+        outcome: "completed",
+        notice: "done",
+        summary: "done",
+        artifacts: ["docs/development-tasks.md"],
+      });
+
+      const original = app.handoffService.requestHandoff.bind(app.handoffService);
+      let attempts = 0;
+      (app.handoffService as { requestHandoff: typeof app.handoffService.requestHandoff })
+        .requestHandoff = async (request) => {
+          attempts += 1;
+          if (attempts === 1) throw new Error("simulated handoff failure");
+          return original(request);
+        };
+
+      await app.triageCompletion.notifyWorkerCompletion({
+        taskId: task.id,
+        outcome: "completed",
+        definitionId: "plan",
+      });
+
+      assert.equal(attempts, 2);
+      const handoffTriggers = await pendingHandoffTriggers(h);
+      assert.equal(handoffTriggers.length, 1);
+      const payload = readTriggerPayload(app.paths, handoffTriggers[0]!);
+      const handoff = payload?.handoff as Record<string, unknown>;
+      assert.equal(handoff.targetDefinition, "dev-triage");
+      assert.equal(handoff.relationKind, "worker_completion");
+      const events = await app.events.list(task.id);
+      assert.ok(
+        events.some(
+          (event) =>
+            event.kind === "warning" &&
+            /retried without artifacts/.test(event.summary),
+        ),
+      );
     } finally {
       await h.close();
     }
@@ -159,6 +267,41 @@ describe("triage worker completion notifications", () => {
           candidate.definition.id === "dev-triage" && candidate.traceId === task.traceId,
       );
       assert.ok(triage);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("flags response-length truncation in the completion notice and objective", async () => {
+    const h = await temporaryApp(undefined, enableTriage);
+    try {
+      const { app } = h;
+      const trigger = (await app.submitConsole({ text: "verify 12 levels" })).trigger;
+      const started = await startTask(h, trigger.id, "plan");
+      const task = (await app.store.tasks.get(started.taskId))!;
+      await app.store.tasks.complete(task.id, ["pending"], "failed", {
+        outcome: "failed",
+        notice: "truncated",
+        summary: "模型在两次自动提醒后仍未提交任务结果，已停止执行。可重试或更换模型。",
+      });
+
+      await app.triageCompletion.notifyWorkerCompletion({
+        taskId: task.id,
+        outcome: "failed",
+        definitionId: "plan",
+      });
+
+      const pendingHandoff = await pendingHandoffTriggers(h);
+      assert.equal(pendingHandoff.length, 1);
+      const payload = readTriggerPayload(app.paths, pendingHandoff[0]!);
+      const handoff = payload?.handoff as Record<string, unknown>;
+      const notice = handoff.completionNotice as Record<string, unknown>;
+      assert.equal(notice.responseLengthTruncated, true);
+      assert.match(String(payload?.text), /responseLengthTruncated=true/);
+      assert.match(
+        String(payload?.text),
+        /split it into smaller self-contained subtasks/,
+      );
     } finally {
       await h.close();
     }
@@ -463,5 +606,39 @@ describe("triage worker completion notifications", () => {
     } finally {
       await h.close();
     }
+  });
+});
+
+describe("triage and plan prompt rules", () => {
+  it("requires status update, pre-dispatch check and failure routing in the core prompt", () => {
+    for (const phrase of [
+      "更新任务状态",
+      "派发前检查任务状态",
+      "非关键路径任务失败",
+      "继续分发后续任务",
+      "关键路径（必须完成才能继续）任务失败",
+      "不继续分发任务",
+      "needs_input",
+      "completionNotice",
+      "长度截断阶段处理",
+      "禁止原样重试同一个大 objective",
+      "拆任务分步执行",
+      "先探测系统环境与工作路径",
+    ]) {
+      assert.ok(
+        TRIAGE_CORE_PROMPT.includes(phrase),
+        `TRIAGE_CORE_PROMPT should include: ${phrase}`,
+      );
+    }
+  });
+
+  it("requires every plan task to declare its dependencies", () => {
+    const definition = readFileSync(
+      new URL("../teams/developer/definitions/plan.yaml", import.meta.url),
+      "utf8",
+    );
+    assert.match(definition, /依赖：T-xx, T-yy/);
+    assert.match(definition, /依赖：无/);
+    assert.match(definition, /按依赖顺序列出每项任务/);
   });
 });

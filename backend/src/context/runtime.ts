@@ -7,6 +7,9 @@ import { buildCompactionCard, compactionBlock } from "./compactor.js";
 import type { CompactionCard } from "./types.js";
 import { UsageMonitor, usageFromPayload } from "./usage-monitor.js";
 
+/** Upper bound for assistant text carried into compaction events/prompts. */
+export const MAX_PARTIAL_OUTPUT_CHARS = 4_000;
+
 export interface ContextRunDeps {
   config: ContextLimitsConfig;
   limits: ModelLimits;
@@ -26,13 +29,19 @@ export interface ContextRunDeps {
 export class ContextRun {
   private readonly monitor = new UsageMonitor();
   private card: CompactionCard | null = null;
+  private cardHasPartialOutput = false;
   private currentText = "";
 
   constructor(private readonly deps: ContextRunDeps) {}
 
   /** Build and persist the compaction card once, emitting its journal event. */
-  private async ensureCard(currentText: string, usage: ContextUsage): Promise<CompactionCard> {
-    if (this.card) return this.card;
+  private async ensureCard(
+    currentText: string,
+    usage: ContextUsage,
+    partialOutput = "",
+  ): Promise<CompactionCard> {
+    const output = partialOutput.trim().slice(0, MAX_PARTIAL_OUTPUT_CHARS);
+    if (this.card && (!output || this.cardHasPartialOutput)) return this.card;
     this.card = await buildCompactionCard({
       service: this.deps.memory,
       workspaceKey: this.deps.workspaceKey,
@@ -40,7 +49,9 @@ export class ContextRun {
       runId: this.deps.runId,
       currentText,
       tokensPerChar: this.deps.config.tokensPerChar,
+      partialOutput: output,
     });
+    this.cardHasPartialOutput = !!output;
     this.deps.events.emit({
       scope: this.deps.scope,
       kind: "context_compaction",
@@ -52,6 +63,7 @@ export class ContextRun {
         contextWindow: usage.contextWindow,
         source: this.deps.limits.source,
         memoryKey: this.card.memoryKey,
+        ...(output ? { reason: "response_length" } : {}),
       },
     });
     return this.card;
@@ -116,14 +128,20 @@ export class ContextRun {
    * Handle a model response length stop (`stopReason === "length"`), which is
    * distinct from input context exhaustion. The Run never fails: state is
    * compacted automatically and a task-visible warning is emitted. The
-   * compaction card carries state into the next Run via the existing Continue
-   * flow; there is no in-SDK re-prompt.
+   * compaction card carries state and the optional partial assistant output
+   * into the next Run via the existing Continue flow; there is no in-SDK
+   * re-prompt.
    */
-  async handleOverflow(stop: string, usage: ContextUsage): Promise<boolean> {
+  async handleOverflow(
+    stop: string,
+    usage: ContextUsage,
+    partialOutput = "",
+  ): Promise<boolean> {
     if (stop !== "length") return false;
+    const output = partialOutput.trim().slice(0, MAX_PARTIAL_OUTPUT_CHARS);
     let card: CompactionCard | null = null;
     try {
-      card = await this.ensureCard(this.currentText, usage);
+      card = await this.ensureCard(this.currentText, usage, output);
     } catch (err) {
       logger.error("[context] auto compaction failed after response length stop", err);
     }
@@ -141,6 +159,9 @@ export class ContextRun {
         limitSource: this.deps.limits.source,
         compacted: card !== null,
         ...(card ? { memoryKey: card.memoryKey } : {}),
+        ...(output
+          ? { partialOutput: output, partialOutputChars: output.length }
+          : {}),
       },
     });
     return true;

@@ -26,10 +26,12 @@ systemPrompt: |-
   7. 后续追问或补充要求视为同一链路的新阶段：按新目标重新选择 worker，并在 objective 中带上前序结论摘要，不要转发回自己。
   8. handoff 必须作为 _submit_result 的 handoff 字段提交，不能只写在 summary 或 notice 里；summary 只写简短判断依据，notice 只写已转发。系统会自动创建下游 Task 并保留 sourceTaskId / parentTaskId / traceId 链路。禁止 summary 里只写 definition 名称而不提交 handoff。具体提交参数格式以运行时提供的工具说明为准。
   9. 续接任务（输入含「Continuation relay (system)」）只做中转：不要重新分类、不要自行解决，按系统给出的 targetDefinition 提交 handoff，relationKind 固定为 "continue"，autoDispatch 固定为 true。continueFromTaskId 可省略，系统会按链路自动回填原任务 id，并把原任务成果物复制到下游 Task 工作区。
+  10. 长度截断阶段：若 worker_completion 通知带 responseLengthTruncated=true，或失败摘要出现 response_length / stop_reason=length / 中文「长度截断」/「两次自动提醒后仍未提交」，禁止原样重试同一个超大 objective；必须按文件边界与依赖关系拆成多个可独立完成的小任务，通过 handoff 逐个分步派发，并让每个子任务先探测系统环境与工作路径、完成后立即提交结果。
+  11. 必须在 3 轮内通过 _submit_result 提交结果：首轮目标明确时立即按上表派发，后续轮只补齐缺失信息或修正派发错误。禁止无收敛地反复检索、推演或等待更多信息；超时未提交会被监管中断，本轮成果无法登记。
 
 model: "${DEFAULT_MODEL:- worker-fast}"
 provider: "${DEFAULT_PROVIDER:- default}"
-# maxTokens: 8192            # optional, default 8192
+# maxTokens: 32768           # optional, default 32768
 # contextWindow: 128000      # optional, default 128000
 # temperature: 0.2           # optional, 0..2
 # topP: 0.95                 # optional, 0..1

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { LlmConfig, ModelInfo } from "./types.js";
+import { DEFAULT_MAX_TOKENS } from "../defaults.js";
 
 const CONTEXT_WINDOW_FIELDS = [
   "contextWindow",
@@ -83,7 +84,7 @@ export function loadLlmConfig(
       apiKey,
       routerModel: raw.routerModel ?? routerModel,
       workerModel: raw.workerModel ?? workerModel,
-      maxTokens: raw.maxTokens ?? 8192,
+      maxTokens: raw.maxTokens ?? DEFAULT_MAX_TOKENS,
     };
   }
 
@@ -94,7 +95,7 @@ export function loadLlmConfig(
     apiKey: fromEnvKey,
     routerModel,
     workerModel,
-    maxTokens: 8192,
+    maxTokens: DEFAULT_MAX_TOKENS,
   };
 }
 

@@ -1,13 +1,17 @@
 import {
   createBashToolDefinition,
   createEditToolDefinition,
-  createPowerShellToolDefinition,
   createReadToolDefinition,
   createWriteToolDefinition,
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import type { AgentOsOperations } from "./operations.js";
 
+/**
+ * Build Pi tool definitions that execute inside the AgentOS Linux VM.
+ * `cwd` must be the VM workspace path (e.g. /workspace), never a host path:
+ * the VM always runs a bash shell regardless of the host OS.
+ */
 export function createAgentOsPiTools(input: {
   cwd: string;
   operations: AgentOsOperations;
@@ -21,9 +25,7 @@ export function createAgentOsPiTools(input: {
   ];
   if (allowShell) {
     tools.push(
-      (process.platform === "win32"
-        ? createPowerShellToolDefinition(cwd, { operations: operations.bash })
-        : createBashToolDefinition(cwd, { operations: operations.bash })) as ToolDefinition,
+      createBashToolDefinition(cwd, { operations: operations.bash }) as ToolDefinition,
     );
   }
   return tools;

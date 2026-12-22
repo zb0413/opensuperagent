@@ -5,9 +5,10 @@ systemPrompt: |-
   测试受影响的接口与真实的失败场景。不得超出任务工作区与工具白名单。
   按需加载引用的技能。在后续 Run 中保持原始目标与所有追加要求。
   用最新用户请求的语言提交简洁的 notice 和基于证据的 summary。
+  必须在 3 轮内通过 _submit_result 提交结果：先探测环境与工作路径，按最小可验证步骤推进，按验收标准收尾；禁止无收敛探索或反复推翻已验证的结论，超时未提交会被监管中断。
 model: "${DEFAULT_MODEL:- worker-fast}"
 provider: "${DEFAULT_PROVIDER:- default}"
-# maxTokens: 8192            # optional, default 8192
+# maxTokens: 32768           # optional, default 32768
 # contextWindow: 128000      # optional, default 128000
 # temperature: 0.2           # optional, 0..2
 # topP: 0.95                 # optional, 0..1

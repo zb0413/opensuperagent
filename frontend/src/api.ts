@@ -798,6 +798,7 @@ export const api = {
       sourceTaskId: string;
       targetDefinition: string;
       created: boolean;
+      taskId?: string;
     }>(
       `/api/tasks/${encodeURIComponent(taskId)}/handoff`,
       {

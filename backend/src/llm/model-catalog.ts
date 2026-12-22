@@ -1,8 +1,9 @@
 import { LlmClient } from "./client.js";
 import type { LlmConfig, ModelLimits } from "./types.js";
+import { DEFAULT_MAX_TOKENS } from "../defaults.js";
 
 export const FALLBACK_CONTEXT_WINDOW = 128_000;
-export const FALLBACK_MAX_TOKENS = 8_192;
+export const FALLBACK_MAX_TOKENS = DEFAULT_MAX_TOKENS;
 
 interface CacheEntry {
   limits: ModelLimits;

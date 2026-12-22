@@ -18,7 +18,7 @@ import {
 } from "@phosphor-icons/react";
 import type { JournalEvent, TaskStatus } from "../api";
 import { Button } from "./ui/button";
-import { statusLabels, shortId, time } from "../lib/presentation";
+import { statusLabels, shortId, shortRunId, time } from "../lib/presentation";
 export function SourceIcon({
   source,
   size = 18,
@@ -352,6 +352,10 @@ export function EventFeed({
         const isWarning = event.kind === "warning";
         const isTask = event.scope.startsWith("task_");
         const isRouter = event.scope === "router";
+        const eventRunId = (() => {
+          const value = payloadRecord(event.payload)?.runId;
+          return typeof value === "string" && value ? shortRunId(value) : null;
+        })();
         return (
           <div className={`event-row ${isWarning ? "event-warning" : ""}`} key={event.id}>
             <span
@@ -370,6 +374,7 @@ export function EventFeed({
             <div className="event-copy">
               <div className="event-meta">
                 <b>{isRouter ? "Router" : isTask ? "Worker" : "System"}</b>
+                {eventRunId && <code>{tr("common.runId")}: {eventRunId}</code>}
                 <time>{time(event.createdAt)}</time>
               </div>
               <p title={event.summary}>{event.summary}</p>
@@ -379,7 +384,8 @@ export function EventFeed({
                   className="event-task"
                   onClick={() => onTask(event.scope)}
                 >
-                  #{shortId(event.scope)} <ArrowUpRightIcon size={12} />
+                  {tr("common.taskId")}: #{shortId(event.scope)}{" "}
+                  <ArrowUpRightIcon size={12} />
                 </Button>
               )}
             </div>

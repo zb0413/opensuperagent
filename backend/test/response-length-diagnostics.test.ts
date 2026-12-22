@@ -94,6 +94,30 @@ describe("response length overflow diagnostics", () => {
     }
   });
 
+  it("carries clipped partial assistant output into the warning event", async () => {
+    await withContextRun("resume", async (ctx, events) => {
+      const partial = `PARTIAL_MARKER-${"x".repeat(5_000)}`;
+      assert.equal(await ctx.handleOverflow("length", usage, partial), true);
+
+      const warning = events.find((item) => item.kind === "warning");
+      assert.ok(warning, "expected a warning event");
+      const payload = warning.payload as Record<string, unknown>;
+      assert.equal(typeof payload.partialOutput, "string");
+      assert.equal((payload.partialOutput as string).length, 4_000);
+      assert.equal(payload.partialOutputChars, 4_000);
+      assert.match(payload.partialOutput as string, /^PARTIAL_MARKER-/);
+
+      const compaction = events.find(
+        (item) => item.kind === "context_compaction",
+      );
+      assert.ok(compaction, "expected a compaction event");
+      assert.equal(
+        (compaction.payload as Record<string, unknown>).reason,
+        "response_length",
+      );
+    });
+  });
+
   it("does not emit a warning for a normal stop", async () => {
     await withContextRun("error", async (ctx, events) => {
       assert.equal(await ctx.handleOverflow("stop", usage), false);

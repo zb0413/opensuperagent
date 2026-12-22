@@ -167,6 +167,14 @@ it("is idempotent per source task and target worker", async () => {
     });
     assert.equal(second.triggerId, first.triggerId);
     assert.equal(second.created, false);
+    // The downstream Task is reserved synchronously and the id is stable
+    // across idempotent repeats.
+    assert.ok(first.taskId);
+    assert.equal(second.taskId, first.taskId);
+    const reserved = await h.app.store.tasks.get(first.taskId);
+    assert.ok(reserved);
+    assert.equal(reserved.status, "pending");
+    assert.equal(reserved.originTriggerId, first.triggerId);
     const trigger = await h.app.store.triggers.findByExternal(
       "handoff",
       `handoff:${source.id}:plan:${source.id}`,

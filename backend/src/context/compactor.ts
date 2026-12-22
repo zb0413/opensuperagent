@@ -13,6 +13,8 @@ export interface CompactionInput {
   /** Current user input / outstanding requirements to carry forward. */
   currentText: string;
   tokensPerChar: number;
+  /** Assistant text produced before a response-length truncation (optional). */
+  partialOutput?: string;
 }
 
 function clip(text: string, maxChars: number): string {
@@ -52,6 +54,9 @@ export async function buildCompactionCard(
     facts ? `### Workspace facts\n${facts}` : "",
     input.currentText.trim()
       ? `### Outstanding requirements\n${clip(input.currentText, 1200)}`
+      : "",
+    input.partialOutput?.trim()
+      ? `### Partial output before truncation\n${clip(input.partialOutput, 1200)}`
       : "",
   ]
     .filter(Boolean)

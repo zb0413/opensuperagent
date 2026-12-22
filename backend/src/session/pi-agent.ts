@@ -47,6 +47,7 @@ import {
   sanitizeMemoryToolResult,
 } from "../memory/tools.js";
 import { createMemoryExtension } from "../memory/pi-extension.js";
+import { DEFAULT_MAX_TOKENS } from "../defaults.js";
 import { createMemoryRuntimeHooks } from "../memory/runtime-hooks.js";
 import {
   createAgentOsOperations,
@@ -246,7 +247,7 @@ export function createPiFacadeFactory(deps: {
             input: ["text"],
             contextWindow:
               activeLimits?.contextWindow ?? cfg.contextWindow ?? 128000,
-            maxTokens: activeLimits?.maxTokens ?? cfg.maxTokens ?? 8192,
+            maxTokens: activeLimits?.maxTokens ?? cfg.maxTokens ?? DEFAULT_MAX_TOKENS,
             cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
           },
         ],
@@ -272,6 +273,7 @@ export function createPiFacadeFactory(deps: {
     let toolTail: Promise<unknown> = Promise.resolve();
     let aborted = false;
     let llmCalls = 0;
+    let lastAssistantText = "";
     let overBudget = false;
     let contextRun: ContextRun | null = null;
     let currentUsage: ContextUsage | null = null;
@@ -365,7 +367,7 @@ export function createPiFacadeFactory(deps: {
       ? createAgentOsOperations(sandbox, deps.sandbox)
       : null;
     const agentOsTools = sandbox && operations
-      ? createAgentOsPiTools({ cwd: workDir, operations, allowShell })
+      ? createAgentOsPiTools({ cwd: sandbox.paths.workspace, operations, allowShell })
       : [];
 
     const chatTools = [
@@ -533,12 +535,14 @@ export function createPiFacadeFactory(deps: {
           const text = contentText(
             (e.message as { content?: unknown } | undefined)?.content,
           );
-          if (text && (e.message as { role?: string })?.role === "assistant")
+          if (text && (e.message as { role?: string })?.role === "assistant") {
+            lastAssistantText = text;
             deps.events.emit({
               scope: owner,
               kind: "assistant",
               summary: redact(text.slice(0, 240)),
             });
+          }
           break;
         }
         case "tool_execution_start": {
@@ -597,6 +601,7 @@ export function createPiFacadeFactory(deps: {
         aborted = false;
         yielded = false;
         llmCalls = 0;
+        lastAssistantText = "";
         overBudget = false;
         activeRunId = active.id;
         memoryHooks.beginRun(active.id);
@@ -656,7 +661,11 @@ export function createPiFacadeFactory(deps: {
           ) {
             const suppressed =
               usage && contextRun
-                ? await contextRun.handleOverflow(stop, usage)
+                ? await contextRun.handleOverflow(
+                    stop,
+                    usage,
+                    redact(lastAssistantText),
+                  )
                 : false;
             if (!suppressed)
               throw new Error(stopReasonMessage(stop, last?.errorMessage));

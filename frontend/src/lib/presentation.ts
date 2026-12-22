@@ -62,6 +62,10 @@ export function shortId(id: string) {
   return id.replace("task_", "").slice(0, 8);
 }
 
+export function shortRunId(id: string) {
+  return id.replace("run_", "").slice(0, 8);
+}
+
 /** Failure details live in the task result; notice is only a short fallback. */
 export function taskFailureReason(task: Task): string {
   if (task.status !== "failed") return "";

@@ -51,6 +51,7 @@ describe("model capability parsing", () => {
 
 describe("ModelCatalog fallback chain", () => {
   it("uses config values then conservative defaults", () => {
+    assert.equal(FALLBACK_MAX_TOKENS, 32_768);
     assert.deepEqual(configLimits(cfg()), {
       contextWindow: FALLBACK_CONTEXT_WINDOW,
       maxTokens: FALLBACK_MAX_TOKENS,

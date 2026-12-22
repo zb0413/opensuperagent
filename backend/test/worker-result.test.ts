@@ -1,11 +1,13 @@
 import { it } from "node:test";
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pizzaHarness, submitResultCall } from "./helpers/pizza.js";
 import { temporaryApp } from "./helpers/harness.js";
 import { currentClient } from "../src/storage/client.js";
 import { buildResultFollowupPrompt } from "../src/worker/loop.js";
+
+process.env.DEFAULT_AGENT_TYPE ??= "pizza";
 
 it("builds agent-specific automatic follow-up prompts for missing results", () => {
   const pi = buildResultFollowupPrompt("pi", 1, 2);
@@ -23,6 +25,17 @@ it("builds agent-specific automatic follow-up prompts for missing results", () =
     /call the cli tool now with _submit_result --outcome completed/,
   );
   assert.doesNotMatch(pizza, /Do not wrap the JSON/);
+});
+
+it("injects truncated previous output into the automatic follow-up prompt", () => {
+  const prompt = buildResultFollowupPrompt("pi", 2, 2, "TRUNCATED_MARKER content");
+  assert.match(prompt, /previous output before the response was truncated/);
+  assert.match(prompt, /TRUNCATED_MARKER content/);
+  assert.match(prompt, /Continue from this output/);
+  assert.match(prompt, /call the _submit_result tool/);
+
+  const plain = buildResultFollowupPrompt("pi", 1, 2);
+  assert.doesNotMatch(plain, /previous output before the response was truncated/);
 });
 
 it("continues a text-only Worker turn and completes through a later result submission", async () => {
@@ -388,6 +401,48 @@ it("reports blocked submit_result attempts without closing the task or duplicati
       (await h.app.events.list(pendingTaskId)).some(
         (event) =>
           event.kind === "error" && event.summary.includes("输入待处理"),
+      ),
+    );
+  } finally {
+    await h.close();
+  }
+});
+
+it("registers workspace artifacts when a run is aborted", async () => {
+  const h = await temporaryApp();
+  try {
+    const trigger = (await h.app.submitConsole({ text: "Aborted run" })).trigger;
+    const id = (await h.app.routerTools.startTask({
+      sessionId: "router",
+      runId: "test",
+      toolCallId: "start-aborted",
+      triggerIds: [trigger.id],
+      definition: "plan",
+      objective: "Aborted run",
+    })).taskId;
+    const task = (await h.app.store.tasks.get(id))!;
+    mkdirSync(task.workspacePath, { recursive: true });
+    writeFileSync(join(task.workspacePath, "partial-deliverable.md"), "partial work");
+
+    const pending = await h.app.store.inbox.listPending(id);
+    await h.app.store.inbox.markDone(pending.map((item) => item.id));
+    const session = await h.app.sessions.ensureSession(id);
+    const run = await h.app.store.runs.create(session.id);
+    await h.app.store.runs.transition(run.id, "pending", "submitted");
+    await h.app.store.runs.transition(run.id, "submitted", "aborted");
+
+    await h.app.workerLoop.tick(id);
+
+    const settled = (await h.app.store.tasks.get(id))!;
+    assert.equal(settled.status, "failed");
+    assert.match(settled.result!.summary, /任务执行被中断/);
+    assert.deepEqual(settled.result!.artifacts, ["partial-deliverable.md"]);
+    assert.ok(
+      (await h.app.events.list(id)).some(
+        (event) =>
+          event.kind === "continuation" &&
+          event.summary.includes("成果物") &&
+          (event.payload as { cause?: string } | null)?.cause === "aborted",
       ),
     );
   } finally {

@@ -1,6 +1,6 @@
 import { t as tr, useLocale } from "../i18n";
 import { useEffect, useRef, useState } from "react";
-import { api, type Overview, type Task, type TaskFlow } from "../api";
+import { api, type Overview, type TaskFlow } from "../api";
 import { PlusIcon } from "@phosphor-icons/react";
 import { Button } from "../components/ui/button";
 import { PageHeading } from "../components/shared";
@@ -8,16 +8,7 @@ import { AiChatHistory } from "../components/AiChatHistory";
 import { AiChatThread } from "../components/AiChatThread";
 import { AiChatWorkspace } from "../components/AiChatWorkspace";
 import { safeLogError } from "../lib/safe-log";
-
-async function waitForTask(triggerId: string): Promise<Task | null> {
-  for (let attempt = 0; attempt < 12; attempt += 1) {
-    const { tasks } = await api.tasks();
-    const created = tasks.find((task) => task.originTriggerId === triggerId);
-    if (created) return created;
-    await new Promise((resolve) => setTimeout(resolve, 300));
-  }
-  return null;
-}
+import { waitForTask } from "../lib/wait-for-task";
 
 export function AiChatPage({
   data,

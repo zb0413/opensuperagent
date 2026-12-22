@@ -73,12 +73,24 @@ describe("router team-to-triage routing", () => {
         artifacts: ["docs/result.md"],
       });
 
-      await app.continueTask({ sourceTaskId: sourceId, objective: "continue the work" });
+      const continued = await app.continueTask({
+        sourceTaskId: sourceId,
+        objective: "continue the work",
+      });
+      // The continuation Task is reserved synchronously and returned so the
+      // UI can link to it before the Router classifies the trigger.
+      assert.ok(continued.taskId);
+      const reserved = (await app.store.tasks.get(continued.taskId))!;
+      assert.equal(reserved.status, "pending");
+      assert.equal(reserved.originTriggerId, continued.trigger.id);
       assert.equal(await app.routerLoop.tick(), true);
       const triage = (await app.store.tasks.list()).find(
         (task) => task.definition.id === "dev-triage",
       );
       assert.ok(triage);
+      // The Router adopts the reserved Task by originTriggerId, so the id
+      // returned to the UI stays stable after classification.
+      assert.equal(triage!.id, continued.taskId);
       assert.equal(triage!.parentTaskId, sourceId);
       assert.match(triage!.objective, /Continuation relay/);
 

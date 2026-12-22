@@ -44,6 +44,7 @@ import {
 } from "../memory/tools.js";
 import { createMemoryRuntimeHooks } from "../memory/runtime-hooks.js";
 import { workerCliGuard } from "./native-worker-tools.js";
+import { DEFAULT_MAX_TOKENS } from "../defaults.js";
 import {
   createAgentOsCliCommands,
   createAgentOsOperations,
@@ -236,7 +237,7 @@ export function createPizzaFacadeFactory(deps: {
             input: ["text"],
             contextWindow:
               activeLimits?.contextWindow ?? cfg.contextWindow ?? 128000,
-            maxTokens: activeLimits?.maxTokens ?? cfg.maxTokens ?? 8192,
+            maxTokens: activeLimits?.maxTokens ?? cfg.maxTokens ?? DEFAULT_MAX_TOKENS,
             cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
           },
         ],
@@ -274,6 +275,7 @@ export function createPizzaFacadeFactory(deps: {
     let facade: Awaited<ReturnType<Pizza["createSessionFacade"]>>["facade"];
     let aborted = false;
     let llmCalls = 0;
+    let lastAssistantText = "";
     let overBudget = false;
     let contextRun: ContextRun | null = null;
     let currentUsage: ContextUsage | null = null;
@@ -493,12 +495,14 @@ export function createPizzaFacadeFactory(deps: {
         case "AGENT_MESSAGE_END": {
           contextRun?.capture(payload);
           const text = contentText(payload.content);
-          if (text)
+          if (text) {
+            lastAssistantText = text;
             deps.events.emit({
               scope: owner,
               kind: "assistant",
               summary: redact(text.slice(0, 240)),
             });
+          }
           break;
         }
         case "TOOL_EXECUTION_START": {
@@ -588,6 +592,7 @@ export function createPizzaFacadeFactory(deps: {
         aborted = false;
         yielded = false;
         llmCalls = 0;
+        lastAssistantText = "";
         overBudget = false;
         // Snapshot credentials and model once per Run, including reused sessions.
         await refreshLimits();
@@ -667,7 +672,11 @@ export function createPizzaFacadeFactory(deps: {
           ) {
             const suppressed =
               usage && contextRun
-                ? await contextRun.handleOverflow(payload.stop_reason, usage)
+                ? await contextRun.handleOverflow(
+                    payload.stop_reason,
+                    usage,
+                    redact(lastAssistantText),
+                  )
                 : false;
             if (!suppressed)
               throw new Error(

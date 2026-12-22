@@ -195,6 +195,8 @@ export interface TriageCompletionNotice {
   checklistTotal: number;
   /** Checklist items that still need a worker dispatch and a terminal result. */
   checklistPendingIds: string[];
+  /** True when the worker failed after hitting the response length limit. */
+  responseLengthTruncated?: boolean;
 }
 
 /** Optional handoff directive carried by a worker's _submit_result result. */
@@ -271,6 +273,8 @@ export interface HandoffResult {
   targetDefinition: string;
   relationKind?: HandoffRelationKind;
   created: boolean;
+  /** Placeholder Task reserved synchronously for the downstream work. */
+  taskId?: string;
 }
 
 export interface SessionRow {

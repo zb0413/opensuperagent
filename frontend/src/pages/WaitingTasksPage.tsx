@@ -13,6 +13,7 @@ import {
   type TaskAnswer,
   type TaskFlow,
   type TaskQuestion,
+  type TaskStatus,
 } from "../api";
 import {
   ArrowUpRightIcon,
@@ -132,6 +133,10 @@ export function WaitingTasksPage({
   const [previewOpen, setPreviewOpen] = useState(false);
   const [handoffTeamId, setHandoffTeamId] = useState<string | null>(null);
   const [handoffSubmitting, setHandoffSubmitting] = useState(false);
+  const [createdTask, setCreatedTask] = useState<{
+    id: string;
+    status: TaskStatus;
+  } | null>(null);
   const [flow, setFlow] = useState<TaskFlow | null>(null);
   const [loadedId, setLoadedId] = useState("");
   const [error, setError] = useState("");
@@ -293,6 +298,8 @@ export function WaitingTasksPage({
     setConfirming(true);
     try {
       const result = await api.handoff(activeId);
+      if (result.taskId)
+        setCreatedTask({ id: result.taskId, status: "pending" });
       notify(
         result.created ? tr("waiting.forwarded") : tr("waiting.alreadyForwarded"),
       );
@@ -343,13 +350,15 @@ export function WaitingTasksPage({
     setHandoffSubmitting(true);
     try {
       await api.confirmTask(taskId);
-      await api.handoff(taskId, {
+      const result = await api.handoff(taskId, {
         targetDefinition: team.definitionId,
         ...(deferred?.objective ? { objective: deferred.objective } : {}),
         ...(typeof deferred?.artifactIndex === "number"
           ? { artifactIndex: deferred.artifactIndex }
           : {}),
       });
+      if (result.taskId)
+        setCreatedTask({ id: result.taskId, status: "pending" });
       notify(tr("waiting.handoffSubmitted", { v0: team.teamId }));
       setHandoffOpen(false);
       await refresh();
@@ -414,6 +423,7 @@ export function WaitingTasksPage({
                 className={`aichat-session${task.id === activeId ? " selected" : ""}`}
                 onClick={() => {
                   setSelectedId(task.id);
+                  setCreatedTask(null);
                   setDraft("");
                   setAnswers({});
                   setAnswersSubmitted((task.result?.answers?.length ?? 0) > 0);
@@ -468,6 +478,21 @@ export function WaitingTasksPage({
               <div className="waiting-detail-head">
                 <div className="waiting-detail-head-row">
                   <small>{tr("waiting.detailEyebrow")}</small>
+                  {createdTask && (
+                    <span className="created-task">
+                      <Status status={createdTask.status} />
+                      <button
+                        type="button"
+                        className="created-task-link"
+                        onClick={() => onTask(createdTask.id)}
+                      >
+                        {tr("common.newTaskLink", {
+                          v0: shortId(createdTask.id),
+                        })}
+                        <ArrowUpRightIcon size={13} />
+                      </button>
+                    </span>
+                  )}
                   {selected && (
                     <div className="aichat-thread-actions">
                       <Status status={selected.status} />

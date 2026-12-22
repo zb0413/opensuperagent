@@ -3,6 +3,7 @@ import {
   sourceName,
   sourceStatus,
   shortId,
+  shortRunId,
   time,
   taskFailureReason,
 } from "../lib/presentation";
@@ -29,6 +30,7 @@ import {
   type SkillDetail,
   type TaskFlow,
   type TaskGraphData,
+  type TaskStatus,
 } from "../api";
 import {
   Dialog,
@@ -73,6 +75,10 @@ export function DetailPanel({
   const [tab, setTab] = useState("flow");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [createdTask, setCreatedTask] = useState<{
+    id: string;
+    status: TaskStatus;
+  } | null>(null);
   const [file, setFile] = useState("SKILL.md");
   const [requirementsDoc, setRequirementsDoc] = useState<{
     path: string;
@@ -156,6 +162,27 @@ export function DetailPanel({
     } catch (e) {
       notify(String(e), true);
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function continueGoal() {
+    if (!task || busy) return;
+    setBusy(true);
+    try {
+      const result = await api.continueTask(
+        task.id,
+        tr("details.continueTask", {
+          v0: task.id,
+          v1: task.objective,
+        }),
+      );
+      if (result.taskId)
+        setCreatedTask({ id: result.taskId, status: "pending" });
+      notify(tr("details.continueSent"));
+      onRefresh();
+    } catch (e) {
+      notify(String(e), true);
       setBusy(false);
     }
   }
@@ -268,7 +295,9 @@ export function DetailPanel({
       <DialogContent className="detail-panel">
         <DialogHeader className="detail-header">
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{selection?.id}</DialogDescription>
+          <DialogDescription>
+            {tr("common.taskId")}: <code>{selection?.id}</code>
+          </DialogDescription>
         </DialogHeader>
         <div className="detail-scroll">
           {error && (
@@ -356,7 +385,7 @@ export function DetailPanel({
                       </p>
                       {flow.routerRuns.map((run) => (
                         <code key={run.id}>
-                          {shortId(run.id)} ·{" "}
+                          {tr("common.runId")}: {shortRunId(run.id)} ·{" "}
                           {run.actions.map((a) => a.tool).join(" → ")}
                         </code>
                       ))}
@@ -402,6 +431,7 @@ export function DetailPanel({
                           </span>
                         </h3>
                         <small>
+                          {tr("common.runId")}: <code>{shortRunId(run.id)}</code> ·{" "}
                           {time(run.createdAt)} → {time(run.updatedAt)}
                         </small>
                         {run.inputs.map((input) => (
@@ -903,30 +933,33 @@ export function DetailPanel({
                 {tr("details.terminated")}{" "}
                 <Button
                   variant="outline"
-                  onClick={async () => {
-                    setBusy(true);
-                    try {
-                      await api.continueTask(
-                        task.id,
-                        tr("details.continueTask", {
-                          v0: task.id,
-                          v1: task.objective,
-                        }),
-                      );
-                      notify(tr("details.continueSent"));
-                      onRefresh();
-                      onClose();
-                    } catch (e) {
-                      notify(String(e), true);
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
+                  onClick={() => void continueGoal()}
                   disabled={busy}
                 >
+                  {busy ? (
+                    <CircleNotchIcon className="spin" />
+                  ) : (
+                    <ArrowUpRightIcon />
+                  )}
                   {tr("details.continueGoal")}{" "}
-                  <ArrowUpRightIcon />
                 </Button>
+                {createdTask && (
+                  <span className="created-task">
+                    <Status status={createdTask.status} />
+                    <button
+                      type="button"
+                      className="created-task-link"
+                      onClick={() =>
+                        onSelect({ kind: "task", id: createdTask.id })
+                      }
+                    >
+                      {tr("common.newTaskLink", {
+                        v0: shortId(createdTask.id),
+                      })}
+                      <ArrowUpRightIcon size={13} />
+                    </button>
+                  </span>
+                )}
               </div>
             ) : (
               <>
