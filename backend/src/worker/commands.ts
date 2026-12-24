@@ -38,6 +38,10 @@ export const RESULT_SCHEMA: Record<string, unknown> = {
         objective: { type: "string" },
         artifactTypes: { type: "array", items: { type: "string" } },
         artifactIndex: { type: "integer" },
+        artifactPath: { type: "string" },
+        copyArtifactsFrom: { type: "string" },
+        taskItemIds: { type: "array", items: { type: "string" } },
+        changedFiles: { type: "array", items: { type: "string" } },
         autoDispatch: { type: "boolean" },
         relationKind: {
           type: "string",
@@ -102,6 +106,7 @@ export function submitResultCommand(input: {
       "Or: _submit_result --json <<'RESULT'\n{\"outcome\":\"completed\",\"notice\":\"Done\",\"summary\":\"Verified\",\"artifacts\":[],\"artifactTypes\":[]}\nRESULT",
       `Structured questions: ${QUESTION_HINT} The Waiting for input page renders choices or free text.`,
       "Optional handoff: add \"handoff\":{\"targetDefinition\":\"plan\",\"objective\":\"...\",\"artifactTypes\":[\"requirements-document\"]} to route the next stage through the Router.",
+      "Reference-style handoff: keep objective short (task item id + constraints) and add \"taskItemIds\":[\"T-01\"] (the checklist item ids this dispatch covers), optional \"changedFiles\" and \"artifactPath\":\"docs/development-tasks.md\" (workspace-relative); the referenced file is copied into the downstream workspace as docs/handoff-requirements.md. Do not inline long documents or the checklist body into objective: structured taskItemIds are the completion evidence, while checkbox marks are documentation only. Optional \"copyArtifactsFrom\":\"<taskId>\" copies the whole source workspace instead.",
       "Deferred handoff: with --outcome needs_input the handoff is stored on the Task and routed only after the user confirms from the Waiting for input list (no autoDispatch).",
       "Automatic reassignment: add \"autoDispatch\":true,\"relationKind\":\"reassign\",\"reason\":\"...\" inside handoff; Router creates the child Task immediately and keeps sourceTaskId/parentTaskId/traceId lineage.",
       "Continuation relay: add \"autoDispatch\":true,\"relationKind\":\"continue\",\"continueFromTaskId\":\"<original task id>\" inside handoff; the Router reuses the original worker and copies its artifacts into the child Task.",

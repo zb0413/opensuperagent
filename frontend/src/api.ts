@@ -331,6 +331,18 @@ export interface IngressResult {
   taskId?: string;
 }
 
+export interface TimingAnalysisRecord {
+  id: string;
+  taskId: string;
+  traceId: string;
+  scope: "task" | "trace";
+  model: string;
+  /** JSON-encoded TimingChainStats from the backend. */
+  stats: string;
+  analysis: string;
+  createdAt: string;
+}
+
 export interface WorkspaceChangeView {
   path: string;
   status: string;
@@ -553,6 +565,7 @@ export interface ModelRouting {
   worker: ModelSelection | null;
   // Optional; falls back to the Router route when unset.
   watchdog?: ModelSelection | null;
+  analysis?: ModelSelection | null;
   profiles: Record<string, ModelSelection>;
 }
 export interface RuntimeSettings {
@@ -717,6 +730,15 @@ export const api = {
   routerTrace: (id: string, signal?: AbortSignal) => req<RouterTrace>(`/api/router/runs/${encodeURIComponent(id)}`, { signal }),
   flow: (id: string) =>
     req<TaskFlow>(`/api/tasks/${encodeURIComponent(id)}/flow`),
+  timingAnalysis: (id: string, includeTrace = false) =>
+    req<{ analysis: TimingAnalysisRecord }>(
+      `/api/tasks/${encodeURIComponent(id)}/timing-analysis`,
+      { method: "POST", body: JSON.stringify({ includeTrace }) },
+    ),
+  timingAnalyses: (id: string) =>
+    req<{ analyses: TimingAnalysisRecord[] }>(
+      `/api/tasks/${encodeURIComponent(id)}/timing-analyses`,
+    ),
   skill: (name: string) =>
     req<SkillDetail>(`/api/skills/${encodeURIComponent(name)}`),
   messages: (source = "", offset = 0, query = "") =>

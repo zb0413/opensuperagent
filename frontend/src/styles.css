@@ -991,9 +991,39 @@ h1 {
   border-top: 1px solid #f0f2eb;
   padding: 19px 20px;
   transition: background 0.15s;
+  cursor: pointer;
 }
 .task-row:hover {
   background: #fafbf7;
+}
+.task-list.with-analysis .task-list-head,
+.task-list.with-analysis .task-row {
+  grid-template-columns: minmax(170px, 1fr) 125px 100px 84px 46px;
+}
+.task-list.with-analysis.task-list-compact .task-list-head,
+.task-list.with-analysis.task-list-compact .task-row {
+  grid-template-columns: minmax(120px, 1fr) 73px 74px 46px;
+}
+.task-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.task-analyze-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #6e7369;
+  cursor: pointer;
+}
+.task-analyze-button:hover {
+  background: #eef1e8;
+  color: #2f3a31;
 }
 .task-objective {
   display: flex;
@@ -6446,4 +6476,95 @@ dd {
   .memory-row > :nth-child(7) {
     grid-column: 1 / -1;
   }
+}
+
+.timing-dialog-content {
+  max-width: 760px;
+  max-height: 86vh;
+  overflow-y: auto;
+}
+.timing-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.timing-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #454b46;
+  cursor: pointer;
+}
+.timing-history {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: #6f726a;
+}
+.timing-history select {
+  flex: 1;
+  padding: 5px 8px;
+  border: 1px solid #e2e6dc;
+  border-radius: 5px;
+  background: #fff;
+  font-size: 11px;
+}
+.timing-empty {
+  padding: 24px;
+  text-align: center;
+  color: #6f726a;
+  font-size: 12px;
+}
+.timing-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.timing-stats h4,
+.timing-narrative h4 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: #2f3a31;
+}
+.timing-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.timing-metrics span {
+  padding: 6px 10px;
+  border: 1px solid #e7ebe1;
+  border-radius: 5px;
+  background: #fafbf7;
+  font-size: 11px;
+  color: #6f726a;
+}
+.timing-metrics b {
+  color: #2f3a31;
+}
+.timing-task-list {
+  margin: 10px 0 0;
+  padding-left: 16px;
+  font-size: 11px;
+  color: #6f726a;
+}
+.timing-task-list li {
+  margin-bottom: 4px;
+}
+.timing-analysis-text {
+  margin: 0;
+  padding: 14px;
+  border: 1px solid #e7ebe1;
+  border-radius: 6px;
+  background: #fcfdfa;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 46vh;
+  overflow-y: auto;
 }

@@ -5,6 +5,7 @@ import { emitTaskDiagnosticOnce } from "../events/diagnostics.js";
 import { normalizeTaskQuestions } from "../tasks/questions.js";
 import { getRedactor } from "../logging/index.js";
 import { analyzeTraceCompletion } from "../triage/development-tasks.js";
+import type { DataPaths } from "../paths.js";
 import type {
   HandoffDirective,
   SubmitOutcome,
@@ -51,6 +52,7 @@ export class WorkerControls {
       input: WorkerCompletionInput,
     ) => Promise<void> | void,
     private readonly triageIds: ReadonlySet<string> = new Set(),
+    private readonly paths?: DataPaths,
   ) {}
 
   async definition(taskId: string): Promise<WorkerDefinitionSpec> {
@@ -107,6 +109,7 @@ export class WorkerControls {
         this.store,
         task.traceId,
         this.triageIds,
+        this.paths,
       );
       if (checklist.hasChecklist && checklist.pendingIds.length > 0) {
         const reason =

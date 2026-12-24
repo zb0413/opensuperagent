@@ -118,6 +118,11 @@ export type ScheduleOccurrence = $Result.DefaultSelection<Prisma.$ScheduleOccurr
  * 
  */
 export type AgentMemory = $Result.DefaultSelection<Prisma.$AgentMemoryPayload>
+/**
+ * Model TaskTimingAnalysis
+ * 
+ */
+export type TaskTimingAnalysis = $Result.DefaultSelection<Prisma.$TaskTimingAnalysisPayload>
 
 /**
  * ##  Prisma Client ʲˢ
@@ -446,6 +451,16 @@ export class PrismaClient<
     * ```
     */
   get agentMemory(): Prisma.AgentMemoryDelegate<ExtArgs, ClientOptions>;
+
+  /**
+   * `prisma.taskTimingAnalysis`: Exposes CRUD operations for the **TaskTimingAnalysis** model.
+    * Example usage:
+    * ```ts
+    * // Fetch zero or more TaskTimingAnalyses
+    * const taskTimingAnalyses = await prisma.taskTimingAnalysis.findMany()
+    * ```
+    */
+  get taskTimingAnalysis(): Prisma.TaskTimingAnalysisDelegate<ExtArgs, ClientOptions>;
 }
 
 export namespace Prisma {
@@ -907,7 +922,8 @@ export namespace Prisma {
     Settings: 'Settings',
     ScheduledTask: 'ScheduledTask',
     ScheduleOccurrence: 'ScheduleOccurrence',
-    AgentMemory: 'AgentMemory'
+    AgentMemory: 'AgentMemory',
+    TaskTimingAnalysis: 'TaskTimingAnalysis'
   };
 
   export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -926,7 +942,7 @@ export namespace Prisma {
       omit: GlobalOmitOptions
     }
     meta: {
-      modelProps: "workerDefinition" | "skill" | "skillFile" | "trigger" | "task" | "subscription" | "session" | "run" | "inbox" | "toolAction" | "operation" | "delivery" | "journal" | "channelRoute" | "thread" | "threadEvent" | "agentRunReceipt" | "settings" | "scheduledTask" | "scheduleOccurrence" | "agentMemory"
+      modelProps: "workerDefinition" | "skill" | "skillFile" | "trigger" | "task" | "subscription" | "session" | "run" | "inbox" | "toolAction" | "operation" | "delivery" | "journal" | "channelRoute" | "thread" | "threadEvent" | "agentRunReceipt" | "settings" | "scheduledTask" | "scheduleOccurrence" | "agentMemory" | "taskTimingAnalysis"
       txIsolationLevel: Prisma.TransactionIsolationLevel
     }
     model: {
@@ -2484,6 +2500,80 @@ export namespace Prisma {
           }
         }
       }
+      TaskTimingAnalysis: {
+        payload: Prisma.$TaskTimingAnalysisPayload<ExtArgs>
+        fields: Prisma.TaskTimingAnalysisFieldRefs
+        operations: {
+          findUnique: {
+            args: Prisma.TaskTimingAnalysisFindUniqueArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TaskTimingAnalysisPayload> | null
+          }
+          findUniqueOrThrow: {
+            args: Prisma.TaskTimingAnalysisFindUniqueOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TaskTimingAnalysisPayload>
+          }
+          findFirst: {
+            args: Prisma.TaskTimingAnalysisFindFirstArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TaskTimingAnalysisPayload> | null
+          }
+          findFirstOrThrow: {
+            args: Prisma.TaskTimingAnalysisFindFirstOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TaskTimingAnalysisPayload>
+          }
+          findMany: {
+            args: Prisma.TaskTimingAnalysisFindManyArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TaskTimingAnalysisPayload>[]
+          }
+          create: {
+            args: Prisma.TaskTimingAnalysisCreateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TaskTimingAnalysisPayload>
+          }
+          createMany: {
+            args: Prisma.TaskTimingAnalysisCreateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          createManyAndReturn: {
+            args: Prisma.TaskTimingAnalysisCreateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TaskTimingAnalysisPayload>[]
+          }
+          delete: {
+            args: Prisma.TaskTimingAnalysisDeleteArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TaskTimingAnalysisPayload>
+          }
+          update: {
+            args: Prisma.TaskTimingAnalysisUpdateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TaskTimingAnalysisPayload>
+          }
+          deleteMany: {
+            args: Prisma.TaskTimingAnalysisDeleteManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateMany: {
+            args: Prisma.TaskTimingAnalysisUpdateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateManyAndReturn: {
+            args: Prisma.TaskTimingAnalysisUpdateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TaskTimingAnalysisPayload>[]
+          }
+          upsert: {
+            args: Prisma.TaskTimingAnalysisUpsertArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TaskTimingAnalysisPayload>
+          }
+          aggregate: {
+            args: Prisma.TaskTimingAnalysisAggregateArgs<ExtArgs>
+            result: $Utils.Optional<AggregateTaskTimingAnalysis>
+          }
+          groupBy: {
+            args: Prisma.TaskTimingAnalysisGroupByArgs<ExtArgs>
+            result: $Utils.Optional<TaskTimingAnalysisGroupByOutputType>[]
+          }
+          count: {
+            args: Prisma.TaskTimingAnalysisCountArgs<ExtArgs>
+            result: $Utils.Optional<TaskTimingAnalysisCountAggregateOutputType> | number
+          }
+        }
+      }
     }
   } & {
     other: {
@@ -2601,6 +2691,7 @@ export namespace Prisma {
     scheduledTask?: ScheduledTaskOmit
     scheduleOccurrence?: ScheduleOccurrenceOmit
     agentMemory?: AgentMemoryOmit
+    taskTimingAnalysis?: TaskTimingAnalysisOmit
   }
 
   /* Types for Logging */
@@ -25362,6 +25453,1040 @@ export namespace Prisma {
 
 
   /**
+   * Model TaskTimingAnalysis
+   */
+
+  export type AggregateTaskTimingAnalysis = {
+    _count: TaskTimingAnalysisCountAggregateOutputType | null
+    _min: TaskTimingAnalysisMinAggregateOutputType | null
+    _max: TaskTimingAnalysisMaxAggregateOutputType | null
+  }
+
+  export type TaskTimingAnalysisMinAggregateOutputType = {
+    id: string | null
+    taskId: string | null
+    traceId: string | null
+    scope: string | null
+    model: string | null
+    stats: string | null
+    analysis: string | null
+    createdAt: string | null
+  }
+
+  export type TaskTimingAnalysisMaxAggregateOutputType = {
+    id: string | null
+    taskId: string | null
+    traceId: string | null
+    scope: string | null
+    model: string | null
+    stats: string | null
+    analysis: string | null
+    createdAt: string | null
+  }
+
+  export type TaskTimingAnalysisCountAggregateOutputType = {
+    id: number
+    taskId: number
+    traceId: number
+    scope: number
+    model: number
+    stats: number
+    analysis: number
+    createdAt: number
+    _all: number
+  }
+
+
+  export type TaskTimingAnalysisMinAggregateInputType = {
+    id?: true
+    taskId?: true
+    traceId?: true
+    scope?: true
+    model?: true
+    stats?: true
+    analysis?: true
+    createdAt?: true
+  }
+
+  export type TaskTimingAnalysisMaxAggregateInputType = {
+    id?: true
+    taskId?: true
+    traceId?: true
+    scope?: true
+    model?: true
+    stats?: true
+    analysis?: true
+    createdAt?: true
+  }
+
+  export type TaskTimingAnalysisCountAggregateInputType = {
+    id?: true
+    taskId?: true
+    traceId?: true
+    scope?: true
+    model?: true
+    stats?: true
+    analysis?: true
+    createdAt?: true
+    _all?: true
+  }
+
+  export type TaskTimingAnalysisAggregateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which TaskTimingAnalysis to aggregate.
+     */
+    where?: TaskTimingAnalysisWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of TaskTimingAnalyses to fetch.
+     */
+    orderBy?: TaskTimingAnalysisOrderByWithRelationInput | TaskTimingAnalysisOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the start position
+     */
+    cursor?: TaskTimingAnalysisWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` TaskTimingAnalyses from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` TaskTimingAnalyses.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Count returned TaskTimingAnalyses
+    **/
+    _count?: true | TaskTimingAnalysisCountAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the minimum value
+    **/
+    _min?: TaskTimingAnalysisMinAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the maximum value
+    **/
+    _max?: TaskTimingAnalysisMaxAggregateInputType
+  }
+
+  export type GetTaskTimingAnalysisAggregateType<T extends TaskTimingAnalysisAggregateArgs> = {
+        [P in keyof T & keyof AggregateTaskTimingAnalysis]: P extends '_count' | 'count'
+      ? T[P] extends true
+        ? number
+        : GetScalarType<T[P], AggregateTaskTimingAnalysis[P]>
+      : GetScalarType<T[P], AggregateTaskTimingAnalysis[P]>
+  }
+
+
+
+
+  export type TaskTimingAnalysisGroupByArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: TaskTimingAnalysisWhereInput
+    orderBy?: TaskTimingAnalysisOrderByWithAggregationInput | TaskTimingAnalysisOrderByWithAggregationInput[]
+    by: TaskTimingAnalysisScalarFieldEnum[] | TaskTimingAnalysisScalarFieldEnum
+    having?: TaskTimingAnalysisScalarWhereWithAggregatesInput
+    take?: number
+    skip?: number
+    _count?: TaskTimingAnalysisCountAggregateInputType | true
+    _min?: TaskTimingAnalysisMinAggregateInputType
+    _max?: TaskTimingAnalysisMaxAggregateInputType
+  }
+
+  export type TaskTimingAnalysisGroupByOutputType = {
+    id: string
+    taskId: string
+    traceId: string
+    scope: string
+    model: string
+    stats: string
+    analysis: string
+    createdAt: string
+    _count: TaskTimingAnalysisCountAggregateOutputType | null
+    _min: TaskTimingAnalysisMinAggregateOutputType | null
+    _max: TaskTimingAnalysisMaxAggregateOutputType | null
+  }
+
+  type GetTaskTimingAnalysisGroupByPayload<T extends TaskTimingAnalysisGroupByArgs> = Prisma.PrismaPromise<
+    Array<
+      PickEnumerable<TaskTimingAnalysisGroupByOutputType, T['by']> &
+        {
+          [P in ((keyof T) & (keyof TaskTimingAnalysisGroupByOutputType))]: P extends '_count'
+            ? T[P] extends boolean
+              ? number
+              : GetScalarType<T[P], TaskTimingAnalysisGroupByOutputType[P]>
+            : GetScalarType<T[P], TaskTimingAnalysisGroupByOutputType[P]>
+        }
+      >
+    >
+
+
+  export type TaskTimingAnalysisSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    taskId?: boolean
+    traceId?: boolean
+    scope?: boolean
+    model?: boolean
+    stats?: boolean
+    analysis?: boolean
+    createdAt?: boolean
+  }, ExtArgs["result"]["taskTimingAnalysis"]>
+
+  export type TaskTimingAnalysisSelectCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    taskId?: boolean
+    traceId?: boolean
+    scope?: boolean
+    model?: boolean
+    stats?: boolean
+    analysis?: boolean
+    createdAt?: boolean
+  }, ExtArgs["result"]["taskTimingAnalysis"]>
+
+  export type TaskTimingAnalysisSelectUpdateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    taskId?: boolean
+    traceId?: boolean
+    scope?: boolean
+    model?: boolean
+    stats?: boolean
+    analysis?: boolean
+    createdAt?: boolean
+  }, ExtArgs["result"]["taskTimingAnalysis"]>
+
+  export type TaskTimingAnalysisSelectScalar = {
+    id?: boolean
+    taskId?: boolean
+    traceId?: boolean
+    scope?: boolean
+    model?: boolean
+    stats?: boolean
+    analysis?: boolean
+    createdAt?: boolean
+  }
+
+  export type TaskTimingAnalysisOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "taskId" | "traceId" | "scope" | "model" | "stats" | "analysis" | "createdAt", ExtArgs["result"]["taskTimingAnalysis"]>
+
+  export type $TaskTimingAnalysisPayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    name: "TaskTimingAnalysis"
+    objects: {}
+    scalars: $Extensions.GetPayloadResult<{
+      id: string
+      taskId: string
+      traceId: string
+      scope: string
+      model: string
+      stats: string
+      analysis: string
+      createdAt: string
+    }, ExtArgs["result"]["taskTimingAnalysis"]>
+    composites: {}
+  }
+
+  type TaskTimingAnalysisGetPayload<S extends boolean | null | undefined | TaskTimingAnalysisDefaultArgs> = $Result.GetResult<Prisma.$TaskTimingAnalysisPayload, S>
+
+  type TaskTimingAnalysisCountArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> =
+    Omit<TaskTimingAnalysisFindManyArgs, 'select' | 'include' | 'distinct' | 'omit'> & {
+      select?: TaskTimingAnalysisCountAggregateInputType | true
+    }
+
+  export interface TaskTimingAnalysisDelegate<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> {
+    [K: symbol]: { types: Prisma.TypeMap<ExtArgs>['model']['TaskTimingAnalysis'], meta: { name: 'TaskTimingAnalysis' } }
+    /**
+     * Find zero or one TaskTimingAnalysis that matches the filter.
+     * @param {TaskTimingAnalysisFindUniqueArgs} args - Arguments to find a TaskTimingAnalysis
+     * @example
+     * // Get one TaskTimingAnalysis
+     * const taskTimingAnalysis = await prisma.taskTimingAnalysis.findUnique({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUnique<T extends TaskTimingAnalysisFindUniqueArgs>(args: SelectSubset<T, TaskTimingAnalysisFindUniqueArgs<ExtArgs>>): Prisma__TaskTimingAnalysisClient<$Result.GetResult<Prisma.$TaskTimingAnalysisPayload<ExtArgs>, T, "findUnique", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find one TaskTimingAnalysis that matches the filter or throw an error with `error.code='P2025'`
+     * if no matches were found.
+     * @param {TaskTimingAnalysisFindUniqueOrThrowArgs} args - Arguments to find a TaskTimingAnalysis
+     * @example
+     * // Get one TaskTimingAnalysis
+     * const taskTimingAnalysis = await prisma.taskTimingAnalysis.findUniqueOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUniqueOrThrow<T extends TaskTimingAnalysisFindUniqueOrThrowArgs>(args: SelectSubset<T, TaskTimingAnalysisFindUniqueOrThrowArgs<ExtArgs>>): Prisma__TaskTimingAnalysisClient<$Result.GetResult<Prisma.$TaskTimingAnalysisPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first TaskTimingAnalysis that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TaskTimingAnalysisFindFirstArgs} args - Arguments to find a TaskTimingAnalysis
+     * @example
+     * // Get one TaskTimingAnalysis
+     * const taskTimingAnalysis = await prisma.taskTimingAnalysis.findFirst({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirst<T extends TaskTimingAnalysisFindFirstArgs>(args?: SelectSubset<T, TaskTimingAnalysisFindFirstArgs<ExtArgs>>): Prisma__TaskTimingAnalysisClient<$Result.GetResult<Prisma.$TaskTimingAnalysisPayload<ExtArgs>, T, "findFirst", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first TaskTimingAnalysis that matches the filter or
+     * throw `PrismaKnownClientError` with `P2025` code if no matches were found.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TaskTimingAnalysisFindFirstOrThrowArgs} args - Arguments to find a TaskTimingAnalysis
+     * @example
+     * // Get one TaskTimingAnalysis
+     * const taskTimingAnalysis = await prisma.taskTimingAnalysis.findFirstOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirstOrThrow<T extends TaskTimingAnalysisFindFirstOrThrowArgs>(args?: SelectSubset<T, TaskTimingAnalysisFindFirstOrThrowArgs<ExtArgs>>): Prisma__TaskTimingAnalysisClient<$Result.GetResult<Prisma.$TaskTimingAnalysisPayload<ExtArgs>, T, "findFirstOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find zero or more TaskTimingAnalyses that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TaskTimingAnalysisFindManyArgs} args - Arguments to filter and select certain fields only.
+     * @example
+     * // Get all TaskTimingAnalyses
+     * const taskTimingAnalyses = await prisma.taskTimingAnalysis.findMany()
+     * 
+     * // Get first 10 TaskTimingAnalyses
+     * const taskTimingAnalyses = await prisma.taskTimingAnalysis.findMany({ take: 10 })
+     * 
+     * // Only select the `id`
+     * const taskTimingAnalysisWithIdOnly = await prisma.taskTimingAnalysis.findMany({ select: { id: true } })
+     * 
+     */
+    findMany<T extends TaskTimingAnalysisFindManyArgs>(args?: SelectSubset<T, TaskTimingAnalysisFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$TaskTimingAnalysisPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
+
+    /**
+     * Create a TaskTimingAnalysis.
+     * @param {TaskTimingAnalysisCreateArgs} args - Arguments to create a TaskTimingAnalysis.
+     * @example
+     * // Create one TaskTimingAnalysis
+     * const TaskTimingAnalysis = await prisma.taskTimingAnalysis.create({
+     *   data: {
+     *     // ... data to create a TaskTimingAnalysis
+     *   }
+     * })
+     * 
+     */
+    create<T extends TaskTimingAnalysisCreateArgs>(args: SelectSubset<T, TaskTimingAnalysisCreateArgs<ExtArgs>>): Prisma__TaskTimingAnalysisClient<$Result.GetResult<Prisma.$TaskTimingAnalysisPayload<ExtArgs>, T, "create", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Create many TaskTimingAnalyses.
+     * @param {TaskTimingAnalysisCreateManyArgs} args - Arguments to create many TaskTimingAnalyses.
+     * @example
+     * // Create many TaskTimingAnalyses
+     * const taskTimingAnalysis = await prisma.taskTimingAnalysis.createMany({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     *     
+     */
+    createMany<T extends TaskTimingAnalysisCreateManyArgs>(args?: SelectSubset<T, TaskTimingAnalysisCreateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Create many TaskTimingAnalyses and returns the data saved in the database.
+     * @param {TaskTimingAnalysisCreateManyAndReturnArgs} args - Arguments to create many TaskTimingAnalyses.
+     * @example
+     * // Create many TaskTimingAnalyses
+     * const taskTimingAnalysis = await prisma.taskTimingAnalysis.createManyAndReturn({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Create many TaskTimingAnalyses and only return the `id`
+     * const taskTimingAnalysisWithIdOnly = await prisma.taskTimingAnalysis.createManyAndReturn({
+     *   select: { id: true },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    createManyAndReturn<T extends TaskTimingAnalysisCreateManyAndReturnArgs>(args?: SelectSubset<T, TaskTimingAnalysisCreateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$TaskTimingAnalysisPayload<ExtArgs>, T, "createManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Delete a TaskTimingAnalysis.
+     * @param {TaskTimingAnalysisDeleteArgs} args - Arguments to delete one TaskTimingAnalysis.
+     * @example
+     * // Delete one TaskTimingAnalysis
+     * const TaskTimingAnalysis = await prisma.taskTimingAnalysis.delete({
+     *   where: {
+     *     // ... filter to delete one TaskTimingAnalysis
+     *   }
+     * })
+     * 
+     */
+    delete<T extends TaskTimingAnalysisDeleteArgs>(args: SelectSubset<T, TaskTimingAnalysisDeleteArgs<ExtArgs>>): Prisma__TaskTimingAnalysisClient<$Result.GetResult<Prisma.$TaskTimingAnalysisPayload<ExtArgs>, T, "delete", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Update one TaskTimingAnalysis.
+     * @param {TaskTimingAnalysisUpdateArgs} args - Arguments to update one TaskTimingAnalysis.
+     * @example
+     * // Update one TaskTimingAnalysis
+     * const taskTimingAnalysis = await prisma.taskTimingAnalysis.update({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    update<T extends TaskTimingAnalysisUpdateArgs>(args: SelectSubset<T, TaskTimingAnalysisUpdateArgs<ExtArgs>>): Prisma__TaskTimingAnalysisClient<$Result.GetResult<Prisma.$TaskTimingAnalysisPayload<ExtArgs>, T, "update", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Delete zero or more TaskTimingAnalyses.
+     * @param {TaskTimingAnalysisDeleteManyArgs} args - Arguments to filter TaskTimingAnalyses to delete.
+     * @example
+     * // Delete a few TaskTimingAnalyses
+     * const { count } = await prisma.taskTimingAnalysis.deleteMany({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     * 
+     */
+    deleteMany<T extends TaskTimingAnalysisDeleteManyArgs>(args?: SelectSubset<T, TaskTimingAnalysisDeleteManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more TaskTimingAnalyses.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TaskTimingAnalysisUpdateManyArgs} args - Arguments to update one or more rows.
+     * @example
+     * // Update many TaskTimingAnalyses
+     * const taskTimingAnalysis = await prisma.taskTimingAnalysis.updateMany({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    updateMany<T extends TaskTimingAnalysisUpdateManyArgs>(args: SelectSubset<T, TaskTimingAnalysisUpdateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more TaskTimingAnalyses and returns the data updated in the database.
+     * @param {TaskTimingAnalysisUpdateManyAndReturnArgs} args - Arguments to update many TaskTimingAnalyses.
+     * @example
+     * // Update many TaskTimingAnalyses
+     * const taskTimingAnalysis = await prisma.taskTimingAnalysis.updateManyAndReturn({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Update zero or more TaskTimingAnalyses and only return the `id`
+     * const taskTimingAnalysisWithIdOnly = await prisma.taskTimingAnalysis.updateManyAndReturn({
+     *   select: { id: true },
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    updateManyAndReturn<T extends TaskTimingAnalysisUpdateManyAndReturnArgs>(args: SelectSubset<T, TaskTimingAnalysisUpdateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$TaskTimingAnalysisPayload<ExtArgs>, T, "updateManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Create or update one TaskTimingAnalysis.
+     * @param {TaskTimingAnalysisUpsertArgs} args - Arguments to update or create a TaskTimingAnalysis.
+     * @example
+     * // Update or create a TaskTimingAnalysis
+     * const taskTimingAnalysis = await prisma.taskTimingAnalysis.upsert({
+     *   create: {
+     *     // ... data to create a TaskTimingAnalysis
+     *   },
+     *   update: {
+     *     // ... in case it already exists, update
+     *   },
+     *   where: {
+     *     // ... the filter for the TaskTimingAnalysis we want to update
+     *   }
+     * })
+     */
+    upsert<T extends TaskTimingAnalysisUpsertArgs>(args: SelectSubset<T, TaskTimingAnalysisUpsertArgs<ExtArgs>>): Prisma__TaskTimingAnalysisClient<$Result.GetResult<Prisma.$TaskTimingAnalysisPayload<ExtArgs>, T, "upsert", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+
+    /**
+     * Count the number of TaskTimingAnalyses.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TaskTimingAnalysisCountArgs} args - Arguments to filter TaskTimingAnalyses to count.
+     * @example
+     * // Count the number of TaskTimingAnalyses
+     * const count = await prisma.taskTimingAnalysis.count({
+     *   where: {
+     *     // ... the filter for the TaskTimingAnalyses we want to count
+     *   }
+     * })
+    **/
+    count<T extends TaskTimingAnalysisCountArgs>(
+      args?: Subset<T, TaskTimingAnalysisCountArgs>,
+    ): Prisma.PrismaPromise<
+      T extends $Utils.Record<'select', any>
+        ? T['select'] extends true
+          ? number
+          : GetScalarType<T['select'], TaskTimingAnalysisCountAggregateOutputType>
+        : number
+    >
+
+    /**
+     * Allows you to perform aggregations operations on a TaskTimingAnalysis.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TaskTimingAnalysisAggregateArgs} args - Select which aggregations you would like to apply and on what fields.
+     * @example
+     * // Ordered by age ascending
+     * // Where email contains prisma.io
+     * // Limited to the 10 users
+     * const aggregations = await prisma.user.aggregate({
+     *   _avg: {
+     *     age: true,
+     *   },
+     *   where: {
+     *     email: {
+     *       contains: "prisma.io",
+     *     },
+     *   },
+     *   orderBy: {
+     *     age: "asc",
+     *   },
+     *   take: 10,
+     * })
+    **/
+    aggregate<T extends TaskTimingAnalysisAggregateArgs>(args: Subset<T, TaskTimingAnalysisAggregateArgs>): Prisma.PrismaPromise<GetTaskTimingAnalysisAggregateType<T>>
+
+    /**
+     * Group by TaskTimingAnalysis.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TaskTimingAnalysisGroupByArgs} args - Group by arguments.
+     * @example
+     * // Group by city, order by createdAt, get count
+     * const result = await prisma.user.groupBy({
+     *   by: ['city', 'createdAt'],
+     *   orderBy: {
+     *     createdAt: true
+     *   },
+     *   _count: {
+     *     _all: true
+     *   },
+     * })
+     * 
+    **/
+    groupBy<
+      T extends TaskTimingAnalysisGroupByArgs,
+      HasSelectOrTake extends Or<
+        Extends<'skip', Keys<T>>,
+        Extends<'take', Keys<T>>
+      >,
+      OrderByArg extends True extends HasSelectOrTake
+        ? { orderBy: TaskTimingAnalysisGroupByArgs['orderBy'] }
+        : { orderBy?: TaskTimingAnalysisGroupByArgs['orderBy'] },
+      OrderFields extends ExcludeUnderscoreKeys<Keys<MaybeTupleToUnion<T['orderBy']>>>,
+      ByFields extends MaybeTupleToUnion<T['by']>,
+      ByValid extends Has<ByFields, OrderFields>,
+      HavingFields extends GetHavingFields<T['having']>,
+      HavingValid extends Has<ByFields, HavingFields>,
+      ByEmpty extends T['by'] extends never[] ? True : False,
+      InputErrors extends ByEmpty extends True
+      ? `Error: "by" must not be empty.`
+      : HavingValid extends False
+      ? {
+          [P in HavingFields]: P extends ByFields
+            ? never
+            : P extends string
+            ? `Error: Field "${P}" used in "having" needs to be provided in "by".`
+            : [
+                Error,
+                'Field ',
+                P,
+                ` in "having" needs to be provided in "by"`,
+              ]
+        }[HavingFields]
+      : 'take' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "take", you also need to provide "orderBy"'
+      : 'skip' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "skip", you also need to provide "orderBy"'
+      : ByValid extends True
+      ? {}
+      : {
+          [P in OrderFields]: P extends ByFields
+            ? never
+            : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+        }[OrderFields]
+    >(args: SubsetIntersection<T, TaskTimingAnalysisGroupByArgs, OrderByArg> & InputErrors): {} extends InputErrors ? GetTaskTimingAnalysisGroupByPayload<T> : Prisma.PrismaPromise<InputErrors>
+  /**
+   * Fields of the TaskTimingAnalysis model
+   */
+  readonly fields: TaskTimingAnalysisFieldRefs;
+  }
+
+  /**
+   * The delegate class that acts as a "Promise-like" for TaskTimingAnalysis.
+   * Why is this prefixed with `Prisma__`?
+   * Because we want to prevent naming conflicts as mentioned in
+   * https://github.com/prisma/prisma-client-js/issues/707
+   */
+  export interface Prisma__TaskTimingAnalysisClient<T, Null = never, ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
+    readonly [Symbol.toStringTag]: "PrismaPromise"
+    /**
+     * Attaches callbacks for the resolution and/or rejection of the Promise.
+     * @param onfulfilled The callback to execute when the Promise is resolved.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of which ever callback is executed.
+     */
+    then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | undefined | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | undefined | null): $Utils.JsPromise<TResult1 | TResult2>
+    /**
+     * Attaches a callback for only the rejection of the Promise.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of the callback.
+     */
+    catch<TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | undefined | null): $Utils.JsPromise<T | TResult>
+    /**
+     * Attaches a callback that is invoked when the Promise is settled (fulfilled or rejected). The
+     * resolved value cannot be modified from the callback.
+     * @param onfinally The callback to execute when the Promise is settled (fulfilled or rejected).
+     * @returns A Promise for the completion of the callback.
+     */
+    finally(onfinally?: (() => void) | undefined | null): $Utils.JsPromise<T>
+  }
+
+
+
+
+  /**
+   * Fields of the TaskTimingAnalysis model
+   */
+  interface TaskTimingAnalysisFieldRefs {
+    readonly id: FieldRef<"TaskTimingAnalysis", 'String'>
+    readonly taskId: FieldRef<"TaskTimingAnalysis", 'String'>
+    readonly traceId: FieldRef<"TaskTimingAnalysis", 'String'>
+    readonly scope: FieldRef<"TaskTimingAnalysis", 'String'>
+    readonly model: FieldRef<"TaskTimingAnalysis", 'String'>
+    readonly stats: FieldRef<"TaskTimingAnalysis", 'String'>
+    readonly analysis: FieldRef<"TaskTimingAnalysis", 'String'>
+    readonly createdAt: FieldRef<"TaskTimingAnalysis", 'String'>
+  }
+    
+
+  // Custom InputTypes
+  /**
+   * TaskTimingAnalysis findUnique
+   */
+  export type TaskTimingAnalysisFindUniqueArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TaskTimingAnalysis
+     */
+    select?: TaskTimingAnalysisSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TaskTimingAnalysis
+     */
+    omit?: TaskTimingAnalysisOmit<ExtArgs> | null
+    /**
+     * Filter, which TaskTimingAnalysis to fetch.
+     */
+    where: TaskTimingAnalysisWhereUniqueInput
+  }
+
+  /**
+   * TaskTimingAnalysis findUniqueOrThrow
+   */
+  export type TaskTimingAnalysisFindUniqueOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TaskTimingAnalysis
+     */
+    select?: TaskTimingAnalysisSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TaskTimingAnalysis
+     */
+    omit?: TaskTimingAnalysisOmit<ExtArgs> | null
+    /**
+     * Filter, which TaskTimingAnalysis to fetch.
+     */
+    where: TaskTimingAnalysisWhereUniqueInput
+  }
+
+  /**
+   * TaskTimingAnalysis findFirst
+   */
+  export type TaskTimingAnalysisFindFirstArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TaskTimingAnalysis
+     */
+    select?: TaskTimingAnalysisSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TaskTimingAnalysis
+     */
+    omit?: TaskTimingAnalysisOmit<ExtArgs> | null
+    /**
+     * Filter, which TaskTimingAnalysis to fetch.
+     */
+    where?: TaskTimingAnalysisWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of TaskTimingAnalyses to fetch.
+     */
+    orderBy?: TaskTimingAnalysisOrderByWithRelationInput | TaskTimingAnalysisOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for TaskTimingAnalyses.
+     */
+    cursor?: TaskTimingAnalysisWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` TaskTimingAnalyses from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` TaskTimingAnalyses.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of TaskTimingAnalyses.
+     */
+    distinct?: TaskTimingAnalysisScalarFieldEnum | TaskTimingAnalysisScalarFieldEnum[]
+  }
+
+  /**
+   * TaskTimingAnalysis findFirstOrThrow
+   */
+  export type TaskTimingAnalysisFindFirstOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TaskTimingAnalysis
+     */
+    select?: TaskTimingAnalysisSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TaskTimingAnalysis
+     */
+    omit?: TaskTimingAnalysisOmit<ExtArgs> | null
+    /**
+     * Filter, which TaskTimingAnalysis to fetch.
+     */
+    where?: TaskTimingAnalysisWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of TaskTimingAnalyses to fetch.
+     */
+    orderBy?: TaskTimingAnalysisOrderByWithRelationInput | TaskTimingAnalysisOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for TaskTimingAnalyses.
+     */
+    cursor?: TaskTimingAnalysisWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` TaskTimingAnalyses from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` TaskTimingAnalyses.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of TaskTimingAnalyses.
+     */
+    distinct?: TaskTimingAnalysisScalarFieldEnum | TaskTimingAnalysisScalarFieldEnum[]
+  }
+
+  /**
+   * TaskTimingAnalysis findMany
+   */
+  export type TaskTimingAnalysisFindManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TaskTimingAnalysis
+     */
+    select?: TaskTimingAnalysisSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TaskTimingAnalysis
+     */
+    omit?: TaskTimingAnalysisOmit<ExtArgs> | null
+    /**
+     * Filter, which TaskTimingAnalyses to fetch.
+     */
+    where?: TaskTimingAnalysisWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of TaskTimingAnalyses to fetch.
+     */
+    orderBy?: TaskTimingAnalysisOrderByWithRelationInput | TaskTimingAnalysisOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for listing TaskTimingAnalyses.
+     */
+    cursor?: TaskTimingAnalysisWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` TaskTimingAnalyses from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` TaskTimingAnalyses.
+     */
+    skip?: number
+    distinct?: TaskTimingAnalysisScalarFieldEnum | TaskTimingAnalysisScalarFieldEnum[]
+  }
+
+  /**
+   * TaskTimingAnalysis create
+   */
+  export type TaskTimingAnalysisCreateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TaskTimingAnalysis
+     */
+    select?: TaskTimingAnalysisSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TaskTimingAnalysis
+     */
+    omit?: TaskTimingAnalysisOmit<ExtArgs> | null
+    /**
+     * The data needed to create a TaskTimingAnalysis.
+     */
+    data: XOR<TaskTimingAnalysisCreateInput, TaskTimingAnalysisUncheckedCreateInput>
+  }
+
+  /**
+   * TaskTimingAnalysis createMany
+   */
+  export type TaskTimingAnalysisCreateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to create many TaskTimingAnalyses.
+     */
+    data: TaskTimingAnalysisCreateManyInput | TaskTimingAnalysisCreateManyInput[]
+    skipDuplicates?: boolean
+  }
+
+  /**
+   * TaskTimingAnalysis createManyAndReturn
+   */
+  export type TaskTimingAnalysisCreateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TaskTimingAnalysis
+     */
+    select?: TaskTimingAnalysisSelectCreateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the TaskTimingAnalysis
+     */
+    omit?: TaskTimingAnalysisOmit<ExtArgs> | null
+    /**
+     * The data used to create many TaskTimingAnalyses.
+     */
+    data: TaskTimingAnalysisCreateManyInput | TaskTimingAnalysisCreateManyInput[]
+    skipDuplicates?: boolean
+  }
+
+  /**
+   * TaskTimingAnalysis update
+   */
+  export type TaskTimingAnalysisUpdateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TaskTimingAnalysis
+     */
+    select?: TaskTimingAnalysisSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TaskTimingAnalysis
+     */
+    omit?: TaskTimingAnalysisOmit<ExtArgs> | null
+    /**
+     * The data needed to update a TaskTimingAnalysis.
+     */
+    data: XOR<TaskTimingAnalysisUpdateInput, TaskTimingAnalysisUncheckedUpdateInput>
+    /**
+     * Choose, which TaskTimingAnalysis to update.
+     */
+    where: TaskTimingAnalysisWhereUniqueInput
+  }
+
+  /**
+   * TaskTimingAnalysis updateMany
+   */
+  export type TaskTimingAnalysisUpdateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to update TaskTimingAnalyses.
+     */
+    data: XOR<TaskTimingAnalysisUpdateManyMutationInput, TaskTimingAnalysisUncheckedUpdateManyInput>
+    /**
+     * Filter which TaskTimingAnalyses to update
+     */
+    where?: TaskTimingAnalysisWhereInput
+    /**
+     * Limit how many TaskTimingAnalyses to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * TaskTimingAnalysis updateManyAndReturn
+   */
+  export type TaskTimingAnalysisUpdateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TaskTimingAnalysis
+     */
+    select?: TaskTimingAnalysisSelectUpdateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the TaskTimingAnalysis
+     */
+    omit?: TaskTimingAnalysisOmit<ExtArgs> | null
+    /**
+     * The data used to update TaskTimingAnalyses.
+     */
+    data: XOR<TaskTimingAnalysisUpdateManyMutationInput, TaskTimingAnalysisUncheckedUpdateManyInput>
+    /**
+     * Filter which TaskTimingAnalyses to update
+     */
+    where?: TaskTimingAnalysisWhereInput
+    /**
+     * Limit how many TaskTimingAnalyses to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * TaskTimingAnalysis upsert
+   */
+  export type TaskTimingAnalysisUpsertArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TaskTimingAnalysis
+     */
+    select?: TaskTimingAnalysisSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TaskTimingAnalysis
+     */
+    omit?: TaskTimingAnalysisOmit<ExtArgs> | null
+    /**
+     * The filter to search for the TaskTimingAnalysis to update in case it exists.
+     */
+    where: TaskTimingAnalysisWhereUniqueInput
+    /**
+     * In case the TaskTimingAnalysis found by the `where` argument doesn't exist, create a new TaskTimingAnalysis with this data.
+     */
+    create: XOR<TaskTimingAnalysisCreateInput, TaskTimingAnalysisUncheckedCreateInput>
+    /**
+     * In case the TaskTimingAnalysis was found with the provided `where` argument, update it with this data.
+     */
+    update: XOR<TaskTimingAnalysisUpdateInput, TaskTimingAnalysisUncheckedUpdateInput>
+  }
+
+  /**
+   * TaskTimingAnalysis delete
+   */
+  export type TaskTimingAnalysisDeleteArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TaskTimingAnalysis
+     */
+    select?: TaskTimingAnalysisSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TaskTimingAnalysis
+     */
+    omit?: TaskTimingAnalysisOmit<ExtArgs> | null
+    /**
+     * Filter which TaskTimingAnalysis to delete.
+     */
+    where: TaskTimingAnalysisWhereUniqueInput
+  }
+
+  /**
+   * TaskTimingAnalysis deleteMany
+   */
+  export type TaskTimingAnalysisDeleteManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which TaskTimingAnalyses to delete
+     */
+    where?: TaskTimingAnalysisWhereInput
+    /**
+     * Limit how many TaskTimingAnalyses to delete.
+     */
+    limit?: number
+  }
+
+  /**
+   * TaskTimingAnalysis without action
+   */
+  export type TaskTimingAnalysisDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TaskTimingAnalysis
+     */
+    select?: TaskTimingAnalysisSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TaskTimingAnalysis
+     */
+    omit?: TaskTimingAnalysisOmit<ExtArgs> | null
+  }
+
+
+  /**
    * Enums
    */
 
@@ -25649,6 +26774,20 @@ export namespace Prisma {
   };
 
   export type AgentMemoryScalarFieldEnum = (typeof AgentMemoryScalarFieldEnum)[keyof typeof AgentMemoryScalarFieldEnum]
+
+
+  export const TaskTimingAnalysisScalarFieldEnum: {
+    id: 'id',
+    taskId: 'taskId',
+    traceId: 'traceId',
+    scope: 'scope',
+    model: 'model',
+    stats: 'stats',
+    analysis: 'analysis',
+    createdAt: 'createdAt'
+  };
+
+  export type TaskTimingAnalysisScalarFieldEnum = (typeof TaskTimingAnalysisScalarFieldEnum)[keyof typeof TaskTimingAnalysisScalarFieldEnum]
 
 
   export const SortOrder: {
@@ -27113,6 +28252,73 @@ export namespace Prisma {
     lastUsedAt?: StringNullableWithAggregatesFilter<"AgentMemory"> | string | null
     createdAt?: StringWithAggregatesFilter<"AgentMemory"> | string
     updatedAt?: StringWithAggregatesFilter<"AgentMemory"> | string
+  }
+
+  export type TaskTimingAnalysisWhereInput = {
+    AND?: TaskTimingAnalysisWhereInput | TaskTimingAnalysisWhereInput[]
+    OR?: TaskTimingAnalysisWhereInput[]
+    NOT?: TaskTimingAnalysisWhereInput | TaskTimingAnalysisWhereInput[]
+    id?: StringFilter<"TaskTimingAnalysis"> | string
+    taskId?: StringFilter<"TaskTimingAnalysis"> | string
+    traceId?: StringFilter<"TaskTimingAnalysis"> | string
+    scope?: StringFilter<"TaskTimingAnalysis"> | string
+    model?: StringFilter<"TaskTimingAnalysis"> | string
+    stats?: StringFilter<"TaskTimingAnalysis"> | string
+    analysis?: StringFilter<"TaskTimingAnalysis"> | string
+    createdAt?: StringFilter<"TaskTimingAnalysis"> | string
+  }
+
+  export type TaskTimingAnalysisOrderByWithRelationInput = {
+    id?: SortOrder
+    taskId?: SortOrder
+    traceId?: SortOrder
+    scope?: SortOrder
+    model?: SortOrder
+    stats?: SortOrder
+    analysis?: SortOrder
+    createdAt?: SortOrder
+  }
+
+  export type TaskTimingAnalysisWhereUniqueInput = Prisma.AtLeast<{
+    id?: string
+    AND?: TaskTimingAnalysisWhereInput | TaskTimingAnalysisWhereInput[]
+    OR?: TaskTimingAnalysisWhereInput[]
+    NOT?: TaskTimingAnalysisWhereInput | TaskTimingAnalysisWhereInput[]
+    taskId?: StringFilter<"TaskTimingAnalysis"> | string
+    traceId?: StringFilter<"TaskTimingAnalysis"> | string
+    scope?: StringFilter<"TaskTimingAnalysis"> | string
+    model?: StringFilter<"TaskTimingAnalysis"> | string
+    stats?: StringFilter<"TaskTimingAnalysis"> | string
+    analysis?: StringFilter<"TaskTimingAnalysis"> | string
+    createdAt?: StringFilter<"TaskTimingAnalysis"> | string
+  }, "id">
+
+  export type TaskTimingAnalysisOrderByWithAggregationInput = {
+    id?: SortOrder
+    taskId?: SortOrder
+    traceId?: SortOrder
+    scope?: SortOrder
+    model?: SortOrder
+    stats?: SortOrder
+    analysis?: SortOrder
+    createdAt?: SortOrder
+    _count?: TaskTimingAnalysisCountOrderByAggregateInput
+    _max?: TaskTimingAnalysisMaxOrderByAggregateInput
+    _min?: TaskTimingAnalysisMinOrderByAggregateInput
+  }
+
+  export type TaskTimingAnalysisScalarWhereWithAggregatesInput = {
+    AND?: TaskTimingAnalysisScalarWhereWithAggregatesInput | TaskTimingAnalysisScalarWhereWithAggregatesInput[]
+    OR?: TaskTimingAnalysisScalarWhereWithAggregatesInput[]
+    NOT?: TaskTimingAnalysisScalarWhereWithAggregatesInput | TaskTimingAnalysisScalarWhereWithAggregatesInput[]
+    id?: StringWithAggregatesFilter<"TaskTimingAnalysis"> | string
+    taskId?: StringWithAggregatesFilter<"TaskTimingAnalysis"> | string
+    traceId?: StringWithAggregatesFilter<"TaskTimingAnalysis"> | string
+    scope?: StringWithAggregatesFilter<"TaskTimingAnalysis"> | string
+    model?: StringWithAggregatesFilter<"TaskTimingAnalysis"> | string
+    stats?: StringWithAggregatesFilter<"TaskTimingAnalysis"> | string
+    analysis?: StringWithAggregatesFilter<"TaskTimingAnalysis"> | string
+    createdAt?: StringWithAggregatesFilter<"TaskTimingAnalysis"> | string
   }
 
   export type WorkerDefinitionCreateInput = {
@@ -28621,6 +29827,83 @@ export namespace Prisma {
     updatedAt?: StringFieldUpdateOperationsInput | string
   }
 
+  export type TaskTimingAnalysisCreateInput = {
+    id: string
+    taskId: string
+    traceId: string
+    scope: string
+    model: string
+    stats: string
+    analysis: string
+    createdAt: string
+  }
+
+  export type TaskTimingAnalysisUncheckedCreateInput = {
+    id: string
+    taskId: string
+    traceId: string
+    scope: string
+    model: string
+    stats: string
+    analysis: string
+    createdAt: string
+  }
+
+  export type TaskTimingAnalysisUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    taskId?: StringFieldUpdateOperationsInput | string
+    traceId?: StringFieldUpdateOperationsInput | string
+    scope?: StringFieldUpdateOperationsInput | string
+    model?: StringFieldUpdateOperationsInput | string
+    stats?: StringFieldUpdateOperationsInput | string
+    analysis?: StringFieldUpdateOperationsInput | string
+    createdAt?: StringFieldUpdateOperationsInput | string
+  }
+
+  export type TaskTimingAnalysisUncheckedUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    taskId?: StringFieldUpdateOperationsInput | string
+    traceId?: StringFieldUpdateOperationsInput | string
+    scope?: StringFieldUpdateOperationsInput | string
+    model?: StringFieldUpdateOperationsInput | string
+    stats?: StringFieldUpdateOperationsInput | string
+    analysis?: StringFieldUpdateOperationsInput | string
+    createdAt?: StringFieldUpdateOperationsInput | string
+  }
+
+  export type TaskTimingAnalysisCreateManyInput = {
+    id: string
+    taskId: string
+    traceId: string
+    scope: string
+    model: string
+    stats: string
+    analysis: string
+    createdAt: string
+  }
+
+  export type TaskTimingAnalysisUpdateManyMutationInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    taskId?: StringFieldUpdateOperationsInput | string
+    traceId?: StringFieldUpdateOperationsInput | string
+    scope?: StringFieldUpdateOperationsInput | string
+    model?: StringFieldUpdateOperationsInput | string
+    stats?: StringFieldUpdateOperationsInput | string
+    analysis?: StringFieldUpdateOperationsInput | string
+    createdAt?: StringFieldUpdateOperationsInput | string
+  }
+
+  export type TaskTimingAnalysisUncheckedUpdateManyInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    taskId?: StringFieldUpdateOperationsInput | string
+    traceId?: StringFieldUpdateOperationsInput | string
+    scope?: StringFieldUpdateOperationsInput | string
+    model?: StringFieldUpdateOperationsInput | string
+    stats?: StringFieldUpdateOperationsInput | string
+    analysis?: StringFieldUpdateOperationsInput | string
+    createdAt?: StringFieldUpdateOperationsInput | string
+  }
+
   export type StringFilter<$PrismaModel = never> = {
     equals?: string | StringFieldRefInput<$PrismaModel>
     in?: string[] | ListStringFieldRefInput<$PrismaModel>
@@ -29608,6 +30891,39 @@ export namespace Prisma {
   export type AgentMemorySumOrderByAggregateInput = {
     importance?: SortOrder
     useCount?: SortOrder
+  }
+
+  export type TaskTimingAnalysisCountOrderByAggregateInput = {
+    id?: SortOrder
+    taskId?: SortOrder
+    traceId?: SortOrder
+    scope?: SortOrder
+    model?: SortOrder
+    stats?: SortOrder
+    analysis?: SortOrder
+    createdAt?: SortOrder
+  }
+
+  export type TaskTimingAnalysisMaxOrderByAggregateInput = {
+    id?: SortOrder
+    taskId?: SortOrder
+    traceId?: SortOrder
+    scope?: SortOrder
+    model?: SortOrder
+    stats?: SortOrder
+    analysis?: SortOrder
+    createdAt?: SortOrder
+  }
+
+  export type TaskTimingAnalysisMinOrderByAggregateInput = {
+    id?: SortOrder
+    taskId?: SortOrder
+    traceId?: SortOrder
+    scope?: SortOrder
+    model?: SortOrder
+    stats?: SortOrder
+    analysis?: SortOrder
+    createdAt?: SortOrder
   }
 
   export type StringFieldUpdateOperationsInput = {

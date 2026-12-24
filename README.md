@@ -95,6 +95,8 @@ Worker 的文件读写、编辑、技能访问与 shell 命令默认在 [AgentOS
 
 每次 Run 结束会把占用指标写入 `Run.inputTokens / outputTokens`，并通过事件流发出 `context_usage`（估算/真实用量、占比、上限来源、是否压缩）与 `context_compaction`（触发占比、压缩卡记忆键）。当模型响应以 `stop_reason=length` 结束时（这是**响应输出达到 `maxTokens`**，不代表输入上下文窗口耗尽），系统不会让 Run 失败：会自动构建并持久化压缩卡（聚合工作区事实、决策、踩坑与当前待办），随后以 `kind: warning` 的 journal 事件通知 UI，并按任务作用域写入任务事件流；Run 以压缩后的状态正常收尾，不会在当前 SDK 会话内重发请求，后续任务可通过「继续这个目标」继承压缩状态。`warning` 事件的 `ratio` / `inputRatio` 只表示输入上下文占用，`reason=response_length` 用于区分原因。`onOverflow` 配置项已弃用并被忽略（保留以兼容既有配置，默认 `resume`），不再提供阻断行为；`sessionRotation` 为保留开关，默认关闭。`context_usage` / `context_compaction` 事件结构保持不变。
 
+模型流式响应的 SSE 帧会在进程内被规范化并逐帧校验（忽略心跳/注释、合并多行 `data:`、检查终止符），单帧或整段响应超限、JSON 格式异常或流提前结束时，会在不重放任何已执行工具副作用的前提下幂等重试该次模型请求（默认最多 2 次重试，短退避），重试后的干净流再交回 Agent SDK。重试耗尽则回退到既有失败处理路径，并通过 `kind: warning` 的 journal 事件记录 `reason=malformed_sse_retry` / `malformed_sse_exhausted`、尝试次数与原因（不含原始 SSE 内容），不会直接触发 triage handoff。需要排查时可通过环境变量 `OPENSUPERAGENT_LLM_SSE_GUARD=0` 临时关闭该保护层。
+
 存储默认使用 SQLite，数据库文件位于 `<data_root>/state.sqlite`。切换到 PostgreSQL 时，在配置文件中设置：
 
 ```yaml

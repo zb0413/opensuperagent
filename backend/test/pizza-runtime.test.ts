@@ -746,3 +746,85 @@ it("keeps a truncated SDK turn non-blocking and records a warning when reconcili
     await h.close();
   }
 });
+
+it("replays a malformed model SSE stream without failing the Task or handing off", async () => {
+  let workerCalls = 0;
+  const workerBodies: unknown[] = [];
+  const h = await pizzaHarness((body, res) => {
+    if (body.model !== "worker-a") return { text: "router ok" };
+    workerBodies.push(body);
+    workerCalls += 1;
+    if (workerCalls === 1) {
+      // First attempt delivers one valid chunk and then a malformed frame with
+      // no terminal marker; the guard must discard it and replay the request.
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.write(
+        'data: {"id":"completion","object":"chat.completion.chunk","created":1,"model":"fixture","choices":[{"index":0,"delta":{"content":"partial"},"finish_reason":null}]}\n\n',
+      );
+      res.end('data: {"id":"completion", broken\n\n');
+      return;
+    }
+    if (workerCalls === 2) {
+      return {
+        calls: [
+          {
+            name: "cli",
+            id: "write-once",
+            args: { command: "_write malformed-sse.txt --content ONCE" },
+          },
+        ],
+      };
+    }
+    return {
+      calls: [
+        submitResultCall(
+          {
+            outcome: "completed",
+            notice: "Recovered after retry",
+            summary: "Malformed SSE replay recovered",
+          },
+          "malformed-sse-finish",
+        ),
+      ],
+    };
+  });
+  try {
+    const id = await h.task();
+    await h.app.workerLoop.tick(id);
+    assert.equal(workerCalls, 3);
+    assert.deepEqual(workerBodies[0], workerBodies[1]);
+    const { readFileSync } = await import("node:fs");
+    assert.equal(
+      readFileSync(h.app.paths.workspace(id) + "/malformed-sse.txt", "utf8"),
+      "ONCE",
+    );
+    const task = (await h.app.store.tasks.get(id))!;
+    assert.equal(task.status, "completed");
+    assert.equal(task.result?.outcome, "completed");
+    const events = await h.app.events.list(id);
+    const warning = events.find(
+      (event) =>
+        event.kind === "warning" &&
+        (event.payload as { reason?: string } | null)?.reason === "malformed_sse_retry",
+    );
+    assert.ok(warning, "expected a malformed_sse_retry warning event");
+    assert.equal(events.some((event) => event.kind === "error"), false);
+    const session = (await h.app.store.sessions.getByOwner(id))!;
+    const runs = await currentClient().run.findMany({
+      where: { sessionId: session.id },
+    });
+    assert.equal(runs.length, 1);
+    assert.equal(runs[0]?.status, "completed");
+    assert.equal(
+      events.some(
+        (event) =>
+          event.kind === "handoff" ||
+          event.kind === "handoff.routed" ||
+          event.kind === "run_failed",
+      ),
+      false,
+    );
+  } finally {
+    await h.close();
+  }
+});

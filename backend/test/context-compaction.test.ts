@@ -19,6 +19,13 @@ const config: ContextLimitsConfig = {
   compactionThresholdRatio: 0.5,
   onOverflow: "resume",
   sessionRotation: false,
+  toolResult: {
+    maxResultChars: 12_000,
+    headRatio: 0.6,
+    tailRatio: 0.2,
+    dedupeEnabled: true,
+    dedupeCacheSize: 32,
+  },
 };
 
 const limits: ModelLimits = {

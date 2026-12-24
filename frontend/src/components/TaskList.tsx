@@ -1,6 +1,11 @@
 import { t as tr, useLocale } from "../i18n";
 import type { Task } from "../api";
-import { PlusIcon, RobotIcon, ArrowUpRightIcon } from "@phosphor-icons/react";
+import {
+  PlusIcon,
+  RobotIcon,
+  ArrowUpRightIcon,
+  ChartLineIcon,
+} from "@phosphor-icons/react";
 import { Button } from "./ui/button";
 import { EmptyState, SourceIcon, Status } from "./shared";
 import {
@@ -23,11 +28,13 @@ function FailureReason({ reason }: { reason: string }) {
 export function TaskList({
   tasks,
   onTask,
+  onAnalyze,
   compact = false,
   onCreate,
 }: {
   tasks: Task[];
   onTask: (id: string) => void;
+  onAnalyze?: (id: string) => void;
   compact?: boolean;
   onCreate: () => void;
 }) {
@@ -44,7 +51,7 @@ export function TaskList({
       </EmptyState>
     );
   return (
-    <div className={`task-list ${compact ? "task-list-compact" : ""}`}>
+    <div className={`task-list ${compact ? "task-list-compact" : ""} ${onAnalyze ? "with-analysis" : ""}`}>
       <div className="task-list-head">
         <span>{tr("tasks.colGoal")}</span>
         <span>Worker</span>
@@ -53,10 +60,18 @@ export function TaskList({
         <span />
       </div>
       {tasks.map((task) => (
-        <button
+        <div
           className="task-row"
+          role="button"
+          tabIndex={0}
           key={task.id}
           onClick={() => onTask(task.id)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              onTask(task.id);
+            }
+          }}
         >
           <div className="task-objective">
             <span className="task-source">
@@ -81,8 +96,25 @@ export function TaskList({
           </span>
           <Status status={task.status} />
           <time>{time(task.updatedAt)}</time>
-          <ArrowUpRightIcon size={16} className="row-arrow" />
-        </button>
+          <div className="task-row-actions">
+            {onAnalyze && (
+              <button
+                type="button"
+                className="task-analyze-button"
+                title={tr("tasks.analyzeButton")}
+                aria-label={tr("tasks.analyzeButton")}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onAnalyze(task.id);
+                }}
+                onKeyDown={(event) => event.stopPropagation()}
+              >
+                <ChartLineIcon size={14} />
+              </button>
+            )}
+            <ArrowUpRightIcon size={16} className="row-arrow" />
+          </div>
+        </div>
       ))}
     </div>
   );

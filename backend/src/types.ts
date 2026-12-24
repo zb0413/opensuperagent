@@ -195,6 +195,10 @@ export interface TriageCompletionNotice {
   checklistTotal: number;
   /** Checklist items that still need a worker dispatch and a terminal result. */
   checklistPendingIds: string[];
+  /** Checklist item ids this worker was dispatched for (structured handoff metadata). */
+  workerTaskItemIds: string[];
+  /** Files changed by this worker (structured handoff metadata). */
+  changedFiles: string[];
   /** True when the worker failed after hitting the response length limit. */
   responseLengthTruncated?: boolean;
 }
@@ -205,6 +209,18 @@ export interface HandoffDirective {
   objective?: string;
   artifactTypes?: string[];
   artifactIndex?: number;
+  /**
+   * Workspace-relative document attached to the handoff (materialized as
+   * docs/handoff-requirements.md) so the objective can stay a short reference
+   * instead of inlining the full text.
+   */
+  artifactPath?: string;
+  /** Task whose workspace artifacts are copied into the downstream Task. */
+  copyArtifactsFrom?: string;
+  /** Checklist item ids covered by this dispatch, e.g. ["T-01"]. */
+  taskItemIds?: string[];
+  /** Files changed while completing this dispatch, used as completion metadata. */
+  changedFiles?: string[];
   /** Router creates the downstream Task immediately, without an LLM routing turn. */
   autoDispatch?: boolean;
   /** Association recorded in the trace journal for the new Task. */
@@ -252,6 +268,14 @@ export interface HandoffRequest {
   objective?: string;
   artifactIndex?: number;
   artifactTypes?: string[];
+  /** Directive-supplied workspace-relative document to attach. */
+  artifactPath?: string;
+  /** Directive-supplied source task whose artifacts are copied forward. */
+  copyArtifactsFrom?: string;
+  /** Checklist item ids covered by this dispatch, recorded in trigger payload. */
+  taskItemIds?: string[];
+  /** Files changed while completing this dispatch, recorded in trigger payload. */
+  changedFiles?: string[];
   initiatedBy: "api" | "worker";
   traceId?: string;
   parentTaskId?: string;

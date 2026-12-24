@@ -17,6 +17,8 @@ import { getRedactor } from "../logging/index.js";
 import { reserveTaskForTrigger } from "../tasks/create.js";
 
 const MAX_HANDOFF_INLINE_BYTES = 32 * 1024;
+/** Objective cap when the source document is attached; beyond it the text is truncated. */
+const MAX_DIRECTIVE_OBJECTIVE_CHARS = 4000;
 
 function formatConfirmedAnswers(result?: TaskResult | null): string[] {
   if (!result?.answers?.length) return [];
@@ -60,6 +62,10 @@ export class HandoffService {
       objective: input.objective ?? deferred?.objective,
       artifactTypes: input.artifactTypes ?? deferred?.artifactTypes,
       artifactIndex: input.artifactIndex ?? deferred?.artifactIndex,
+      artifactPath: input.artifactPath ?? deferred?.artifactPath,
+      copyArtifactsFrom: input.copyArtifactsFrom ?? deferred?.copyArtifactsFrom,
+      taskItemIds: input.taskItemIds ?? deferred?.taskItemIds,
+      changedFiles: input.changedFiles ?? deferred?.changedFiles,
       autoDispatch: input.autoDispatch ?? deferred?.autoDispatch,
       relationKind: input.relationKind ?? deferred?.relationKind,
       continueFromTaskId:
@@ -192,6 +198,13 @@ export class HandoffService {
       : artifactIndex >= 0
         ? artifacts[artifactIndex]
         : undefined;
+    // A directive-supplied artifactPath is an explicit reference: it wins over
+    // the artifact-index guess so the objective can stay a short pointer.
+    const directiveArtifactPath = effective.artifactPath?.trim();
+    if (!canContinue && directiveArtifactPath) {
+      const resolved = resolveArtifactPath(source, directiveArtifactPath);
+      if (resolved && existsSync(resolved)) documentPath = directiveArtifactPath;
+    }
     let inlineDocumentContent: string | null = null;
     let artifactPath: string | null = null;
     let artifactSize = 0;
@@ -217,9 +230,20 @@ export class HandoffService {
     const baseObjective =
       effective.objective?.trim() ||
       `Approved handoff from ${source.definition.id} task ${source.id}`;
+    // When the source document is attached, a bloated objective is redundant:
+    // truncate it so the downstream prompt stays compact and points at the
+    // materialized docs/handoff-requirements.md instead.
+    const objectiveAttachmentNote =
+      documentPath && !inlineDocumentContent
+        ? "The full document is copied to docs/handoff-requirements.md in this task's workspace."
+        : null;
+    const trimmedObjective =
+      documentPath && baseObjective.length > MAX_DIRECTIVE_OBJECTIVE_CHARS
+        ? `${baseObjective.slice(0, MAX_DIRECTIVE_OBJECTIVE_CHARS)}…\n[objective truncated; the full source document is attached as docs/handoff-requirements.md]`
+        : baseObjective;
     const reason = effective.reason?.trim() || source.result?.summary;
     const objective = [
-      baseObjective,
+      trimmedObjective,
       relationKind === "reassign"
         ? `Reassign reason: ${reason || "not specified"}.`
         : null,
@@ -235,8 +259,7 @@ export class HandoffService {
       canContinue
         ? "(the previous task's artifacts are copied into this workspace)"
         : documentPath
-          ? inlineDocumentContent ??
-            "The full document is copied to docs/handoff-requirements.md in this task's workspace."
+          ? inlineDocumentContent ?? objectiveAttachmentNote
           : "(no artifact attached)",
       ...formatConfirmedAnswers(source.result),
     ]
@@ -274,7 +297,11 @@ export class HandoffService {
           autoDispatch,
           relationKind,
           continueFromTaskId: canContinue ? original.id : null,
-          copyArtifactsFrom: canContinue ? original.id : null,
+          copyArtifactsFrom: canContinue
+            ? original.id
+            : (effective.copyArtifactsFrom ?? null),
+          taskItemIds: effective.taskItemIds ?? null,
+          changedFiles: effective.changedFiles ?? artifacts ?? null,
           completionNotice: effective.completionNotice ?? null,
           reason: reason ?? null,
           sourceOutcome: effective.sourceOutcome ?? null,

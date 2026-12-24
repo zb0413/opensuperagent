@@ -79,6 +79,8 @@ export const RoutingSchema = z.object({
   worker: ModelSelectionSchema.nullable(),
   // Optional: falls back to the Router route when unset.
   watchdog: ModelSelectionSchema.nullable().default(null),
+  // Optional: one-shot utility calls (timing analysis); falls back to Router.
+  analysis: ModelSelectionSchema.nullable().default(null),
   profiles: z.record(z.string(), ModelSelectionSchema).default({}),
 });
 export type ModelRouting = z.infer<typeof RoutingSchema>;
@@ -130,6 +132,7 @@ const Schema = z.object({
     router: null,
     worker: null,
     watchdog: null,
+    analysis: null,
     profiles: {},
   }),
   adapters: AdaptersSchema.prefault({}),
@@ -189,6 +192,11 @@ function configState(config: AppConfig): Settings {
       router: selection("router", config.router.provider, config.router.model),
       worker: selection("worker", config.worker.provider, config.worker.model),
       watchdog: selection("watchdog", config.watchdog.provider, config.watchdog.model),
+      analysis: selection(
+        "analysis",
+        config.analysis?.provider,
+        config.analysis?.model,
+      ),
       profiles: {},
     },
     adapters: config.connections ?? {},
@@ -296,6 +304,7 @@ export class SettingsStore {
         this.state.routing.router,
         this.state.routing.worker,
         this.state.routing.watchdog,
+        this.state.routing.analysis,
         ...Object.values(this.state.routing.profiles),
       ].some((s) => s?.providerId === id)
     )
@@ -307,11 +316,19 @@ export class SettingsStore {
   }
   async saveRouting(input: unknown) {
     const raw = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
-    // Old console clients omit watchdog; preserve the seeded value so saving
-    // Router/Worker does not silently drop the Watchdog route.
-    const routing = RoutingSchema.parse(
-      "watchdog" in raw ? input : { ...raw, watchdog: this.state.routing.watchdog },
-    );
+    // Old console clients omit watchdog/analysis; preserve the seeded values so
+    // saving Router/Worker does not silently drop those routes.
+    const seeded =
+      "watchdog" in raw && "analysis" in raw
+        ? input
+        : {
+            ...raw,
+            watchdog:
+              "watchdog" in raw ? raw.watchdog : this.state.routing.watchdog,
+            analysis:
+              "analysis" in raw ? raw.analysis : this.state.routing.analysis,
+          };
+    const routing = RoutingSchema.parse(seeded);
     // Console clients do not send definition-seeded model params; keep them.
     const preserveParams = (
       selection: ModelSelection | null,
@@ -323,6 +340,7 @@ export class SettingsStore {
     preserveParams(routing.router, this.state.routing.router);
     preserveParams(routing.worker, this.state.routing.worker);
     preserveParams(routing.watchdog, this.state.routing.watchdog);
+    preserveParams(routing.analysis, this.state.routing.analysis);
     for (const [name, selection] of Object.entries(routing.profiles))
       preserveParams(selection, this.state.routing.profiles[name]);
     if (!!routing.router !== !!routing.worker)
@@ -333,6 +351,7 @@ export class SettingsStore {
       routing.router,
       routing.worker,
       routing.watchdog,
+      routing.analysis,
       ...Object.values(routing.profiles),
     ])
       if (s) this.provider(s.providerId);
@@ -390,14 +409,19 @@ export class SettingsStore {
         "Webhook requires inbound secret, callback URL and outbound secret",
       );
   }
-  resolve(owner: "router" | "worker" | "watchdog", profile?: string): LlmConfig {
+  resolve(
+    owner: "router" | "worker" | "watchdog" | "analysis",
+    profile?: string,
+  ): LlmConfig {
     const route =
       owner === "router"
         ? this.state.routing.router
         : owner === "watchdog"
           ? this.state.routing.watchdog ?? this.state.routing.router
-          : (profile && this.state.routing.profiles[profile]) ||
-            this.state.routing.worker;
+          : owner === "analysis"
+            ? this.state.routing.analysis ?? this.state.routing.router
+            : (profile && this.state.routing.profiles[profile]) ||
+              this.state.routing.worker;
     if (!route) throw new SettingsError(`No model configured for ${owner}`);
     const provider = this.provider(route.providerId);
     return mergeModelParams(

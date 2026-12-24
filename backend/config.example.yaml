@@ -52,6 +52,13 @@ router:
 #   model_params:
 #     temperature: 0.4
 
+# Optional one-shot utility model for the task timing analysis API
+# (POST /api/tasks/:id/timing-analysis). Falls back to the Router route when unset.
+# A faster model is recommended; reasoning models need a generous maxTokens.
+# analysis:
+#   provider: DeepSeek
+#   model: deepseek-flash
+
 # Optional default Worker model route (worker definitions may override by profile).
 # worker:
 #   # Internal per-Run model-call budget, not an API rate limit; default 40.
@@ -105,6 +112,15 @@ logging:
 #   compactionThresholdRatio: 0.8 # compact when estimated usage reaches 80%
 #   onOverflow: resume            # deprecated/ignored: length stops never block; auto-compact + warning event
 #   sessionRotation: false        # reserved; rotate SDK session after compaction
+#   # Per-result tool output governance: long read/shell results are truncated
+#   # (head+tail kept) with a re-read hint, and identical read calls within a
+#   # Run are served from a cache instead of re-executing.
+#   toolResult:
+#     maxResultChars: 12000       # max chars of one tool result kept in context
+#     headRatio: 0.6              # fraction kept from the head when truncating
+#     tailRatio: 0.2              # fraction kept from the tail when truncating
+#     dedupeEnabled: true         # return cached output for identical read calls
+#     dedupeCacheSize: 32         # LRU cache entries per Run
 
 sources:
   - source: console

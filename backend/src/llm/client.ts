@@ -153,6 +153,76 @@ export class LlmClient {
     return (await this.modelInfo()).map((info) => info.id);
   }
 
+  /**
+   * One-shot completion for utility calls (timing analysis, summaries).
+   * Not used for agent sessions — those run through Pizza/Pi facades.
+   */
+  async complete(
+    model: string,
+    messages: { role: "system" | "user" | "assistant"; content: string }[],
+    maxTokens = 2048,
+  ): Promise<string> {
+    const anthropic = this.config.protocol === "anthropic";
+    const data = await this.request<{
+      error?: { message?: string; type?: string; code?: string };
+      content?: { type?: string; text?: string }[];
+      stop_reason?: string;
+      usage?: Record<string, unknown>;
+      choices?: {
+        text?: string;
+        finish_reason?: string;
+        message?: {
+          content?: string | { type?: string; text?: string }[] | null;
+          reasoning_content?: string;
+        };
+      }[];
+    }>(anthropic ? "/messages" : "/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model, messages, max_tokens: maxTokens }),
+    });
+    // Some OpenAI-compatible proxies reply HTTP 200 with an error payload.
+    if (data.error) {
+      const detail =
+        data.error.message ??
+        JSON.stringify(data.error).slice(0, 300);
+      throw new Error(
+        `LLM provider error for model ${model}: ${detail}`,
+      );
+    }
+    let text = "";
+    if (anthropic) {
+      text = (data.content ?? [])
+        .filter((block) => block.type === "text")
+        .map((block) => block.text ?? "")
+        .join("");
+    } else {
+      const choice = data.choices?.[0];
+      const message = choice?.message;
+      if (typeof message?.content === "string") text = message.content;
+      else if (Array.isArray(message?.content))
+        text = message.content
+          .map((part) =>
+            typeof part === "string" ? part : (part.text ?? ""),
+          )
+          .join("");
+      else if (typeof choice?.text === "string") text = choice.text;
+      // Reasoning models may spend the budget on reasoning_content and return
+      // an empty content field; surface whatever the provider produced.
+      if (!text.trim() && typeof message?.reasoning_content === "string")
+        text = message.reasoning_content;
+    }
+    if (!text.trim()) {
+      const choice = data.choices?.[0];
+      const finishReason =
+        (anthropic ? data.stop_reason : choice?.finish_reason) ?? "unknown";
+      const usage = data.usage ? JSON.stringify(data.usage) : "unknown";
+      throw new Error(
+        `LLM returned an empty completion (model=${model}, finish_reason=${finishReason}, usage=${usage}, response keys: ${Object.keys(data).join(", ") || "(none)"})`,
+      );
+    }
+    return text;
+  }
+
   async test(model: string): Promise<void> {
     const anthropic = this.config.protocol === "anthropic";
     const tokenParameter =

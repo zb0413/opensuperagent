@@ -110,6 +110,8 @@ it("denies writes for read-only Workers and guards native file paths including s
     { name: "exec", args: { cmd: "printf forbidden > forbidden.txt" } },
   ] } : { text: "Denied calls handled" });
   try {
+    const readOnly = (await h.app.store.catalog.getDefinition("dev-triage"))!;
+    await h.app.store.catalog.upsertDefinition({ ...readOnly, tools: ["_read", "_skill"] });
     const id = await h.task("dev-triage");
     writeFileSync(join(h.app.paths.workspace(id), "..", "outside.txt"), "PRIVATE_OUTSIDE_WORKSPACE");
     await h.app.workerLoop.tick(id);

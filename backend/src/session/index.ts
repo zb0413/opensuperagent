@@ -15,3 +15,12 @@ export {
   ensureAgentRuntime,
   type AgentFactoryDeps,
 } from "./factory.js";
+export {
+  installLlmSseGuard,
+  uninstallLlmSseGuard,
+  registerLlmProviderBaseUrl,
+  clearLlmProviderBaseUrls,
+  setLlmSseGuardDiagnostic,
+  type LlmSseGuardOptions,
+  type LlmSseDiagnostic,
+} from "./llm-sse-guard.js";

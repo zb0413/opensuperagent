@@ -29,6 +29,24 @@ export const DEFAULT_WORKER_MAX_CALLS = 40;
 export type AgentOwner = "router" | "worker" | "watchdog";
 
 /**
+ * Per-result tool output governance (truncation + read dedupe). See
+ * tool-result-governor.ts; values below mirror DEFAULT_TOOL_RESULT_LIMITS.
+ */
+export const ToolResultLimitsSchema = z.object({
+  /** Max characters of a single tool result kept in the model context. */
+  maxResultChars: z.number().int().min(1000).max(200_000).default(12_000),
+  /** Fraction of the budget kept from the head of an over-long result. */
+  headRatio: z.number().min(0.1).max(0.9).default(0.6),
+  /** Fraction of the budget kept from the tail of an over-long result. */
+  tailRatio: z.number().min(0).max(0.5).default(0.2),
+  /** Cache identical read-like calls within a Run and return the cached text. */
+  dedupeEnabled: z.boolean().default(true),
+  /** Max cached read results per Run (LRU). */
+  dedupeCacheSize: z.number().int().min(1).max(256).default(32),
+}).prefault({});
+export type ToolResultLimitsConfig = z.infer<typeof ToolResultLimitsSchema>;
+
+/**
  * Runtime context governance. Limits are probed from the model when available;
  * these values tune estimation, compaction and overflow handling.
  */
@@ -49,6 +67,8 @@ export const ContextLimitsSchema = z.object({
   onOverflow: z.enum(["error", "resume", "retry_trimmed"]).default("resume"),
   /** Reserved: rotate the SDK session after compaction (off by default). */
   sessionRotation: z.boolean().default(false),
+  /** Per-result tool output truncation/dedupe policy (see ToolResultLimitsSchema). */
+  toolResult: ToolResultLimitsSchema,
 }).prefault({});
 export type ContextLimitsConfig = z.infer<typeof ContextLimitsSchema>;
 
@@ -60,6 +80,13 @@ export const DEFAULT_CONTEXT_LIMITS: ContextLimitsConfig = {
   compactionThresholdRatio: 0.8,
   onOverflow: "resume",
   sessionRotation: false,
+  toolResult: {
+    maxResultChars: 12_000,
+    headRatio: 0.6,
+    tailRatio: 0.2,
+    dedupeEnabled: true,
+    dedupeCacheSize: 32,
+  },
 };
 
 export function defaultConfigDir(): string {
@@ -138,6 +165,15 @@ const ConfigSchema = z.object({
   watchdog: z
     .object({
       agent_type: z.enum(["pizza", "pi"]).optional(),
+      provider: z.string().optional(),
+      model: z.string().optional(),
+      model_params: ModelParamsSchema.prefault({}),
+    })
+    .prefault({}),
+  // One-shot utility model (timing analysis etc.); falls back to the Router
+  // route when unset.
+  analysis: z
+    .object({
       provider: z.string().optional(),
       model: z.string().optional(),
       model_params: ModelParamsSchema.prefault({}),
@@ -271,6 +307,7 @@ export function modelSeedFromConfig(config: AppConfig): {
     router?: ModelSelection;
     worker?: ModelSelection;
     watchdog?: ModelSelection;
+    analysis?: ModelSelection;
   };
 } {
   const providers: Provider[] = config.providers.map((provider) => ({
@@ -295,6 +332,7 @@ export function modelSeedFromConfig(config: AppConfig): {
       router: selection(config.router.provider, config.router.model),
       worker: selection(config.worker.provider, config.worker.model),
       watchdog: selection(config.watchdog.provider, config.watchdog.model),
+      analysis: selection(config.analysis?.provider, config.analysis?.model),
     },
   };
 }
@@ -366,6 +404,7 @@ export function loadConfig(configPath?: string): AppConfig {
     "router",
     "watchdog",
     "worker",
+    "analysis",
   ] as const) {
     if (rawConfig[section] !== undefined) {
       rawConfig[section] = expandEnvReferences(rawConfig[section], section);

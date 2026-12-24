@@ -235,10 +235,11 @@ describe("YAML seed configuration", () => {
     try {
       await importSeed(h.store, resolve("teams/developer"));
       const plan = (await h.store.catalog.getDefinition("plan"))!;
-      assert.deepEqual(plan.tools, ["_read", "_write", "_skill"]);
+      assert.deepEqual(plan.tools, ["_read", "_write", "_edit", "_skill"]);
       assert.equal(plan.cli?.allowShell, false);
       assert.deepEqual(plan.skills, ["development-task-breakdown"]);
-      assert.equal(plan.tools.includes("_edit"), false);
+      assert.equal(plan.tools.includes("_edit"), true);
+      assert.match(plan.systemPrompt, /阶段 A|阶段 B|_edit --op search/);
       const triage = (await h.store.catalog.getDefinition("dev-triage"))!;
       assert.match(triage.systemPrompt, /只做分流与派发/);
       assert.match(triage.systemPrompt, /## 转发规则/);

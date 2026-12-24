@@ -112,7 +112,7 @@ connections:
     receiveMode: websocket        # websocket | webhook
     appId: "${FEISHU_APP_ID}"
     appSecret: "${FEISHU_APP_SECRET}"
-    chats: [oc_xxx]
+    # chats: [oc_xxx]
     # websocket requires a self-built App ID (cli_ + 16 hex characters);
     # webhook mode also requires verificationToken / encryptKey.
   # github:

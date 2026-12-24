@@ -293,3 +293,17 @@ model AgentMemory {
   @@index([workspaceKey, kind, updatedAt(sort: Desc)], map: "agent_memories_workspace_kind")
   @@map("agent_memories")
 }
+
+model TaskTimingAnalysis {
+  id        String @id
+  taskId    String @map("task_id")
+  traceId   String @map("trace_id")
+  scope     String
+  model     String
+  stats     String
+  analysis  String
+  createdAt String @map("created_at")
+
+  @@index([taskId, createdAt(sort: Desc)], map: "task_timing_analyses_task_created")
+  @@map("task_timing_analyses")
+}

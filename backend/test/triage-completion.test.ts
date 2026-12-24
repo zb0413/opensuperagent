@@ -607,6 +607,206 @@ describe("triage worker completion notifications", () => {
       await h.close();
     }
   });
+
+  it("keeps T-02..T-17 pending when a full checklist is inlined by artifactPath and only T-01 is dispatched", async () => {
+    const h = await temporaryApp(undefined, enableTriage);
+    try {
+      const { app } = h;
+      const pendingIds = Array.from(
+        { length: 17 },
+        (_, i) => `T-${String(i + 1).padStart(2, "0")}`,
+      );
+      const checklist = (checked: boolean) =>
+        [
+          "# 开发任务清单 · 数独游戏",
+          ...pendingIds.map(
+            (id) =>
+              `### ${id} item ${id}\n- [${checked ? "x" : " "}] ${id}\n- 依赖：无`,
+          ),
+        ].join("\n");
+
+      const planTrigger = (await app.submitConsole({ text: "plan work" })).trigger;
+      const plan = (await app.store.tasks.get(
+        (await startTask(h, planTrigger.id, "plan")).taskId,
+      ))!;
+      mkdirSync(join(plan.workspacePath, "docs"), { recursive: true });
+      writeFileSync(
+        join(plan.workspacePath, "docs", "development-tasks.md"),
+        checklist(false),
+      );
+      await app.store.tasks.complete(plan.id, ["pending"], "completed", {
+        outcome: "completed",
+        notice: "plan done",
+        summary: "plan done",
+        artifacts: ["docs/development-tasks.md"],
+      });
+
+      await app.triageCompletion.notifyWorkerCompletion({
+        taskId: plan.id,
+        outcome: "completed",
+        definitionId: "plan",
+      });
+      assert.equal(await app.routerLoop.tick(), true);
+      const triage = (await app.store.tasks.list()).find(
+        (candidate) =>
+          candidate.definition.id === "dev-triage" &&
+          candidate.traceId === plan.traceId,
+      )!;
+      assert.ok(triage);
+      const beforeDispatch = new Set((await pendingHandoffTriggers(h)).map((t) => t.id));
+      const triageInbox = await app.store.inbox.listPending(triage.id);
+      await app.store.inbox.markDone(triageInbox.map((item) => item.id));
+      const dispatched = await app.workerControls.submitResult({
+        taskId: triage.id,
+        sessionId: triage.id,
+        runId: "dispatch:T-01",
+        toolCallId: "dispatch:T-01",
+        outcome: "completed",
+        notice: "dispatch T-01",
+        summary: "dispatch T-01",
+        handoff: {
+          targetDefinition: "frontend",
+          relationKind: "handoff",
+          autoDispatch: true,
+          artifactPath: "docs/development-tasks.md",
+          taskItemIds: ["T-01"],
+          objective: "T-01 scaffold",
+        },
+      });
+      assert.equal(dispatched.ok, true);
+      const [dispatchTrigger] = (await pendingHandoffTriggers(h)).filter(
+        (t) => !beforeDispatch.has(t.id),
+      );
+      assert.ok(dispatchTrigger);
+      const dispatchPayload = readTriggerPayload(app.paths, dispatchTrigger);
+      const dispatchHandoff = dispatchPayload?.handoff as Record<string, unknown>;
+      assert.deepEqual(dispatchHandoff.taskItemIds, ["T-01"]);
+      assert.match(String(dispatchPayload?.text), /# Handoff payload/);
+      assert.match(String(dispatchPayload?.text), /### T-17/);
+
+      const frontend = (await app.store.tasks.get(
+        (await startTask(h, dispatchTrigger.id, "frontend")).taskId,
+      ))!;
+      assert.match(frontend.objective, /### T-17/);
+      await app.store.tasks.complete(frontend.id, ["pending"], "completed", {
+        outcome: "completed",
+        notice: "T-01 done",
+        summary: "T-01 scaffold done",
+        artifacts: ["index.html", "css/style.css"],
+      });
+
+      const beforeComplete = new Set((await pendingHandoffTriggers(h)).map((t) => t.id));
+      await app.triageCompletion.notifyWorkerCompletion({
+        taskId: frontend.id,
+        outcome: "completed",
+        definitionId: "frontend",
+      });
+      const [completionTrigger] = (await pendingHandoffTriggers(h)).filter(
+        (t) => !beforeComplete.has(t.id),
+      );
+      assert.ok(completionTrigger);
+      const completionPayload = readTriggerPayload(app.paths, completionTrigger);
+      const notice = (completionPayload?.handoff as Record<string, unknown>)
+        .completionNotice as Record<string, unknown>;
+      assert.equal(notice.allWorkersDone, false);
+      assert.equal(notice.checklistTotal, 17);
+      assert.deepEqual(notice.checklistPendingIds, pendingIds.slice(1));
+      assert.deepEqual(notice.workerTaskItemIds, ["T-01"]);
+      assert.deepEqual(notice.changedFiles, ["index.html", "css/style.css"]);
+      assert.doesNotMatch(String(completionPayload?.text), /### T-02/);
+
+      assert.equal(await app.routerLoop.tick(), true);
+      const triage2 = (await app.store.tasks.list()).find(
+        (candidate) =>
+          candidate.definition.id === "dev-triage" &&
+          candidate.traceId === plan.traceId &&
+          candidate.id !== triage.id,
+      )!;
+      assert.ok(triage2);
+      // Triage ticking every checkbox [x] must not bypass the completion gate.
+      writeFileSync(
+        join(plan.workspacePath, "docs", "development-tasks.md"),
+        checklist(true),
+      );
+      const triage2Inbox = await app.store.inbox.listPending(triage2.id);
+      await app.store.inbox.markDone(triage2Inbox.map((item) => item.id));
+      const rejected = await app.workerControls.submitResult({
+        taskId: triage2.id,
+        sessionId: triage2.id,
+        runId: "gate:checked",
+        toolCallId: "gate:checked",
+        outcome: "completed",
+        notice: "concluding",
+        summary: "all checked",
+      });
+      assert.equal(rejected.ok, false);
+      assert.match(rejected.reason, /T-02/);
+      assert.match(rejected.reason, /T-17/);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("falls back to stripped objective text when handoff has no structured taskItemIds", async () => {
+    const h = await temporaryApp(undefined, enableTriage);
+    try {
+      const { app } = h;
+      const pendingIds = Array.from(
+        { length: 17 },
+        (_, i) => `T-${String(i + 1).padStart(2, "0")}`,
+      );
+      const checklist = [
+        "# 开发任务清单",
+        ...pendingIds.map((id) => `### ${id} item ${id}\n- [ ] ${id}`),
+      ].join("\n");
+      const planTrigger = (await app.submitConsole({ text: "plan work" })).trigger;
+      const plan = (await app.store.tasks.get(
+        (await startTask(h, planTrigger.id, "plan")).taskId,
+      ))!;
+      mkdirSync(join(plan.workspacePath, "docs"), { recursive: true });
+      writeFileSync(join(plan.workspacePath, "docs", "development-tasks.md"), checklist);
+      await app.store.tasks.complete(plan.id, ["pending"], "completed", {
+        outcome: "completed",
+        notice: "plan done",
+        summary: "plan done",
+        artifacts: ["docs/development-tasks.md"],
+      });
+
+      const handoff = await app.handoffService.requestHandoff({
+        sourceTaskId: plan.id,
+        targetDefinition: "frontend",
+        objective: "Implement T-01 scaffold",
+        artifactPath: "docs/development-tasks.md",
+        autoDispatch: true,
+        relationKind: "handoff",
+        initiatedBy: "worker",
+      });
+      const frontend = (await app.store.tasks.get(
+        (await startTask(h, handoff.triggerId, "frontend")).taskId,
+      ))!;
+      assert.match(frontend.objective, /### T-17/);
+      await app.store.tasks.complete(frontend.id, ["pending"], "completed", {
+        outcome: "completed",
+        notice: "T-01 done",
+        summary: "T-01 done",
+      });
+
+      await app.triageCompletion.notifyWorkerCompletion({
+        taskId: frontend.id,
+        outcome: "completed",
+        definitionId: "frontend",
+      });
+      const triggers = await pendingHandoffTriggers(h);
+      const payload = readTriggerPayload(app.paths, triggers[triggers.length - 1]!);
+      const notice = (payload?.handoff as Record<string, unknown>)
+        .completionNotice as Record<string, unknown>;
+      assert.equal(notice.allWorkersDone, false);
+      assert.deepEqual(notice.checklistPendingIds, pendingIds.slice(1));
+      assert.deepEqual(notice.workerTaskItemIds, []);
+    } finally {
+      await h.close();
+    }
+  });
 });
 
 describe("triage and plan prompt rules", () => {

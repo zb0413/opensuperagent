@@ -32,6 +32,12 @@ import {
 import { submitResultCommand } from "../worker/commands.js";
 import { validateWorkerTools } from "../worker/definition.js";
 import { validateToolArguments } from "../llm/tool-validation.js";
+import {
+  ToolResultGovernor,
+  duplicateNotice,
+  formatToolError,
+  resolveToolResultLimits,
+} from "../llm/tool-result-governor.js";
 import type { AgentMemoryService } from "../memory/service.js";
 import type { McpClientManager } from "../mcp/index.js";
 import type { Redactor } from "../logging/index.js";
@@ -51,9 +57,12 @@ import {
   createAgentOsVm,
 } from "../execution/agentos/index.js";
 
+import { installLlmSseGuard, registerLlmProviderBaseUrl } from "./llm-sse-guard.js";
+
 type Pizza = typeof import("@tomsun28/pizza");
 let sdk: Promise<Pizza> | undefined;
 function loadPizza() {
+  installLlmSseGuard();
   return (sdk ??= import("@tomsun28/pizza"));
 }
 export async function ensurePizzaRuntime(): Promise<void> {
@@ -222,6 +231,7 @@ export function createPizzaFacadeFactory(deps: {
     };
     const resolveModel = () => {
       const { cfg, modelId } = currentConfig();
+      registerLlmProviderBaseUrl(cfg.baseUrl, owner);
       registry.registerProvider(cfg.provider, {
         baseUrl: cfg.baseUrl,
         apiKey: cfg.apiKey,
@@ -282,6 +292,10 @@ export function createPizzaFacadeFactory(deps: {
     const maxCalls = isAgent
       ? (deps.maxCalls?.("router") ?? DEFAULT_ROUTER_MAX_CALLS)
       : (deps.maxCalls?.("worker", definition) ?? DEFAULT_WORKER_MAX_CALLS);
+    // Truncation + read dedupe + failure feedback for model-facing tool results.
+    const toolResultGovernor = new ToolResultGovernor(
+      resolveToolResultLimits(deps.contextLimits?.toolResult),
+    );
     const controlTools: ToolDefinition[] = chatTools.map((tool) => ({
       name: tool.function.name,
       label: tool.function.name,
@@ -376,8 +390,41 @@ export function createPizzaFacadeFactory(deps: {
             throw new Error("Task is closed");
           const invalid = validateToolArguments(args[1], tool.parameters);
           if (invalid) throw new Error(`Invalid tool arguments: ${invalid}`);
+          // Normalize the CLI command so the cache key matches the value used
+          // after execution (beforeExecute rewrites _read → _osa_read in place).
+          const rawCommand =
+            tool.name === "cli"
+              ? (args[1] as CliToolInput | undefined)?.command
+              : undefined;
+          const normalizedCommand = rawCommand
+            ? rewriteAgentOsCommand(rawCommand.trim())
+            : undefined;
+          const cached = toolResultGovernor.peekRead(
+            runId,
+            tool.name,
+            tool.name === "cli" ? normalizedCommand : args[1],
+            normalizedCommand?.split(/\s+/, 1)[0],
+          );
+          if (cached !== undefined) {
+            return {
+              content: [{ type: "text", text: duplicateNotice(cached) }],
+              details: {},
+            } as unknown as Awaited<ReturnType<ToolDefinition["execute"]>>;
+          }
           beforeExecute?.(...args);
-          let result = await execute(...args);
+          let result;
+          try {
+            result = await execute(...args);
+          } catch (error) {
+            // For the umbrella `cli` tool the meaningful name is the
+            // sub-command (e.g. _read, _submit_result), not "cli".
+            const rawCommand =
+              tool.name === "cli"
+                ? (args[1] as CliToolInput | undefined)?.command
+                : undefined;
+            const label = rawCommand ? `cli ${rawCommand.trim().slice(0, 60)}` : tool.name;
+            throw formatToolError(label, args[1], error);
+          }
           const details = result.details as CliToolDetails | undefined;
           const commandName = details?.command?.name;
           const legacyName = commandName ? agentOsLegacyName(commandName) : undefined;
@@ -401,7 +448,18 @@ export function createPizzaFacadeFactory(deps: {
             overBudget = true;
             facade.abort();
           }
-          return result;
+          const governedCommand = (result.details as CliToolDetails | undefined)?.command?.name;
+          return toolResultGovernor.govern({
+            runId,
+            toolName: tool.name,
+            commandName: governedCommand,
+            // For cli tools the full command text is the identity of the call.
+            args:
+              tool.name === "cli"
+                ? (args[1] as CliToolInput | undefined)?.command
+                : args[1],
+            result,
+          });
         });
         toolTail = execution.catch(() => undefined);
         return execution;

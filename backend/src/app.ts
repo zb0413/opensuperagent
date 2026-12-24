@@ -18,6 +18,7 @@ import {
   SessionManager,
   createAgentFacadeFactory,
   ensureAgentRuntime,
+  installLlmSseGuard,
   type FacadeFactory,
 } from "./session/index.js";
 import { buildRouterSystemPrompt } from "./router/prompts.js";
@@ -64,6 +65,7 @@ import { TriageCompletionService } from "./triage/index.js";
 import { collectTeamWorkerIds } from "./team/index.js";
 import { normalizeTaskQuestions } from "./tasks/questions.js";
 import { reserveTaskForTrigger } from "./tasks/create.js";
+import { TimingAnalysisService } from "./tasks/timing-analysis.js";
 import { AgentMemoryService } from "./memory/service.js";
 import {
   McpClientManager,
@@ -139,6 +141,7 @@ export class App {
   readonly mcpRegistry: McpRegistry;
   readonly mcp: McpClientManager;
   readonly memory: AgentMemoryService;
+  readonly timingAnalysis: TimingAnalysisService;
   private readonly hasTestFacade: boolean;
   private readonly workerAllowed: WorkerPredicate;
   get engineMode(): "pizza" | "pi" {
@@ -198,6 +201,15 @@ export class App {
     settings.useRedactor(this.redactor);
     this.logger = configureLogging(this.redactor);
     this.events = new EventBus(this.store, this.redactor);
+    installLlmSseGuard({
+      onDiagnostic: (diag) =>
+        this.events.emit({
+          scope: diag.scope,
+          kind: "warning",
+          summary: `Model SSE ${diag.reason} (attempt ${diag.attempt}, ${diag.detail})`,
+          payload: { ...diag },
+        }),
+    });
     this.adapters = new Adapters(this.settings, this.store);
     this.ingress = new Ingress(this.store, this.paths, config, (source) => {
       if (source === "handoff") return true;
@@ -261,9 +273,13 @@ export class App {
           objective: directive.objective,
           artifactIndex: directive.artifactIndex,
           artifactTypes: directive.artifactTypes,
+          artifactPath: directive.artifactPath,
+          copyArtifactsFrom: directive.copyArtifactsFrom,
           autoDispatch: directive.autoDispatch,
           relationKind: directive.relationKind,
           continueFromTaskId: directive.continueFromTaskId,
+          taskItemIds: directive.taskItemIds,
+          changedFiles: directive.changedFiles,
           completionNotice: directive.completionNotice,
           reason: directive.reason,
           sourceOutcome: outcome,
@@ -285,6 +301,7 @@ export class App {
           .map((team) => team.triage)
           .filter((id): id is string => !!id),
       ),
+      this.paths,
     );
     this.handoffService = new HandoffService({
       store: this.store,
@@ -300,12 +317,18 @@ export class App {
       this.handoffService,
       config.teams ?? [],
       this.events,
+      this.paths,
     );
 
     this.memory = new AgentMemoryService(
       this.store.agentMemories,
       (message) => this.settings.redact(message),
     );
+    this.timingAnalysis = new TimingAnalysisService({
+      store: this.store,
+      events: this.events,
+      settings: this.settings,
+    });
     const deps = {
       store: this.store,
       routerTools: this.routerTools,

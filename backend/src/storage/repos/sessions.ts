@@ -140,4 +140,13 @@ export class RunRepo {
     });
     return rows.map(mapRun);
   }
+
+  /** All runs of a session, oldest first (timing analysis). */
+  async listBySession(sessionId: string): Promise<Run[]> {
+    const rows = await currentClient().run.findMany({
+      where: { sessionId },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    return rows.map(mapRun);
+  }
 }

@@ -38,6 +38,12 @@ import {
 } from "../worker/commands.js";
 import { validateWorkerTools } from "../worker/definition.js";
 import { validateToolArguments } from "../llm/tool-validation.js";
+import {
+  ToolResultGovernor,
+  duplicateNotice,
+  formatToolError,
+  resolveToolResultLimits,
+} from "../llm/tool-result-governor.js";
 import type { AgentMemoryService } from "../memory/service.js";
 import type { McpClientManager } from "../mcp/index.js";
 import type { Redactor } from "../logging/index.js";
@@ -62,8 +68,11 @@ type Model = NonNullable<
 >;
 type ToolExecuteArgs = Parameters<ToolDefinition["execute"]>;
 
+import { installLlmSseGuard, registerLlmProviderBaseUrl } from "./llm-sse-guard.js";
+
 let sdk: Promise<{ coding: PiCoding; ai: PiAi }> | undefined;
 function loadPi(): Promise<{ coding: PiCoding; ai: PiAi }> {
+  installLlmSseGuard();
   return (sdk ??= Promise.all([
     import("@earendil-works/pi-coding-agent"),
     import("@earendil-works/pi-ai"),
@@ -232,6 +241,7 @@ export function createPiFacadeFactory(deps: {
     };
     const resolveModel = (): Model => {
       const { cfg, modelId } = currentConfig();
+      registerLlmProviderBaseUrl(cfg.baseUrl, owner);
       runtime.registerProvider(cfg.provider, {
         baseUrl: cfg.baseUrl,
         apiKey: cfg.apiKey || "unused",
@@ -281,6 +291,10 @@ export function createPiFacadeFactory(deps: {
     const maxCalls = isAgent
       ? (deps.maxCalls?.("router") ?? DEFAULT_ROUTER_MAX_CALLS)
       : (deps.maxCalls?.("worker", definition) ?? DEFAULT_WORKER_MAX_CALLS);
+    // Truncation + read dedupe + failure feedback for model-facing tool results.
+    const toolResultGovernor = new ToolResultGovernor(
+      resolveToolResultLimits(deps.contextLimits?.toolResult),
+    );
 
     function guardTool(tool: ToolDefinition) {
       const execute = tool.execute;
@@ -302,12 +316,31 @@ export function createPiFacadeFactory(deps: {
             throw new Error(
               invalidToolArgumentsMessage(tool.name, args[1], invalid),
             );
-          const result = await execute(...args);
+          // Identical reads within a Run are served from cache: skip execution
+          // entirely so the redundant tool round never reaches the model.
+          const cached = toolResultGovernor.peekRead(runId, tool.name, args[1]);
+          if (cached !== undefined) {
+            return {
+              content: [{ type: "text", text: duplicateNotice(cached) }],
+              details: {},
+            } as unknown as Awaited<ReturnType<ToolDefinition["execute"]>>;
+          }
+          let result;
+          try {
+            result = await execute(...args);
+          } catch (error) {
+            throw formatToolError(tool.name, args[1], error);
+          }
           if (!yielded && llmCalls >= maxCalls) {
             overBudget = true;
             queueMicrotask(abortRun);
           }
-          return result;
+          return toolResultGovernor.govern({
+            runId,
+            toolName: tool.name,
+            args: args[1],
+            result,
+          });
         });
         toolTail = execution.catch(() => undefined);
         return execution as ReturnType<ToolDefinition["execute"]>;

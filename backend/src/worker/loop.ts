@@ -458,6 +458,7 @@ export function buildWorkerPrompt(
         : `\n\nAvailable skills (use _skill through cli, or read the snapshot files listed by Pizza):\n${skills.map((s) => `- ${s}`).join("\n")}`;
   const workspaceLines = `\n\nRuntime workspace: the host workspace is ${workspacePath ?? "(task workspace)"}; inside the AgentOS VM it is mounted at ${vmWorkspacePath} (skills are read-only at /skills). Use ${vmWorkspacePath} as the explicit working path in shell commands.`;
   const shellProtocol = `\n\nShell execution protocol: the shell is Linux bash inside the AgentOS VM regardless of host OS — never use PowerShell cmdlets (Get-ChildItem, Format-Table, Select-Object, etc.) and never assume Windows paths. Before executing any shell command, first run a lightweight environment probe (for example \`pwd && echo "$SHELL" && uname -s && ls\`) to confirm the OS, shell, available tools and actual working directory; then pass or cd to the explicit working path ${vmWorkspacePath}. Check that a path exists instead of assuming it.`;
+  const explorationProtocol = `\n\nExploration protocol: before calling any tools, list a short 3-step plan. Locate code with a search/grep-style query first and read only the relevant file sections (offset/limit); never read whole files when a targeted range is enough. Do not repeat a tool call with identical arguments — reuse the earlier output already in this conversation; large tool results are truncated, so request precise ranges instead of re-reading everything.`;
   const toolInterface =
     agentType === "pi"
       ? `Tool interface: use Pi tools (read/write/edit and, when authorized, bash). File and shell operations run inside an AgentOS VM; prefer relative paths under the workspace (mounted at ${vmWorkspacePath}). Available skills are listed in the system prompt and mounted read-only at /skills. Submit the final result with the _submit_result tool: pass a JSON object whose fields are the tool's top-level arguments — outcome (completed/failed/needs_input), notice, and summary, plus optional artifacts, artifactTypes, questions, and handoff when needed. Do not wrap the JSON in an "arguments" field, and do not invoke _submit_result as a shell/CLI command. A prose answer does not finish the Task: call _submit_result before ending your turn. Use needs_input only for a concrete question that requires a user answer. ${QUESTION_HINT}`
@@ -465,7 +466,7 @@ export function buildWorkerPrompt(
   const mcpLines = mcpTools.length
     ? `\n\nAvailable MCP tools (call directly by name with a JSON object of arguments):\n${mcpTools.map((tool) => `- ${tool.exposedName} (MCP server ${tool.server}): ${tool.description ?? tool.name}`).join("\n")}`
     : "";
-  return `${systemPrompt}\n\n${toolInterface}${workspaceLines}${shellProtocol}${skillLines}${mcpLines}`;
+  return `${systemPrompt}\n\n${toolInterface}${workspaceLines}${shellProtocol}${explorationProtocol}${skillLines}${mcpLines}`;
 }
 
 function formatWorkerBatch(
