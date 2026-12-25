@@ -15,6 +15,7 @@ import {
 import { Button } from "../components/ui/button";
 import { TaskList } from "../components/TaskList";
 import { TimingAnalysisDialog } from "../components/TimingAnalysisDialog";
+import { CostAnalysisDialog } from "../components/CostAnalysisDialog";
 import { EmptyState, PageHeading } from "../components/shared";
 import { sourceName } from "../lib/presentation";
 import { WaitingTasksPage } from "./WaitingTasksPage";
@@ -50,6 +51,7 @@ export function TasksPage({
   const [failed, setFailed] = useState(false);
   const [reload, setReload] = useState(0);
   const [analysisTaskId, setAnalysisTaskId] = useState<string | null>(null);
+  const [costTaskId, setCostTaskId] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setTerm(search), 280);
@@ -221,6 +223,7 @@ export function TasksPage({
                 tasks={tasks}
                 onTask={onTask}
                 onAnalyze={setAnalysisTaskId}
+                onCostAnalyze={setCostTaskId}
                 onCreate={onCreate}
               />
             ) : (
@@ -290,6 +293,11 @@ export function TasksPage({
       <TimingAnalysisDialog
         taskId={analysisTaskId}
         onClose={() => setAnalysisTaskId(null)}
+        notify={notify}
+      />
+      <CostAnalysisDialog
+        taskId={costTaskId}
+        onClose={() => setCostTaskId(null)}
         notify={notify}
       />
     </>

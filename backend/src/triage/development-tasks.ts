@@ -93,7 +93,17 @@ function hasChecklistArtifact(task: Task): boolean {
   );
 }
 
-function readChecklist(tasks: Task[]): string | null {
+interface ChecklistSource {
+  content: string;
+  ownerTaskId: string;
+}
+
+/**
+ * Resolve the single task that authored the checklist. Only that task is
+ * excluded from dispatched-item accounting; workers that update the same
+ * shared checklist and report it in `result.artifacts` must still count.
+ */
+function readChecklist(tasks: Task[]): ChecklistSource | null {
   const withChecklist = tasks.filter(hasChecklistArtifact);
   if (!withChecklist.length) return null;
   const ordered = [
@@ -108,7 +118,7 @@ function readChecklist(tasks: Task[]): string | null {
     const absolute = resolveArtifactPath(task, candidate);
     if (!absolute || !existsSync(absolute)) continue;
     try {
-      return readFileSync(absolute, "utf8");
+      return { content: readFileSync(absolute, "utf8"), ownerTaskId: task.id };
     } catch {
       // Unreadable artifact degrades to "no checklist" rather than blocking.
     }
@@ -164,17 +174,15 @@ export async function analyzeTraceCompletion(
   paths?: DataPaths,
 ): Promise<DevelopmentTaskAnalysis> {
   const tasks = await store.tasks.listByTraceId(traceId);
-  const content = readChecklist(tasks);
-  if (!content) return emptyAnalysis();
+  const checklist = readChecklist(tasks);
+  if (!checklist) return emptyAnalysis();
 
-  const items = parseDevelopmentTasks(content);
+  const items = parseDevelopmentTasks(checklist.content);
   if (!items.length) return emptyAnalysis();
 
   const checklistIds = items.map((item) => item.id);
   const byUpperId = new Map(checklistIds.map((id) => [id.toUpperCase(), id]));
-  const checklistOwners = new Set(
-    tasks.filter(hasChecklistArtifact).map((task) => task.id),
-  );
+  const checklistOwners = new Set([checklist.ownerTaskId]);
   const dispatched = new Set<string>();
   const payloadCache = new Map<string, Record<string, unknown> | null>();
 

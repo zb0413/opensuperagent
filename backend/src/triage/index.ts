@@ -9,4 +9,8 @@ export {
   type DevelopmentTaskAnalysis,
   type DevelopmentTaskItem,
 } from "./development-tasks.js";
+export {
+  classifyTransientFailure,
+  type TransientFailureKind,
+} from "./failure-classification.js";
 export { TRIAGE_CORE_PROMPT } from "./prompts.js";

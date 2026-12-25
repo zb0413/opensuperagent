@@ -72,6 +72,12 @@ worker:
 execution:
   exec_timeout_sec: 120
   default_deadline_sec: 1800
+  # Auto re-dispatch a worker task when it fails on a transient model transport
+  # error (malformed SSE JSON after llm-sse-guard retries are exhausted).
+  # Non-transient failures and attempts beyond maxAttempts escalate to triage.
+  autoRetry:
+    enabled: true
+    maxAttempts: 1
   sandbox:
     provider: agentos
     failClosed: true

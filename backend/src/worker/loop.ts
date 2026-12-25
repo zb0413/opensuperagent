@@ -12,6 +12,7 @@ import type { EventBus } from "../events/bus.js";
 import { emitTaskDiagnosticOnce } from "../events/diagnostics.js";
 import { currentClient } from "../storage/client.js";
 import type { McpClientManager, McpToolDescriptor } from "../mcp/index.js";
+import { classifyTransientFailure } from "../triage/failure-classification.js";
 
 const MAX_RESULT_FOLLOWUPS = 2;
 
@@ -287,11 +288,12 @@ export class WorkerLoop {
       notice: `任务执行未完成：${summary}`,
       summary,
     });
+    const failureKind = classifyTransientFailure(summary);
     this.events.emit({
       scope: taskId,
       kind: "error",
       summary,
-      payload: { runId: run.id },
+      payload: { runId: run.id, ...(failureKind ? { failureKind } : {}) },
     });
     return true;
   }

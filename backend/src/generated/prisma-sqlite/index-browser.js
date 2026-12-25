@@ -342,6 +342,17 @@ exports.Prisma.TaskTimingAnalysisScalarFieldEnum = {
   createdAt: 'createdAt'
 };
 
+exports.Prisma.TaskCostAnalysisScalarFieldEnum = {
+  id: 'id',
+  taskId: 'taskId',
+  traceId: 'traceId',
+  scope: 'scope',
+  model: 'model',
+  stats: 'stats',
+  analysis: 'analysis',
+  createdAt: 'createdAt'
+};
+
 exports.Prisma.SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -375,7 +386,8 @@ exports.Prisma.ModelName = {
   ScheduledTask: 'ScheduledTask',
   ScheduleOccurrence: 'ScheduleOccurrence',
   AgentMemory: 'AgentMemory',
-  TaskTimingAnalysis: 'TaskTimingAnalysis'
+  TaskTimingAnalysis: 'TaskTimingAnalysis',
+  TaskCostAnalysis: 'TaskCostAnalysis'
 };
 
 /**

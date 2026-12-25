@@ -307,3 +307,17 @@ model TaskTimingAnalysis {
   @@index([taskId, createdAt(sort: Desc)], map: "task_timing_analyses_task_created")
   @@map("task_timing_analyses")
 }
+
+model TaskCostAnalysis {
+  id        String @id
+  taskId    String @map("task_id")
+  traceId   String @map("trace_id")
+  scope     String
+  model     String
+  stats     String
+  analysis  String
+  createdAt String @map("created_at")
+
+  @@index([taskId, createdAt(sort: Desc)], map: "task_cost_analyses_task_created")
+  @@map("task_cost_analyses")
+}

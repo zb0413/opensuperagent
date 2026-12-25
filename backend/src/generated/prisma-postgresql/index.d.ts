@@ -123,6 +123,11 @@ export type AgentMemory = $Result.DefaultSelection<Prisma.$AgentMemoryPayload>
  * 
  */
 export type TaskTimingAnalysis = $Result.DefaultSelection<Prisma.$TaskTimingAnalysisPayload>
+/**
+ * Model TaskCostAnalysis
+ * 
+ */
+export type TaskCostAnalysis = $Result.DefaultSelection<Prisma.$TaskCostAnalysisPayload>
 
 /**
  * ##  Prisma Client ʲˢ
@@ -461,6 +466,16 @@ export class PrismaClient<
     * ```
     */
   get taskTimingAnalysis(): Prisma.TaskTimingAnalysisDelegate<ExtArgs, ClientOptions>;
+
+  /**
+   * `prisma.taskCostAnalysis`: Exposes CRUD operations for the **TaskCostAnalysis** model.
+    * Example usage:
+    * ```ts
+    * // Fetch zero or more TaskCostAnalyses
+    * const taskCostAnalyses = await prisma.taskCostAnalysis.findMany()
+    * ```
+    */
+  get taskCostAnalysis(): Prisma.TaskCostAnalysisDelegate<ExtArgs, ClientOptions>;
 }
 
 export namespace Prisma {
@@ -923,7 +938,8 @@ export namespace Prisma {
     ScheduledTask: 'ScheduledTask',
     ScheduleOccurrence: 'ScheduleOccurrence',
     AgentMemory: 'AgentMemory',
-    TaskTimingAnalysis: 'TaskTimingAnalysis'
+    TaskTimingAnalysis: 'TaskTimingAnalysis',
+    TaskCostAnalysis: 'TaskCostAnalysis'
   };
 
   export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -942,7 +958,7 @@ export namespace Prisma {
       omit: GlobalOmitOptions
     }
     meta: {
-      modelProps: "workerDefinition" | "skill" | "skillFile" | "trigger" | "task" | "subscription" | "session" | "run" | "inbox" | "toolAction" | "operation" | "delivery" | "journal" | "channelRoute" | "thread" | "threadEvent" | "agentRunReceipt" | "settings" | "scheduledTask" | "scheduleOccurrence" | "agentMemory" | "taskTimingAnalysis"
+      modelProps: "workerDefinition" | "skill" | "skillFile" | "trigger" | "task" | "subscription" | "session" | "run" | "inbox" | "toolAction" | "operation" | "delivery" | "journal" | "channelRoute" | "thread" | "threadEvent" | "agentRunReceipt" | "settings" | "scheduledTask" | "scheduleOccurrence" | "agentMemory" | "taskTimingAnalysis" | "taskCostAnalysis"
       txIsolationLevel: Prisma.TransactionIsolationLevel
     }
     model: {
@@ -2574,6 +2590,80 @@ export namespace Prisma {
           }
         }
       }
+      TaskCostAnalysis: {
+        payload: Prisma.$TaskCostAnalysisPayload<ExtArgs>
+        fields: Prisma.TaskCostAnalysisFieldRefs
+        operations: {
+          findUnique: {
+            args: Prisma.TaskCostAnalysisFindUniqueArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TaskCostAnalysisPayload> | null
+          }
+          findUniqueOrThrow: {
+            args: Prisma.TaskCostAnalysisFindUniqueOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TaskCostAnalysisPayload>
+          }
+          findFirst: {
+            args: Prisma.TaskCostAnalysisFindFirstArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TaskCostAnalysisPayload> | null
+          }
+          findFirstOrThrow: {
+            args: Prisma.TaskCostAnalysisFindFirstOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TaskCostAnalysisPayload>
+          }
+          findMany: {
+            args: Prisma.TaskCostAnalysisFindManyArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TaskCostAnalysisPayload>[]
+          }
+          create: {
+            args: Prisma.TaskCostAnalysisCreateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TaskCostAnalysisPayload>
+          }
+          createMany: {
+            args: Prisma.TaskCostAnalysisCreateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          createManyAndReturn: {
+            args: Prisma.TaskCostAnalysisCreateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TaskCostAnalysisPayload>[]
+          }
+          delete: {
+            args: Prisma.TaskCostAnalysisDeleteArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TaskCostAnalysisPayload>
+          }
+          update: {
+            args: Prisma.TaskCostAnalysisUpdateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TaskCostAnalysisPayload>
+          }
+          deleteMany: {
+            args: Prisma.TaskCostAnalysisDeleteManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateMany: {
+            args: Prisma.TaskCostAnalysisUpdateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateManyAndReturn: {
+            args: Prisma.TaskCostAnalysisUpdateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TaskCostAnalysisPayload>[]
+          }
+          upsert: {
+            args: Prisma.TaskCostAnalysisUpsertArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TaskCostAnalysisPayload>
+          }
+          aggregate: {
+            args: Prisma.TaskCostAnalysisAggregateArgs<ExtArgs>
+            result: $Utils.Optional<AggregateTaskCostAnalysis>
+          }
+          groupBy: {
+            args: Prisma.TaskCostAnalysisGroupByArgs<ExtArgs>
+            result: $Utils.Optional<TaskCostAnalysisGroupByOutputType>[]
+          }
+          count: {
+            args: Prisma.TaskCostAnalysisCountArgs<ExtArgs>
+            result: $Utils.Optional<TaskCostAnalysisCountAggregateOutputType> | number
+          }
+        }
+      }
     }
   } & {
     other: {
@@ -2692,6 +2782,7 @@ export namespace Prisma {
     scheduleOccurrence?: ScheduleOccurrenceOmit
     agentMemory?: AgentMemoryOmit
     taskTimingAnalysis?: TaskTimingAnalysisOmit
+    taskCostAnalysis?: TaskCostAnalysisOmit
   }
 
   /* Types for Logging */
@@ -26487,6 +26578,1040 @@ export namespace Prisma {
 
 
   /**
+   * Model TaskCostAnalysis
+   */
+
+  export type AggregateTaskCostAnalysis = {
+    _count: TaskCostAnalysisCountAggregateOutputType | null
+    _min: TaskCostAnalysisMinAggregateOutputType | null
+    _max: TaskCostAnalysisMaxAggregateOutputType | null
+  }
+
+  export type TaskCostAnalysisMinAggregateOutputType = {
+    id: string | null
+    taskId: string | null
+    traceId: string | null
+    scope: string | null
+    model: string | null
+    stats: string | null
+    analysis: string | null
+    createdAt: string | null
+  }
+
+  export type TaskCostAnalysisMaxAggregateOutputType = {
+    id: string | null
+    taskId: string | null
+    traceId: string | null
+    scope: string | null
+    model: string | null
+    stats: string | null
+    analysis: string | null
+    createdAt: string | null
+  }
+
+  export type TaskCostAnalysisCountAggregateOutputType = {
+    id: number
+    taskId: number
+    traceId: number
+    scope: number
+    model: number
+    stats: number
+    analysis: number
+    createdAt: number
+    _all: number
+  }
+
+
+  export type TaskCostAnalysisMinAggregateInputType = {
+    id?: true
+    taskId?: true
+    traceId?: true
+    scope?: true
+    model?: true
+    stats?: true
+    analysis?: true
+    createdAt?: true
+  }
+
+  export type TaskCostAnalysisMaxAggregateInputType = {
+    id?: true
+    taskId?: true
+    traceId?: true
+    scope?: true
+    model?: true
+    stats?: true
+    analysis?: true
+    createdAt?: true
+  }
+
+  export type TaskCostAnalysisCountAggregateInputType = {
+    id?: true
+    taskId?: true
+    traceId?: true
+    scope?: true
+    model?: true
+    stats?: true
+    analysis?: true
+    createdAt?: true
+    _all?: true
+  }
+
+  export type TaskCostAnalysisAggregateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which TaskCostAnalysis to aggregate.
+     */
+    where?: TaskCostAnalysisWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of TaskCostAnalyses to fetch.
+     */
+    orderBy?: TaskCostAnalysisOrderByWithRelationInput | TaskCostAnalysisOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the start position
+     */
+    cursor?: TaskCostAnalysisWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` TaskCostAnalyses from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` TaskCostAnalyses.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Count returned TaskCostAnalyses
+    **/
+    _count?: true | TaskCostAnalysisCountAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the minimum value
+    **/
+    _min?: TaskCostAnalysisMinAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the maximum value
+    **/
+    _max?: TaskCostAnalysisMaxAggregateInputType
+  }
+
+  export type GetTaskCostAnalysisAggregateType<T extends TaskCostAnalysisAggregateArgs> = {
+        [P in keyof T & keyof AggregateTaskCostAnalysis]: P extends '_count' | 'count'
+      ? T[P] extends true
+        ? number
+        : GetScalarType<T[P], AggregateTaskCostAnalysis[P]>
+      : GetScalarType<T[P], AggregateTaskCostAnalysis[P]>
+  }
+
+
+
+
+  export type TaskCostAnalysisGroupByArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: TaskCostAnalysisWhereInput
+    orderBy?: TaskCostAnalysisOrderByWithAggregationInput | TaskCostAnalysisOrderByWithAggregationInput[]
+    by: TaskCostAnalysisScalarFieldEnum[] | TaskCostAnalysisScalarFieldEnum
+    having?: TaskCostAnalysisScalarWhereWithAggregatesInput
+    take?: number
+    skip?: number
+    _count?: TaskCostAnalysisCountAggregateInputType | true
+    _min?: TaskCostAnalysisMinAggregateInputType
+    _max?: TaskCostAnalysisMaxAggregateInputType
+  }
+
+  export type TaskCostAnalysisGroupByOutputType = {
+    id: string
+    taskId: string
+    traceId: string
+    scope: string
+    model: string
+    stats: string
+    analysis: string
+    createdAt: string
+    _count: TaskCostAnalysisCountAggregateOutputType | null
+    _min: TaskCostAnalysisMinAggregateOutputType | null
+    _max: TaskCostAnalysisMaxAggregateOutputType | null
+  }
+
+  type GetTaskCostAnalysisGroupByPayload<T extends TaskCostAnalysisGroupByArgs> = Prisma.PrismaPromise<
+    Array<
+      PickEnumerable<TaskCostAnalysisGroupByOutputType, T['by']> &
+        {
+          [P in ((keyof T) & (keyof TaskCostAnalysisGroupByOutputType))]: P extends '_count'
+            ? T[P] extends boolean
+              ? number
+              : GetScalarType<T[P], TaskCostAnalysisGroupByOutputType[P]>
+            : GetScalarType<T[P], TaskCostAnalysisGroupByOutputType[P]>
+        }
+      >
+    >
+
+
+  export type TaskCostAnalysisSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    taskId?: boolean
+    traceId?: boolean
+    scope?: boolean
+    model?: boolean
+    stats?: boolean
+    analysis?: boolean
+    createdAt?: boolean
+  }, ExtArgs["result"]["taskCostAnalysis"]>
+
+  export type TaskCostAnalysisSelectCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    taskId?: boolean
+    traceId?: boolean
+    scope?: boolean
+    model?: boolean
+    stats?: boolean
+    analysis?: boolean
+    createdAt?: boolean
+  }, ExtArgs["result"]["taskCostAnalysis"]>
+
+  export type TaskCostAnalysisSelectUpdateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    taskId?: boolean
+    traceId?: boolean
+    scope?: boolean
+    model?: boolean
+    stats?: boolean
+    analysis?: boolean
+    createdAt?: boolean
+  }, ExtArgs["result"]["taskCostAnalysis"]>
+
+  export type TaskCostAnalysisSelectScalar = {
+    id?: boolean
+    taskId?: boolean
+    traceId?: boolean
+    scope?: boolean
+    model?: boolean
+    stats?: boolean
+    analysis?: boolean
+    createdAt?: boolean
+  }
+
+  export type TaskCostAnalysisOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "taskId" | "traceId" | "scope" | "model" | "stats" | "analysis" | "createdAt", ExtArgs["result"]["taskCostAnalysis"]>
+
+  export type $TaskCostAnalysisPayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    name: "TaskCostAnalysis"
+    objects: {}
+    scalars: $Extensions.GetPayloadResult<{
+      id: string
+      taskId: string
+      traceId: string
+      scope: string
+      model: string
+      stats: string
+      analysis: string
+      createdAt: string
+    }, ExtArgs["result"]["taskCostAnalysis"]>
+    composites: {}
+  }
+
+  type TaskCostAnalysisGetPayload<S extends boolean | null | undefined | TaskCostAnalysisDefaultArgs> = $Result.GetResult<Prisma.$TaskCostAnalysisPayload, S>
+
+  type TaskCostAnalysisCountArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> =
+    Omit<TaskCostAnalysisFindManyArgs, 'select' | 'include' | 'distinct' | 'omit'> & {
+      select?: TaskCostAnalysisCountAggregateInputType | true
+    }
+
+  export interface TaskCostAnalysisDelegate<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> {
+    [K: symbol]: { types: Prisma.TypeMap<ExtArgs>['model']['TaskCostAnalysis'], meta: { name: 'TaskCostAnalysis' } }
+    /**
+     * Find zero or one TaskCostAnalysis that matches the filter.
+     * @param {TaskCostAnalysisFindUniqueArgs} args - Arguments to find a TaskCostAnalysis
+     * @example
+     * // Get one TaskCostAnalysis
+     * const taskCostAnalysis = await prisma.taskCostAnalysis.findUnique({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUnique<T extends TaskCostAnalysisFindUniqueArgs>(args: SelectSubset<T, TaskCostAnalysisFindUniqueArgs<ExtArgs>>): Prisma__TaskCostAnalysisClient<$Result.GetResult<Prisma.$TaskCostAnalysisPayload<ExtArgs>, T, "findUnique", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find one TaskCostAnalysis that matches the filter or throw an error with `error.code='P2025'`
+     * if no matches were found.
+     * @param {TaskCostAnalysisFindUniqueOrThrowArgs} args - Arguments to find a TaskCostAnalysis
+     * @example
+     * // Get one TaskCostAnalysis
+     * const taskCostAnalysis = await prisma.taskCostAnalysis.findUniqueOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUniqueOrThrow<T extends TaskCostAnalysisFindUniqueOrThrowArgs>(args: SelectSubset<T, TaskCostAnalysisFindUniqueOrThrowArgs<ExtArgs>>): Prisma__TaskCostAnalysisClient<$Result.GetResult<Prisma.$TaskCostAnalysisPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first TaskCostAnalysis that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TaskCostAnalysisFindFirstArgs} args - Arguments to find a TaskCostAnalysis
+     * @example
+     * // Get one TaskCostAnalysis
+     * const taskCostAnalysis = await prisma.taskCostAnalysis.findFirst({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirst<T extends TaskCostAnalysisFindFirstArgs>(args?: SelectSubset<T, TaskCostAnalysisFindFirstArgs<ExtArgs>>): Prisma__TaskCostAnalysisClient<$Result.GetResult<Prisma.$TaskCostAnalysisPayload<ExtArgs>, T, "findFirst", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first TaskCostAnalysis that matches the filter or
+     * throw `PrismaKnownClientError` with `P2025` code if no matches were found.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TaskCostAnalysisFindFirstOrThrowArgs} args - Arguments to find a TaskCostAnalysis
+     * @example
+     * // Get one TaskCostAnalysis
+     * const taskCostAnalysis = await prisma.taskCostAnalysis.findFirstOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirstOrThrow<T extends TaskCostAnalysisFindFirstOrThrowArgs>(args?: SelectSubset<T, TaskCostAnalysisFindFirstOrThrowArgs<ExtArgs>>): Prisma__TaskCostAnalysisClient<$Result.GetResult<Prisma.$TaskCostAnalysisPayload<ExtArgs>, T, "findFirstOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find zero or more TaskCostAnalyses that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TaskCostAnalysisFindManyArgs} args - Arguments to filter and select certain fields only.
+     * @example
+     * // Get all TaskCostAnalyses
+     * const taskCostAnalyses = await prisma.taskCostAnalysis.findMany()
+     * 
+     * // Get first 10 TaskCostAnalyses
+     * const taskCostAnalyses = await prisma.taskCostAnalysis.findMany({ take: 10 })
+     * 
+     * // Only select the `id`
+     * const taskCostAnalysisWithIdOnly = await prisma.taskCostAnalysis.findMany({ select: { id: true } })
+     * 
+     */
+    findMany<T extends TaskCostAnalysisFindManyArgs>(args?: SelectSubset<T, TaskCostAnalysisFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$TaskCostAnalysisPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
+
+    /**
+     * Create a TaskCostAnalysis.
+     * @param {TaskCostAnalysisCreateArgs} args - Arguments to create a TaskCostAnalysis.
+     * @example
+     * // Create one TaskCostAnalysis
+     * const TaskCostAnalysis = await prisma.taskCostAnalysis.create({
+     *   data: {
+     *     // ... data to create a TaskCostAnalysis
+     *   }
+     * })
+     * 
+     */
+    create<T extends TaskCostAnalysisCreateArgs>(args: SelectSubset<T, TaskCostAnalysisCreateArgs<ExtArgs>>): Prisma__TaskCostAnalysisClient<$Result.GetResult<Prisma.$TaskCostAnalysisPayload<ExtArgs>, T, "create", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Create many TaskCostAnalyses.
+     * @param {TaskCostAnalysisCreateManyArgs} args - Arguments to create many TaskCostAnalyses.
+     * @example
+     * // Create many TaskCostAnalyses
+     * const taskCostAnalysis = await prisma.taskCostAnalysis.createMany({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     *     
+     */
+    createMany<T extends TaskCostAnalysisCreateManyArgs>(args?: SelectSubset<T, TaskCostAnalysisCreateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Create many TaskCostAnalyses and returns the data saved in the database.
+     * @param {TaskCostAnalysisCreateManyAndReturnArgs} args - Arguments to create many TaskCostAnalyses.
+     * @example
+     * // Create many TaskCostAnalyses
+     * const taskCostAnalysis = await prisma.taskCostAnalysis.createManyAndReturn({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Create many TaskCostAnalyses and only return the `id`
+     * const taskCostAnalysisWithIdOnly = await prisma.taskCostAnalysis.createManyAndReturn({
+     *   select: { id: true },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    createManyAndReturn<T extends TaskCostAnalysisCreateManyAndReturnArgs>(args?: SelectSubset<T, TaskCostAnalysisCreateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$TaskCostAnalysisPayload<ExtArgs>, T, "createManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Delete a TaskCostAnalysis.
+     * @param {TaskCostAnalysisDeleteArgs} args - Arguments to delete one TaskCostAnalysis.
+     * @example
+     * // Delete one TaskCostAnalysis
+     * const TaskCostAnalysis = await prisma.taskCostAnalysis.delete({
+     *   where: {
+     *     // ... filter to delete one TaskCostAnalysis
+     *   }
+     * })
+     * 
+     */
+    delete<T extends TaskCostAnalysisDeleteArgs>(args: SelectSubset<T, TaskCostAnalysisDeleteArgs<ExtArgs>>): Prisma__TaskCostAnalysisClient<$Result.GetResult<Prisma.$TaskCostAnalysisPayload<ExtArgs>, T, "delete", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Update one TaskCostAnalysis.
+     * @param {TaskCostAnalysisUpdateArgs} args - Arguments to update one TaskCostAnalysis.
+     * @example
+     * // Update one TaskCostAnalysis
+     * const taskCostAnalysis = await prisma.taskCostAnalysis.update({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    update<T extends TaskCostAnalysisUpdateArgs>(args: SelectSubset<T, TaskCostAnalysisUpdateArgs<ExtArgs>>): Prisma__TaskCostAnalysisClient<$Result.GetResult<Prisma.$TaskCostAnalysisPayload<ExtArgs>, T, "update", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Delete zero or more TaskCostAnalyses.
+     * @param {TaskCostAnalysisDeleteManyArgs} args - Arguments to filter TaskCostAnalyses to delete.
+     * @example
+     * // Delete a few TaskCostAnalyses
+     * const { count } = await prisma.taskCostAnalysis.deleteMany({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     * 
+     */
+    deleteMany<T extends TaskCostAnalysisDeleteManyArgs>(args?: SelectSubset<T, TaskCostAnalysisDeleteManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more TaskCostAnalyses.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TaskCostAnalysisUpdateManyArgs} args - Arguments to update one or more rows.
+     * @example
+     * // Update many TaskCostAnalyses
+     * const taskCostAnalysis = await prisma.taskCostAnalysis.updateMany({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    updateMany<T extends TaskCostAnalysisUpdateManyArgs>(args: SelectSubset<T, TaskCostAnalysisUpdateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more TaskCostAnalyses and returns the data updated in the database.
+     * @param {TaskCostAnalysisUpdateManyAndReturnArgs} args - Arguments to update many TaskCostAnalyses.
+     * @example
+     * // Update many TaskCostAnalyses
+     * const taskCostAnalysis = await prisma.taskCostAnalysis.updateManyAndReturn({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Update zero or more TaskCostAnalyses and only return the `id`
+     * const taskCostAnalysisWithIdOnly = await prisma.taskCostAnalysis.updateManyAndReturn({
+     *   select: { id: true },
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    updateManyAndReturn<T extends TaskCostAnalysisUpdateManyAndReturnArgs>(args: SelectSubset<T, TaskCostAnalysisUpdateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$TaskCostAnalysisPayload<ExtArgs>, T, "updateManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Create or update one TaskCostAnalysis.
+     * @param {TaskCostAnalysisUpsertArgs} args - Arguments to update or create a TaskCostAnalysis.
+     * @example
+     * // Update or create a TaskCostAnalysis
+     * const taskCostAnalysis = await prisma.taskCostAnalysis.upsert({
+     *   create: {
+     *     // ... data to create a TaskCostAnalysis
+     *   },
+     *   update: {
+     *     // ... in case it already exists, update
+     *   },
+     *   where: {
+     *     // ... the filter for the TaskCostAnalysis we want to update
+     *   }
+     * })
+     */
+    upsert<T extends TaskCostAnalysisUpsertArgs>(args: SelectSubset<T, TaskCostAnalysisUpsertArgs<ExtArgs>>): Prisma__TaskCostAnalysisClient<$Result.GetResult<Prisma.$TaskCostAnalysisPayload<ExtArgs>, T, "upsert", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+
+    /**
+     * Count the number of TaskCostAnalyses.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TaskCostAnalysisCountArgs} args - Arguments to filter TaskCostAnalyses to count.
+     * @example
+     * // Count the number of TaskCostAnalyses
+     * const count = await prisma.taskCostAnalysis.count({
+     *   where: {
+     *     // ... the filter for the TaskCostAnalyses we want to count
+     *   }
+     * })
+    **/
+    count<T extends TaskCostAnalysisCountArgs>(
+      args?: Subset<T, TaskCostAnalysisCountArgs>,
+    ): Prisma.PrismaPromise<
+      T extends $Utils.Record<'select', any>
+        ? T['select'] extends true
+          ? number
+          : GetScalarType<T['select'], TaskCostAnalysisCountAggregateOutputType>
+        : number
+    >
+
+    /**
+     * Allows you to perform aggregations operations on a TaskCostAnalysis.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TaskCostAnalysisAggregateArgs} args - Select which aggregations you would like to apply and on what fields.
+     * @example
+     * // Ordered by age ascending
+     * // Where email contains prisma.io
+     * // Limited to the 10 users
+     * const aggregations = await prisma.user.aggregate({
+     *   _avg: {
+     *     age: true,
+     *   },
+     *   where: {
+     *     email: {
+     *       contains: "prisma.io",
+     *     },
+     *   },
+     *   orderBy: {
+     *     age: "asc",
+     *   },
+     *   take: 10,
+     * })
+    **/
+    aggregate<T extends TaskCostAnalysisAggregateArgs>(args: Subset<T, TaskCostAnalysisAggregateArgs>): Prisma.PrismaPromise<GetTaskCostAnalysisAggregateType<T>>
+
+    /**
+     * Group by TaskCostAnalysis.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TaskCostAnalysisGroupByArgs} args - Group by arguments.
+     * @example
+     * // Group by city, order by createdAt, get count
+     * const result = await prisma.user.groupBy({
+     *   by: ['city', 'createdAt'],
+     *   orderBy: {
+     *     createdAt: true
+     *   },
+     *   _count: {
+     *     _all: true
+     *   },
+     * })
+     * 
+    **/
+    groupBy<
+      T extends TaskCostAnalysisGroupByArgs,
+      HasSelectOrTake extends Or<
+        Extends<'skip', Keys<T>>,
+        Extends<'take', Keys<T>>
+      >,
+      OrderByArg extends True extends HasSelectOrTake
+        ? { orderBy: TaskCostAnalysisGroupByArgs['orderBy'] }
+        : { orderBy?: TaskCostAnalysisGroupByArgs['orderBy'] },
+      OrderFields extends ExcludeUnderscoreKeys<Keys<MaybeTupleToUnion<T['orderBy']>>>,
+      ByFields extends MaybeTupleToUnion<T['by']>,
+      ByValid extends Has<ByFields, OrderFields>,
+      HavingFields extends GetHavingFields<T['having']>,
+      HavingValid extends Has<ByFields, HavingFields>,
+      ByEmpty extends T['by'] extends never[] ? True : False,
+      InputErrors extends ByEmpty extends True
+      ? `Error: "by" must not be empty.`
+      : HavingValid extends False
+      ? {
+          [P in HavingFields]: P extends ByFields
+            ? never
+            : P extends string
+            ? `Error: Field "${P}" used in "having" needs to be provided in "by".`
+            : [
+                Error,
+                'Field ',
+                P,
+                ` in "having" needs to be provided in "by"`,
+              ]
+        }[HavingFields]
+      : 'take' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "take", you also need to provide "orderBy"'
+      : 'skip' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "skip", you also need to provide "orderBy"'
+      : ByValid extends True
+      ? {}
+      : {
+          [P in OrderFields]: P extends ByFields
+            ? never
+            : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+        }[OrderFields]
+    >(args: SubsetIntersection<T, TaskCostAnalysisGroupByArgs, OrderByArg> & InputErrors): {} extends InputErrors ? GetTaskCostAnalysisGroupByPayload<T> : Prisma.PrismaPromise<InputErrors>
+  /**
+   * Fields of the TaskCostAnalysis model
+   */
+  readonly fields: TaskCostAnalysisFieldRefs;
+  }
+
+  /**
+   * The delegate class that acts as a "Promise-like" for TaskCostAnalysis.
+   * Why is this prefixed with `Prisma__`?
+   * Because we want to prevent naming conflicts as mentioned in
+   * https://github.com/prisma/prisma-client-js/issues/707
+   */
+  export interface Prisma__TaskCostAnalysisClient<T, Null = never, ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
+    readonly [Symbol.toStringTag]: "PrismaPromise"
+    /**
+     * Attaches callbacks for the resolution and/or rejection of the Promise.
+     * @param onfulfilled The callback to execute when the Promise is resolved.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of which ever callback is executed.
+     */
+    then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | undefined | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | undefined | null): $Utils.JsPromise<TResult1 | TResult2>
+    /**
+     * Attaches a callback for only the rejection of the Promise.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of the callback.
+     */
+    catch<TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | undefined | null): $Utils.JsPromise<T | TResult>
+    /**
+     * Attaches a callback that is invoked when the Promise is settled (fulfilled or rejected). The
+     * resolved value cannot be modified from the callback.
+     * @param onfinally The callback to execute when the Promise is settled (fulfilled or rejected).
+     * @returns A Promise for the completion of the callback.
+     */
+    finally(onfinally?: (() => void) | undefined | null): $Utils.JsPromise<T>
+  }
+
+
+
+
+  /**
+   * Fields of the TaskCostAnalysis model
+   */
+  interface TaskCostAnalysisFieldRefs {
+    readonly id: FieldRef<"TaskCostAnalysis", 'String'>
+    readonly taskId: FieldRef<"TaskCostAnalysis", 'String'>
+    readonly traceId: FieldRef<"TaskCostAnalysis", 'String'>
+    readonly scope: FieldRef<"TaskCostAnalysis", 'String'>
+    readonly model: FieldRef<"TaskCostAnalysis", 'String'>
+    readonly stats: FieldRef<"TaskCostAnalysis", 'String'>
+    readonly analysis: FieldRef<"TaskCostAnalysis", 'String'>
+    readonly createdAt: FieldRef<"TaskCostAnalysis", 'String'>
+  }
+    
+
+  // Custom InputTypes
+  /**
+   * TaskCostAnalysis findUnique
+   */
+  export type TaskCostAnalysisFindUniqueArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TaskCostAnalysis
+     */
+    select?: TaskCostAnalysisSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TaskCostAnalysis
+     */
+    omit?: TaskCostAnalysisOmit<ExtArgs> | null
+    /**
+     * Filter, which TaskCostAnalysis to fetch.
+     */
+    where: TaskCostAnalysisWhereUniqueInput
+  }
+
+  /**
+   * TaskCostAnalysis findUniqueOrThrow
+   */
+  export type TaskCostAnalysisFindUniqueOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TaskCostAnalysis
+     */
+    select?: TaskCostAnalysisSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TaskCostAnalysis
+     */
+    omit?: TaskCostAnalysisOmit<ExtArgs> | null
+    /**
+     * Filter, which TaskCostAnalysis to fetch.
+     */
+    where: TaskCostAnalysisWhereUniqueInput
+  }
+
+  /**
+   * TaskCostAnalysis findFirst
+   */
+  export type TaskCostAnalysisFindFirstArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TaskCostAnalysis
+     */
+    select?: TaskCostAnalysisSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TaskCostAnalysis
+     */
+    omit?: TaskCostAnalysisOmit<ExtArgs> | null
+    /**
+     * Filter, which TaskCostAnalysis to fetch.
+     */
+    where?: TaskCostAnalysisWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of TaskCostAnalyses to fetch.
+     */
+    orderBy?: TaskCostAnalysisOrderByWithRelationInput | TaskCostAnalysisOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for TaskCostAnalyses.
+     */
+    cursor?: TaskCostAnalysisWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` TaskCostAnalyses from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` TaskCostAnalyses.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of TaskCostAnalyses.
+     */
+    distinct?: TaskCostAnalysisScalarFieldEnum | TaskCostAnalysisScalarFieldEnum[]
+  }
+
+  /**
+   * TaskCostAnalysis findFirstOrThrow
+   */
+  export type TaskCostAnalysisFindFirstOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TaskCostAnalysis
+     */
+    select?: TaskCostAnalysisSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TaskCostAnalysis
+     */
+    omit?: TaskCostAnalysisOmit<ExtArgs> | null
+    /**
+     * Filter, which TaskCostAnalysis to fetch.
+     */
+    where?: TaskCostAnalysisWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of TaskCostAnalyses to fetch.
+     */
+    orderBy?: TaskCostAnalysisOrderByWithRelationInput | TaskCostAnalysisOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for TaskCostAnalyses.
+     */
+    cursor?: TaskCostAnalysisWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` TaskCostAnalyses from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` TaskCostAnalyses.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of TaskCostAnalyses.
+     */
+    distinct?: TaskCostAnalysisScalarFieldEnum | TaskCostAnalysisScalarFieldEnum[]
+  }
+
+  /**
+   * TaskCostAnalysis findMany
+   */
+  export type TaskCostAnalysisFindManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TaskCostAnalysis
+     */
+    select?: TaskCostAnalysisSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TaskCostAnalysis
+     */
+    omit?: TaskCostAnalysisOmit<ExtArgs> | null
+    /**
+     * Filter, which TaskCostAnalyses to fetch.
+     */
+    where?: TaskCostAnalysisWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of TaskCostAnalyses to fetch.
+     */
+    orderBy?: TaskCostAnalysisOrderByWithRelationInput | TaskCostAnalysisOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for listing TaskCostAnalyses.
+     */
+    cursor?: TaskCostAnalysisWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` TaskCostAnalyses from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` TaskCostAnalyses.
+     */
+    skip?: number
+    distinct?: TaskCostAnalysisScalarFieldEnum | TaskCostAnalysisScalarFieldEnum[]
+  }
+
+  /**
+   * TaskCostAnalysis create
+   */
+  export type TaskCostAnalysisCreateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TaskCostAnalysis
+     */
+    select?: TaskCostAnalysisSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TaskCostAnalysis
+     */
+    omit?: TaskCostAnalysisOmit<ExtArgs> | null
+    /**
+     * The data needed to create a TaskCostAnalysis.
+     */
+    data: XOR<TaskCostAnalysisCreateInput, TaskCostAnalysisUncheckedCreateInput>
+  }
+
+  /**
+   * TaskCostAnalysis createMany
+   */
+  export type TaskCostAnalysisCreateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to create many TaskCostAnalyses.
+     */
+    data: TaskCostAnalysisCreateManyInput | TaskCostAnalysisCreateManyInput[]
+    skipDuplicates?: boolean
+  }
+
+  /**
+   * TaskCostAnalysis createManyAndReturn
+   */
+  export type TaskCostAnalysisCreateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TaskCostAnalysis
+     */
+    select?: TaskCostAnalysisSelectCreateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the TaskCostAnalysis
+     */
+    omit?: TaskCostAnalysisOmit<ExtArgs> | null
+    /**
+     * The data used to create many TaskCostAnalyses.
+     */
+    data: TaskCostAnalysisCreateManyInput | TaskCostAnalysisCreateManyInput[]
+    skipDuplicates?: boolean
+  }
+
+  /**
+   * TaskCostAnalysis update
+   */
+  export type TaskCostAnalysisUpdateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TaskCostAnalysis
+     */
+    select?: TaskCostAnalysisSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TaskCostAnalysis
+     */
+    omit?: TaskCostAnalysisOmit<ExtArgs> | null
+    /**
+     * The data needed to update a TaskCostAnalysis.
+     */
+    data: XOR<TaskCostAnalysisUpdateInput, TaskCostAnalysisUncheckedUpdateInput>
+    /**
+     * Choose, which TaskCostAnalysis to update.
+     */
+    where: TaskCostAnalysisWhereUniqueInput
+  }
+
+  /**
+   * TaskCostAnalysis updateMany
+   */
+  export type TaskCostAnalysisUpdateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to update TaskCostAnalyses.
+     */
+    data: XOR<TaskCostAnalysisUpdateManyMutationInput, TaskCostAnalysisUncheckedUpdateManyInput>
+    /**
+     * Filter which TaskCostAnalyses to update
+     */
+    where?: TaskCostAnalysisWhereInput
+    /**
+     * Limit how many TaskCostAnalyses to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * TaskCostAnalysis updateManyAndReturn
+   */
+  export type TaskCostAnalysisUpdateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TaskCostAnalysis
+     */
+    select?: TaskCostAnalysisSelectUpdateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the TaskCostAnalysis
+     */
+    omit?: TaskCostAnalysisOmit<ExtArgs> | null
+    /**
+     * The data used to update TaskCostAnalyses.
+     */
+    data: XOR<TaskCostAnalysisUpdateManyMutationInput, TaskCostAnalysisUncheckedUpdateManyInput>
+    /**
+     * Filter which TaskCostAnalyses to update
+     */
+    where?: TaskCostAnalysisWhereInput
+    /**
+     * Limit how many TaskCostAnalyses to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * TaskCostAnalysis upsert
+   */
+  export type TaskCostAnalysisUpsertArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TaskCostAnalysis
+     */
+    select?: TaskCostAnalysisSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TaskCostAnalysis
+     */
+    omit?: TaskCostAnalysisOmit<ExtArgs> | null
+    /**
+     * The filter to search for the TaskCostAnalysis to update in case it exists.
+     */
+    where: TaskCostAnalysisWhereUniqueInput
+    /**
+     * In case the TaskCostAnalysis found by the `where` argument doesn't exist, create a new TaskCostAnalysis with this data.
+     */
+    create: XOR<TaskCostAnalysisCreateInput, TaskCostAnalysisUncheckedCreateInput>
+    /**
+     * In case the TaskCostAnalysis was found with the provided `where` argument, update it with this data.
+     */
+    update: XOR<TaskCostAnalysisUpdateInput, TaskCostAnalysisUncheckedUpdateInput>
+  }
+
+  /**
+   * TaskCostAnalysis delete
+   */
+  export type TaskCostAnalysisDeleteArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TaskCostAnalysis
+     */
+    select?: TaskCostAnalysisSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TaskCostAnalysis
+     */
+    omit?: TaskCostAnalysisOmit<ExtArgs> | null
+    /**
+     * Filter which TaskCostAnalysis to delete.
+     */
+    where: TaskCostAnalysisWhereUniqueInput
+  }
+
+  /**
+   * TaskCostAnalysis deleteMany
+   */
+  export type TaskCostAnalysisDeleteManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which TaskCostAnalyses to delete
+     */
+    where?: TaskCostAnalysisWhereInput
+    /**
+     * Limit how many TaskCostAnalyses to delete.
+     */
+    limit?: number
+  }
+
+  /**
+   * TaskCostAnalysis without action
+   */
+  export type TaskCostAnalysisDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TaskCostAnalysis
+     */
+    select?: TaskCostAnalysisSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TaskCostAnalysis
+     */
+    omit?: TaskCostAnalysisOmit<ExtArgs> | null
+  }
+
+
+  /**
    * Enums
    */
 
@@ -26788,6 +27913,20 @@ export namespace Prisma {
   };
 
   export type TaskTimingAnalysisScalarFieldEnum = (typeof TaskTimingAnalysisScalarFieldEnum)[keyof typeof TaskTimingAnalysisScalarFieldEnum]
+
+
+  export const TaskCostAnalysisScalarFieldEnum: {
+    id: 'id',
+    taskId: 'taskId',
+    traceId: 'traceId',
+    scope: 'scope',
+    model: 'model',
+    stats: 'stats',
+    analysis: 'analysis',
+    createdAt: 'createdAt'
+  };
+
+  export type TaskCostAnalysisScalarFieldEnum = (typeof TaskCostAnalysisScalarFieldEnum)[keyof typeof TaskCostAnalysisScalarFieldEnum]
 
 
   export const SortOrder: {
@@ -28319,6 +29458,73 @@ export namespace Prisma {
     stats?: StringWithAggregatesFilter<"TaskTimingAnalysis"> | string
     analysis?: StringWithAggregatesFilter<"TaskTimingAnalysis"> | string
     createdAt?: StringWithAggregatesFilter<"TaskTimingAnalysis"> | string
+  }
+
+  export type TaskCostAnalysisWhereInput = {
+    AND?: TaskCostAnalysisWhereInput | TaskCostAnalysisWhereInput[]
+    OR?: TaskCostAnalysisWhereInput[]
+    NOT?: TaskCostAnalysisWhereInput | TaskCostAnalysisWhereInput[]
+    id?: StringFilter<"TaskCostAnalysis"> | string
+    taskId?: StringFilter<"TaskCostAnalysis"> | string
+    traceId?: StringFilter<"TaskCostAnalysis"> | string
+    scope?: StringFilter<"TaskCostAnalysis"> | string
+    model?: StringFilter<"TaskCostAnalysis"> | string
+    stats?: StringFilter<"TaskCostAnalysis"> | string
+    analysis?: StringFilter<"TaskCostAnalysis"> | string
+    createdAt?: StringFilter<"TaskCostAnalysis"> | string
+  }
+
+  export type TaskCostAnalysisOrderByWithRelationInput = {
+    id?: SortOrder
+    taskId?: SortOrder
+    traceId?: SortOrder
+    scope?: SortOrder
+    model?: SortOrder
+    stats?: SortOrder
+    analysis?: SortOrder
+    createdAt?: SortOrder
+  }
+
+  export type TaskCostAnalysisWhereUniqueInput = Prisma.AtLeast<{
+    id?: string
+    AND?: TaskCostAnalysisWhereInput | TaskCostAnalysisWhereInput[]
+    OR?: TaskCostAnalysisWhereInput[]
+    NOT?: TaskCostAnalysisWhereInput | TaskCostAnalysisWhereInput[]
+    taskId?: StringFilter<"TaskCostAnalysis"> | string
+    traceId?: StringFilter<"TaskCostAnalysis"> | string
+    scope?: StringFilter<"TaskCostAnalysis"> | string
+    model?: StringFilter<"TaskCostAnalysis"> | string
+    stats?: StringFilter<"TaskCostAnalysis"> | string
+    analysis?: StringFilter<"TaskCostAnalysis"> | string
+    createdAt?: StringFilter<"TaskCostAnalysis"> | string
+  }, "id">
+
+  export type TaskCostAnalysisOrderByWithAggregationInput = {
+    id?: SortOrder
+    taskId?: SortOrder
+    traceId?: SortOrder
+    scope?: SortOrder
+    model?: SortOrder
+    stats?: SortOrder
+    analysis?: SortOrder
+    createdAt?: SortOrder
+    _count?: TaskCostAnalysisCountOrderByAggregateInput
+    _max?: TaskCostAnalysisMaxOrderByAggregateInput
+    _min?: TaskCostAnalysisMinOrderByAggregateInput
+  }
+
+  export type TaskCostAnalysisScalarWhereWithAggregatesInput = {
+    AND?: TaskCostAnalysisScalarWhereWithAggregatesInput | TaskCostAnalysisScalarWhereWithAggregatesInput[]
+    OR?: TaskCostAnalysisScalarWhereWithAggregatesInput[]
+    NOT?: TaskCostAnalysisScalarWhereWithAggregatesInput | TaskCostAnalysisScalarWhereWithAggregatesInput[]
+    id?: StringWithAggregatesFilter<"TaskCostAnalysis"> | string
+    taskId?: StringWithAggregatesFilter<"TaskCostAnalysis"> | string
+    traceId?: StringWithAggregatesFilter<"TaskCostAnalysis"> | string
+    scope?: StringWithAggregatesFilter<"TaskCostAnalysis"> | string
+    model?: StringWithAggregatesFilter<"TaskCostAnalysis"> | string
+    stats?: StringWithAggregatesFilter<"TaskCostAnalysis"> | string
+    analysis?: StringWithAggregatesFilter<"TaskCostAnalysis"> | string
+    createdAt?: StringWithAggregatesFilter<"TaskCostAnalysis"> | string
   }
 
   export type WorkerDefinitionCreateInput = {
@@ -29904,6 +31110,83 @@ export namespace Prisma {
     createdAt?: StringFieldUpdateOperationsInput | string
   }
 
+  export type TaskCostAnalysisCreateInput = {
+    id: string
+    taskId: string
+    traceId: string
+    scope: string
+    model: string
+    stats: string
+    analysis: string
+    createdAt: string
+  }
+
+  export type TaskCostAnalysisUncheckedCreateInput = {
+    id: string
+    taskId: string
+    traceId: string
+    scope: string
+    model: string
+    stats: string
+    analysis: string
+    createdAt: string
+  }
+
+  export type TaskCostAnalysisUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    taskId?: StringFieldUpdateOperationsInput | string
+    traceId?: StringFieldUpdateOperationsInput | string
+    scope?: StringFieldUpdateOperationsInput | string
+    model?: StringFieldUpdateOperationsInput | string
+    stats?: StringFieldUpdateOperationsInput | string
+    analysis?: StringFieldUpdateOperationsInput | string
+    createdAt?: StringFieldUpdateOperationsInput | string
+  }
+
+  export type TaskCostAnalysisUncheckedUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    taskId?: StringFieldUpdateOperationsInput | string
+    traceId?: StringFieldUpdateOperationsInput | string
+    scope?: StringFieldUpdateOperationsInput | string
+    model?: StringFieldUpdateOperationsInput | string
+    stats?: StringFieldUpdateOperationsInput | string
+    analysis?: StringFieldUpdateOperationsInput | string
+    createdAt?: StringFieldUpdateOperationsInput | string
+  }
+
+  export type TaskCostAnalysisCreateManyInput = {
+    id: string
+    taskId: string
+    traceId: string
+    scope: string
+    model: string
+    stats: string
+    analysis: string
+    createdAt: string
+  }
+
+  export type TaskCostAnalysisUpdateManyMutationInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    taskId?: StringFieldUpdateOperationsInput | string
+    traceId?: StringFieldUpdateOperationsInput | string
+    scope?: StringFieldUpdateOperationsInput | string
+    model?: StringFieldUpdateOperationsInput | string
+    stats?: StringFieldUpdateOperationsInput | string
+    analysis?: StringFieldUpdateOperationsInput | string
+    createdAt?: StringFieldUpdateOperationsInput | string
+  }
+
+  export type TaskCostAnalysisUncheckedUpdateManyInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    taskId?: StringFieldUpdateOperationsInput | string
+    traceId?: StringFieldUpdateOperationsInput | string
+    scope?: StringFieldUpdateOperationsInput | string
+    model?: StringFieldUpdateOperationsInput | string
+    stats?: StringFieldUpdateOperationsInput | string
+    analysis?: StringFieldUpdateOperationsInput | string
+    createdAt?: StringFieldUpdateOperationsInput | string
+  }
+
   export type StringFilter<$PrismaModel = never> = {
     equals?: string | StringFieldRefInput<$PrismaModel>
     in?: string[] | ListStringFieldRefInput<$PrismaModel>
@@ -30916,6 +32199,39 @@ export namespace Prisma {
   }
 
   export type TaskTimingAnalysisMinOrderByAggregateInput = {
+    id?: SortOrder
+    taskId?: SortOrder
+    traceId?: SortOrder
+    scope?: SortOrder
+    model?: SortOrder
+    stats?: SortOrder
+    analysis?: SortOrder
+    createdAt?: SortOrder
+  }
+
+  export type TaskCostAnalysisCountOrderByAggregateInput = {
+    id?: SortOrder
+    taskId?: SortOrder
+    traceId?: SortOrder
+    scope?: SortOrder
+    model?: SortOrder
+    stats?: SortOrder
+    analysis?: SortOrder
+    createdAt?: SortOrder
+  }
+
+  export type TaskCostAnalysisMaxOrderByAggregateInput = {
+    id?: SortOrder
+    taskId?: SortOrder
+    traceId?: SortOrder
+    scope?: SortOrder
+    model?: SortOrder
+    stats?: SortOrder
+    analysis?: SortOrder
+    createdAt?: SortOrder
+  }
+
+  export type TaskCostAnalysisMinOrderByAggregateInput = {
     id?: SortOrder
     taskId?: SortOrder
     traceId?: SortOrder

@@ -807,6 +807,114 @@ describe("triage worker completion notifications", () => {
       await h.close();
     }
   });
+
+  it("settles T-03 and T-09 once when a worker updates and reports the shared checklist file", async () => {
+    const h = await temporaryApp(undefined, enableTriage);
+    try {
+      const { app } = h;
+      const checklistText = [
+        "# 开发任务清单",
+        "### T-03 题目生成引擎\n- [ ] T-03\n",
+        "### T-09 提示功能\n- [ ] T-09\n",
+      ].join("\n");
+      const planTrigger = (await app.submitConsole({ text: "plan work" })).trigger;
+      const plan = (await app.store.tasks.get(
+        (await startTask(h, planTrigger.id, "plan")).taskId,
+      ))!;
+      mkdirSync(join(plan.workspacePath, "docs"), { recursive: true });
+      writeFileSync(join(plan.workspacePath, "docs", "development-tasks.md"), checklistText);
+      await app.store.tasks.complete(plan.id, ["pending"], "completed", {
+        outcome: "completed",
+        notice: "plan done",
+        summary: "plan done",
+        artifacts: ["docs/development-tasks.md"],
+      });
+
+      await app.triageCompletion.notifyWorkerCompletion({
+        taskId: plan.id,
+        outcome: "completed",
+        definitionId: "plan",
+      });
+
+      const consumeNotice = async (workerTaskId: string) => {
+        const triggers = await pendingHandoffTriggers(h);
+        for (const trigger of triggers) {
+          const payload = readTriggerPayload(app.paths, trigger);
+          const notice = (payload?.handoff as Record<string, unknown>)
+            .completionNotice as Record<string, unknown> | undefined;
+          if (notice?.workerTaskId === workerTaskId) {
+            const triage = (await app.store.tasks.get(
+              (await startTask(h, trigger.id, "dev-triage")).taskId,
+            ))!;
+            return { notice, triage };
+          }
+        }
+        assert.fail(`no completion notice for ${workerTaskId}`);
+      };
+
+      let lastNotice: Record<string, unknown> | undefined;
+      let sourceTaskId = plan.id;
+      for (const [itemId, codeFile] of [
+        ["T-03", "js/generator.js"],
+        ["T-09", "js/app.js"],
+      ] as const) {
+        const { notice: incoming, triage } = await consumeNotice(sourceTaskId);
+        assert.equal(
+          (incoming.checklistPendingIds as string[]).includes(itemId),
+          true,
+          `${itemId} should be pending before dispatch`,
+        );
+        await app.store.tasks.complete(triage.id, ["pending"], "completed", {
+          outcome: "completed",
+          notice: `dispatch ${itemId}`,
+          summary: `dispatch ${itemId}`,
+        });
+        const handoff = await app.handoffService.requestHandoff({
+          sourceTaskId: triage.id,
+          targetDefinition: "frontend",
+          objective: `Implement ${itemId}`,
+          artifactPath: "docs/development-tasks.md",
+          taskItemIds: [itemId],
+          autoDispatch: true,
+          relationKind: "handoff",
+          initiatedBy: "worker",
+        });
+        const worker = (await app.store.tasks.get(
+          (await startTask(h, handoff.triggerId, "frontend")).taskId,
+        ))!;
+        // Shared workspace: worker ticks the checkbox and reports the checklist
+        // alongside its code artifacts, as in the 2026-12-24 sudoku trace.
+        writeFileSync(
+          join(plan.workspacePath, "docs", "development-tasks.md"),
+          checklistText.replace(`- [ ] ${itemId}`, `- [x] ${itemId}`),
+        );
+        await app.store.tasks.complete(worker.id, ["pending"], "completed", {
+          outcome: "completed",
+          notice: `${itemId} done`,
+          summary: `${itemId} done`,
+          artifacts: [codeFile, "docs/development-tasks.md"],
+        });
+        await app.triageCompletion.notifyWorkerCompletion({
+          taskId: worker.id,
+          outcome: "completed",
+          definitionId: "frontend",
+        });
+        const { notice } = await consumeNotice(worker.id);
+        lastNotice = notice;
+        assert.equal(notice.checklistTotal, 2);
+        assert.deepEqual(notice.workerTaskItemIds, [itemId]);
+        assert.equal(
+          (notice.checklistPendingIds as string[]).includes(itemId),
+          false,
+          `${itemId} must not stay pending after its terminal worker task settled`,
+        );
+        sourceTaskId = worker.id;
+      }
+      assert.deepEqual(lastNotice!.checklistPendingIds, []);
+    } finally {
+      await h.close();
+    }
+  });
 });
 
 describe("triage and plan prompt rules", () => {

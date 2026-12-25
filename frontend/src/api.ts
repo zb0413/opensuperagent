@@ -343,6 +343,18 @@ export interface TimingAnalysisRecord {
   createdAt: string;
 }
 
+export interface CostAnalysisRecord {
+  id: string;
+  taskId: string;
+  traceId: string;
+  scope: "task" | "trace";
+  model: string;
+  /** JSON-encoded CostChainStats from the backend. */
+  stats: string;
+  analysis: string;
+  createdAt: string;
+}
+
 export interface WorkspaceChangeView {
   path: string;
   status: string;
@@ -738,6 +750,15 @@ export const api = {
   timingAnalyses: (id: string) =>
     req<{ analyses: TimingAnalysisRecord[] }>(
       `/api/tasks/${encodeURIComponent(id)}/timing-analyses`,
+    ),
+  costAnalysis: (id: string, includeTrace = false) =>
+    req<{ analysis: CostAnalysisRecord }>(
+      `/api/tasks/${encodeURIComponent(id)}/cost-analysis`,
+      { method: "POST", body: JSON.stringify({ includeTrace }) },
+    ),
+  costAnalyses: (id: string) =>
+    req<{ analyses: CostAnalysisRecord[] }>(
+      `/api/tasks/${encodeURIComponent(id)}/cost-analyses`,
     ),
   skill: (name: string) =>
     req<SkillDetail>(`/api/skills/${encodeURIComponent(name)}`),

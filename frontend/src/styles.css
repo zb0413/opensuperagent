@@ -998,11 +998,11 @@ h1 {
 }
 .task-list.with-analysis .task-list-head,
 .task-list.with-analysis .task-row {
-  grid-template-columns: minmax(170px, 1fr) 125px 100px 84px 46px;
+  grid-template-columns: minmax(170px, 1fr) 125px 100px 84px 76px;
 }
 .task-list.with-analysis.task-list-compact .task-list-head,
 .task-list.with-analysis.task-list-compact .task-row {
-  grid-template-columns: minmax(120px, 1fr) 73px 74px 46px;
+  grid-template-columns: minmax(120px, 1fr) 73px 74px 76px;
 }
 .task-row-actions {
   display: flex;
@@ -6567,4 +6567,10 @@ dd {
   word-break: break-word;
   max-height: 46vh;
   overflow-y: auto;
+}
+.cost-note {
+  margin: 10px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #6f726a;
 }

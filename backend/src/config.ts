@@ -72,6 +72,21 @@ export const ContextLimitsSchema = z.object({
 }).prefault({});
 export type ContextLimitsConfig = z.infer<typeof ContextLimitsSchema>;
 
+/** Price per million tokens for one model (or wildcard key). */
+export const CostPricingEntrySchema = z.object({
+  inputPerMillion: z.number().min(0),
+  outputPerMillion: z.number().min(0),
+});
+export type CostPricingEntry = z.infer<typeof CostPricingEntrySchema>;
+
+/** Optional pricing table used only by task cost analysis; never billed. */
+export const CostPricingSchema = z.object({
+  currency: z.string().min(1).default("USD"),
+  /** Keys are `provider/model`, `provider/*`, or `*` (in increasing fallback order). */
+  models: z.record(z.string().min(1), CostPricingEntrySchema).default({}),
+}).prefault({});
+export type CostPricingConfig = z.infer<typeof CostPricingSchema>;
+
 /** Conservative defaults used when config is absent (e.g. test factories). */
 export const DEFAULT_CONTEXT_LIMITS: ContextLimitsConfig = {
   probeEnabled: true,
@@ -170,7 +185,7 @@ const ConfigSchema = z.object({
       model_params: ModelParamsSchema.prefault({}),
     })
     .prefault({}),
-  // One-shot utility model (timing analysis etc.); falls back to the Router
+  // One-shot utility model (timing/cost analysis etc.); falls back to the Router
   // route when unset.
   analysis: z
     .object({
@@ -179,6 +194,8 @@ const ConfigSchema = z.object({
       model_params: ModelParamsSchema.prefault({}),
     })
     .prefault({}),
+  // Optional unit prices for task cost estimation; absent means tokens-only.
+  cost_pricing: CostPricingSchema,
   worker: z
     .object({
       provider: z.string().optional(),
@@ -192,6 +209,14 @@ const ConfigSchema = z.object({
     .object({
       exec_timeout_sec: z.number().int().positive().default(120),
       default_deadline_sec: z.number().int().positive().default(1800),
+      // Deterministic auto re-dispatch of transient model transport failures
+      // (e.g. malformed SSE JSON after model-level retries are exhausted).
+      autoRetry: z
+        .object({
+          enabled: z.boolean().default(true),
+          maxAttempts: z.number().int().nonnegative().default(1),
+        })
+        .prefault({}),
       sandbox: z
         .object({
           provider: z.literal("agentos").default("agentos"),

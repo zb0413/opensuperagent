@@ -3,19 +3,38 @@ import type { EventBus } from "../events/bus.js";
 import type { HandoffService } from "../handoff/index.js";
 import type {
   HandoffRequest,
+  Task,
   TeamSpec,
   TriageCompletionNotice,
 } from "../types.js";
+import { existsSync } from "node:fs";
 import { getRedactor } from "../logging/index.js";
 import { readTriggerPayload } from "../ingress/text.js";
+import { resolveArtifactPath } from "../api/workspace-view.js";
 import type { DataPaths } from "../paths.js";
 import type { Trigger } from "../types.js";
-import { analyzeTraceCompletion } from "./development-tasks.js";
+import { analyzeTraceCompletion, stripHandoffPayload } from "./development-tasks.js";
+import {
+  classifyTransientFailure,
+  type TransientFailureKind,
+} from "./failure-classification.js";
 
 export interface TriageCompletionInput {
   taskId: string;
   outcome: "completed" | "failed";
   definitionId: string;
+}
+
+/** Policy for automatic re-dispatch of transient transport failures. */
+export interface AutoRetryConfig {
+  enabled: boolean;
+  /** Maximum automatic re-dispatches per failed checklist item/step. */
+  maxAttempts: number;
+}
+
+interface TransientFailureInfo {
+  kind: TransientFailureKind;
+  attempts: number;
 }
 
 /**
@@ -30,6 +49,7 @@ export class TriageCompletionService {
     private readonly teams: readonly TeamSpec[],
     private readonly events?: EventBus,
     private readonly paths?: DataPaths,
+    private readonly autoRetry?: AutoRetryConfig,
   ) {}
 
   async notifyWorkerCompletion(input: TriageCompletionInput): Promise<void> {
@@ -47,6 +67,12 @@ export class TriageCompletionService {
           candidate.workers.includes(task.definition.id),
       );
       if (!team || !team.triage) return;
+
+      // Deterministic auto re-dispatch for transient transport failures takes
+      // precedence over the triage notification (which would otherwise escalate
+      // a critical-path failure to a human).
+      if (input.outcome === "failed" && (await this.tryAutoRedispatch(task)))
+        return;
 
       const trace = await this.store.tasks.listByTraceId(task.traceId);
       const workerTasks = trace.filter(
@@ -74,6 +100,10 @@ export class TriageCompletionService {
         task.id,
         task.result?.summary ?? "",
       );
+      const transientFailure =
+        input.outcome === "failed"
+          ? await this.classifyTransientFailure(task)
+          : null;
       const notice: TriageCompletionNotice = {
         traceId: task.traceId,
         workerTaskId: task.id,
@@ -89,6 +119,12 @@ export class TriageCompletionService {
         workerTaskItemIds: dispatch.taskItemIds,
         changedFiles: dispatch.changedFiles,
         ...(responseLengthTruncated ? { responseLengthTruncated: true } : {}),
+        ...(transientFailure
+          ? {
+              retryableFailure: true,
+              autoRetryAttempt: transientFailure.attempts,
+            }
+          : {}),
       };
 
       const triageId = team.triage;
@@ -182,6 +218,153 @@ export class TriageCompletionService {
     });
   }
 
+  private async classifyTransientFailure(
+    task: Task,
+  ): Promise<TransientFailureInfo | null> {
+    if (task.result?.outcome !== "failed") return null;
+    const kind = classifyTransientFailure(task.result?.summary ?? "");
+    if (!kind) return null;
+    const events = (await this.events?.list(task.id, 200)) ?? [];
+    if (this.events) {
+      const structured = events.some((event) => {
+        if (event.kind === "warning")
+          return (
+            (event.payload as { reason?: string } | null)?.reason ===
+            "malformed_sse_exhausted"
+          );
+        if (event.kind === "error")
+          return (
+            (event.payload as { failureKind?: string } | null)?.failureKind ===
+            kind
+          );
+        return false;
+      });
+      if (!structured) return null;
+    }
+    return { kind, attempts: await this.countTransientFailures(task) };
+  }
+
+  /** Count prior terminal failures of this step with the same transport error. */
+  private async countTransientFailures(task: Task): Promise<number> {
+    const trace = await this.store.tasks.listByTraceId(task.traceId);
+    const dispatch = await this.readDispatchMetadata(task);
+    const key = dispatch.taskItemIds.join(",");
+    const cache = new Map<string, string>();
+    let attempts = 0;
+    for (const member of trace) {
+      if (member.status !== "failed") continue;
+      if (member.definition.id !== task.definition.id) continue;
+      if (!classifyTransientFailure(member.result?.summary ?? "")) continue;
+      if (dispatch.taskItemIds.length) {
+        const memberKey = await this.cachedTaskItemKey(member, cache);
+        if (memberKey !== key) continue;
+      }
+      attempts += 1;
+    }
+    return attempts;
+  }
+
+  private async cachedTaskItemKey(
+    task: Task,
+    cache: Map<string, string>,
+  ): Promise<string> {
+    if (!this.paths || !task.handoffTriggerId) return "";
+    let key = cache.get(task.handoffTriggerId);
+    if (key === undefined) {
+      const trigger: Trigger | null = await this.store.triggers.get(
+        task.handoffTriggerId,
+      );
+      const handoff = trigger
+        ? readTriggerPayload(this.paths, trigger)?.handoff
+        : null;
+      const raw =
+        handoff && typeof handoff === "object" && !Array.isArray(handoff)
+          ? (handoff as Record<string, unknown>).taskItemIds
+          : null;
+      key = Array.isArray(raw)
+        ? raw.filter((id): id is string => typeof id === "string").join(",")
+        : "";
+      cache.set(task.handoffTriggerId, key);
+    }
+    return key;
+  }
+
+  private async tryAutoRedispatch(task: Task): Promise<boolean> {
+    const config = this.autoRetry;
+    if (!config?.enabled || config.maxAttempts <= 0) return false;
+    const failure = await this.classifyTransientFailure(task);
+    if (!failure) return false;
+    if (failure.attempts > config.maxAttempts) {
+      this.events?.emit({
+        scope: task.id,
+        kind: "warning",
+        summary: `Auto re-dispatch exhausted for ${failure.kind} (${failure.attempts}/${config.maxAttempts}); escalating to triage`,
+        payload: {
+          taskId: task.id,
+          traceId: task.traceId,
+          failureKind: failure.kind,
+          attempts: failure.attempts,
+          maxAttempts: config.maxAttempts,
+        },
+      });
+      return false;
+    }
+    const dispatch = await this.readDispatchMetadata(task);
+    const checklistPath = "docs/development-tasks.md";
+    const checklistAbsolute = resolveArtifactPath(task, checklistPath);
+    const artifactPath =
+      checklistAbsolute && existsSync(checklistAbsolute)
+        ? checklistPath
+        : undefined;
+    const objective = stripHandoffPayload(task.objective)
+      .split(/\r?\n/)
+      .filter(
+        (line) =>
+          !/^Continue this work as the next stage of the same trace\.$/i.test(
+            line.trim(),
+          ) && !/^Source task: /i.test(line.trim()),
+      )
+      .join("\n")
+      .trim();
+    try {
+      const result = await this.handoff.requestHandoff({
+        sourceTaskId: task.id,
+        targetDefinition: task.definition.id,
+        objective: objective || `Retry ${task.definition.id} task ${task.id}`,
+        artifactPath,
+        taskItemIds: dispatch.taskItemIds.length
+          ? dispatch.taskItemIds
+          : undefined,
+        autoDispatch: true,
+        relationKind: "reassign",
+        initiatedBy: "worker",
+        reason: `自动重派：${failure.kind} 瞬时传输失败（第 ${failure.attempts}/${config.maxAttempts} 次自动重试）`,
+        sourceOutcome: "failed",
+      });
+      this.events?.emit({
+        scope: result.taskId ?? task.id,
+        kind: "info",
+        summary: `Automatically re-dispatched ${task.definition.id} after ${failure.kind} (attempt ${failure.attempts}/${config.maxAttempts})`,
+        payload: {
+          sourceTaskId: task.id,
+          triggerId: result.triggerId,
+          targetTaskId: result.taskId ?? null,
+          failureKind: failure.kind,
+          attempts: failure.attempts,
+        },
+      });
+      return true;
+    } catch (error) {
+      this.events?.emit({
+        scope: task.id,
+        kind: "error",
+        summary: `Automatic re-dispatch failed: ${getRedactor().error(error)}`,
+        payload: { taskId: task.id, failureKind: failure.kind },
+      });
+      return false;
+    }
+  }
+
   /** Completion notices carry metadata only; never inline the checklist body. */
   private completionArtifactIndex(task: {
     result?: { artifacts?: string[]; artifactTypes?: string[] } | null;
@@ -239,6 +422,11 @@ export class TriageCompletionService {
       ...(notice.responseLengthTruncated
         ? [
             "responseLengthTruncated=true; the worker reached the model response length limit (or did not submit after two automatic follow-ups) before submitting a result. Do not retry the same oversized objective unchanged: split it into smaller self-contained subtasks by file boundary and dependency order, dispatch them one at a time, require each subtask to probe the shell environment and working path first, and call _submit_result promptly.",
+          ]
+        : []),
+      ...(notice.retryableFailure
+        ? [
+            `retryableFailure=true; autoRetryAttempt=${notice.autoRetryAttempt}; the worker failed on a transient model transport error and automatic re-dispatch is exhausted or disabled. Treat this as a critical-path failure requiring human decision per the failure routing rules.`,
           ]
         : []),
       "This is a completion notification for the same trace; do not re-classify it as a new user request.",

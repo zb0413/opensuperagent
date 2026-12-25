@@ -52,12 +52,23 @@ router:
 #   model_params:
 #     temperature: 0.4
 
-# Optional one-shot utility model for the task timing analysis API
-# (POST /api/tasks/:id/timing-analysis). Falls back to the Router route when unset.
+# Optional one-shot utility model for the task timing/cost analysis APIs
+# (POST /api/tasks/:id/timing-analysis, /api/tasks/:id/cost-analysis).
+# Falls back to the Router route when unset.
 # A faster model is recommended; reasoning models need a generous maxTokens.
 # analysis:
 #   provider: DeepSeek
 #   model: deepseek-flash
+
+# Optional unit prices (per million tokens) for task cost estimation only.
+# Keys are matched in order: `provider/model`, `provider/*`, then `*`.
+# Without a matching entry the analysis reports token consumption only,
+# never an invented amount. Prices are user-supplied estimates, not billing.
+# cost_pricing:
+#   currency: USD
+#   models:
+#     "DeepSeek/deepseek-flash": { inputPerMillion: 0.27, outputPerMillion: 1.1 }
+#     "DeepSeek/*": { inputPerMillion: 0.27, outputPerMillion: 1.1 }
 
 # Optional default Worker model route (worker definitions may override by profile).
 # worker:
@@ -72,6 +83,11 @@ router:
 execution:
   exec_timeout_sec: 120
   default_deadline_sec: 1800
+  # Auto re-dispatch a worker task on transient model transport failures
+  # (malformed SSE JSON after llm-sse-guard retries are exhausted).
+  autoRetry:
+    enabled: true
+    maxAttempts: 1
   # AgentOS runs an in-process VM for Worker file tools and shell commands.
   # AgentOS is mandatory: when VM creation fails, sessions fail closed.
   sandbox:

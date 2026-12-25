@@ -66,6 +66,7 @@ import { collectTeamWorkerIds } from "./team/index.js";
 import { normalizeTaskQuestions } from "./tasks/questions.js";
 import { reserveTaskForTrigger } from "./tasks/create.js";
 import { TimingAnalysisService } from "./tasks/timing-analysis.js";
+import { CostAnalysisService } from "./tasks/cost-analysis.js";
 import { AgentMemoryService } from "./memory/service.js";
 import {
   McpClientManager,
@@ -142,6 +143,7 @@ export class App {
   readonly mcp: McpClientManager;
   readonly memory: AgentMemoryService;
   readonly timingAnalysis: TimingAnalysisService;
+  readonly costAnalysis: CostAnalysisService;
   private readonly hasTestFacade: boolean;
   private readonly workerAllowed: WorkerPredicate;
   get engineMode(): "pizza" | "pi" {
@@ -318,6 +320,7 @@ export class App {
       config.teams ?? [],
       this.events,
       this.paths,
+      config.execution.autoRetry,
     );
 
     this.memory = new AgentMemoryService(
@@ -328,6 +331,12 @@ export class App {
       store: this.store,
       events: this.events,
       settings: this.settings,
+    });
+    this.costAnalysis = new CostAnalysisService({
+      store: this.store,
+      events: this.events,
+      settings: this.settings,
+      pricing: config.cost_pricing,
     });
     const deps = {
       store: this.store,

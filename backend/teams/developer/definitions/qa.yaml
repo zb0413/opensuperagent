@@ -16,6 +16,7 @@ provider: "${DEFAULT_PROVIDER:- default}"
 #   top_k: 20
 #   repetition_penalty: 1.05
 agent_type: "${DEFAULT_AGENT_TYPE}"
+max_calls: 128
 tools:
   - _read
   - _write

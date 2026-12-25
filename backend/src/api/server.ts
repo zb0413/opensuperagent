@@ -518,6 +518,31 @@ export class ApiServer {
         });
       }
 
+      if (
+        req.method === "POST" &&
+        path.match(/^\/api\/tasks\/[^/]+\/cost-analysis$/)
+      ) {
+        const id = path.split("/")[3]!;
+        const body = await readJson(req);
+        const record = await this.app.costAnalysis.analyze(
+          id,
+          body.includeTrace === true,
+        );
+        return json(res, 200, { analysis: record });
+      }
+
+      if (
+        req.method === "GET" &&
+        path.match(/^\/api\/tasks\/[^/]+\/cost-analyses$/)
+      ) {
+        const id = path.split("/")[3]!;
+        const task = await this.app.store.tasks.get(id);
+        if (!task) return json(res, 404, { error: "not found" });
+        return json(res, 200, {
+          analyses: await this.app.store.taskCostAnalyses.listByTask(id),
+        });
+      }
+
       if (req.method === "POST" && path === "/api/tasks") {
         const body = await readJson(req);
         const text = String(body.text ?? body.objective ?? "").trim();

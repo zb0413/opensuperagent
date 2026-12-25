@@ -5,6 +5,7 @@ import {
   RobotIcon,
   ArrowUpRightIcon,
   ChartLineIcon,
+  CoinsIcon,
 } from "@phosphor-icons/react";
 import { Button } from "./ui/button";
 import { EmptyState, SourceIcon, Status } from "./shared";
@@ -29,12 +30,14 @@ export function TaskList({
   tasks,
   onTask,
   onAnalyze,
+  onCostAnalyze,
   compact = false,
   onCreate,
 }: {
   tasks: Task[];
   onTask: (id: string) => void;
   onAnalyze?: (id: string) => void;
+  onCostAnalyze?: (id: string) => void;
   compact?: boolean;
   onCreate: () => void;
 }) {
@@ -51,7 +54,7 @@ export function TaskList({
       </EmptyState>
     );
   return (
-    <div className={`task-list ${compact ? "task-list-compact" : ""} ${onAnalyze ? "with-analysis" : ""}`}>
+    <div className={`task-list ${compact ? "task-list-compact" : ""} ${onAnalyze || onCostAnalyze ? "with-analysis" : ""}`}>
       <div className="task-list-head">
         <span>{tr("tasks.colGoal")}</span>
         <span>Worker</span>
@@ -110,6 +113,21 @@ export function TaskList({
                 onKeyDown={(event) => event.stopPropagation()}
               >
                 <ChartLineIcon size={14} />
+              </button>
+            )}
+            {onCostAnalyze && (
+              <button
+                type="button"
+                className="task-analyze-button"
+                title={tr("tasks.costAnalyzeButton")}
+                aria-label={tr("tasks.costAnalyzeButton")}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onCostAnalyze(task.id);
+                }}
+                onKeyDown={(event) => event.stopPropagation()}
+              >
+                <CoinsIcon size={14} />
               </button>
             )}
             <ArrowUpRightIcon size={16} className="row-arrow" />

@@ -201,6 +201,10 @@ export interface TriageCompletionNotice {
   changedFiles: string[];
   /** True when the worker failed after hitting the response length limit. */
   responseLengthTruncated?: boolean;
+  /** True when the failure was classified as a transient transport error. */
+  retryableFailure?: boolean;
+  /** Auto re-dispatch attempts already used for this failure before escalation. */
+  autoRetryAttempt?: number;
 }
 
 /** Optional handoff directive carried by a worker's _submit_result result. */
