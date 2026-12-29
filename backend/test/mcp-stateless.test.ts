@@ -348,7 +348,7 @@ it("speaks the stateless 2026-07-28 protocol with envelope, headers and paginati
     );
     assert.deepEqual(meta["io.modelcontextprotocol/clientCapabilities"], {});
     assert.deepEqual(meta["io.modelcontextprotocol/clientInfo"], {
-      name: "opensuperagent",
+      name: "whiteagents",
       version: "0.1.1",
     });
     const second = modern.requests[1]!;

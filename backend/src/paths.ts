@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-/** Data directory layout: everything OpenSuperAgent persists lives under this root. */
+/** Data directory layout: everything whiteAgents persists lives under this root. */
 export class DataPaths {
   constructor(readonly root: string) {}
 

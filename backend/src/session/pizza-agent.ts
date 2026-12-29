@@ -473,7 +473,7 @@ export function createPizzaFacadeFactory(deps: {
       cwd: workDir,
       agentDir,
       storagePath: session.eventsPath,
-      workspaceId: "opensuperagent",
+      workspaceId: "whiteagents",
       threadId: session.id,
       authStorage: auth,
       modelRegistry: registry,

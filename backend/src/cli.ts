@@ -28,7 +28,7 @@ async function main(): Promise<void> {
   switch (cmd) {
     case "--version":
     case "-v":
-      logger.info(`opensuperagent ${VERSION}`);
+      logger.info(`whiteagents ${VERSION}`);
       break;
     case "--help":
     case "-h":
@@ -58,7 +58,7 @@ async function main(): Promise<void> {
 }
 
 function printHelp(): void {
-  logger.info(`opensuperagent <command>
+  logger.info(`whiteagents <command>
 
 Commands:
   init [--config path]     Create data dirs, migrate schema, import seed

@@ -1,4 +1,4 @@
-# OpenSuperAgent Frontend
+# whiteAgents Frontend
 
 React / TypeScript / Vite 工作台，参考 [Shadcn Admin](https://github.com/satnaing/shadcn-admin) 的导航与工作区布局。组件采用 shadcn/ui / Radix、Tailwind CSS v4、Phosphor，执行拓扑使用 React Flow。
 

@@ -415,7 +415,7 @@ export default function App() {
             <CommandIcon size={22} weight="bold" />
           </span>
           <span>
-            <strong>OpenSuperAgent</strong>
+            <strong>whiteAgents</strong>
             <small>{tr("nav.tagline")}</small>
           </span>
         </a>
@@ -949,7 +949,7 @@ export default function App() {
           )}
           <footer className="page-footer">
             <span>
-              OpenSuperAgent <span> / </span>
+              whiteAgents <span> / </span>
               {" "}{tr("shell.footerTagline")}{" "}
             </span>
             <span>

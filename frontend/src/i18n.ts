@@ -5,7 +5,7 @@ import { enData } from "./locales/en-data";
 
 export type Locale = "zh" | "en";
 export type LanguagePreference = Locale | "auto";
-export const LANGUAGE_STORAGE_KEY = "opensuperagent.language";
+export const LANGUAGE_STORAGE_KEY = "whiteagents.language";
 export function parseLanguagePreference(
   value: string | null,
 ): LanguagePreference {

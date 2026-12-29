@@ -2,7 +2,7 @@ import type { AppConfig } from "../config.js";
 import type { Task, WorkerDefinitionSpec } from "../types.js";
 import { formatWorkspaceEvidence, type WorkspaceEvidence } from "./workspace-context.js";
 
-export const ROUTER_SYSTEM_PROMPT = `You are the OpenSuperAgent Router.
+export const ROUTER_SYSTEM_PROMPT = `You are the whiteAgents Router.
 
 You receive new user requests and messages that could not be routed deterministically.
 You do NOT execute commands or edit files.

@@ -92,7 +92,7 @@ describe("runtime settings from config.yaml", () => {
             repos: ["owner/repo"],
             actors: ["alice"],
             botLogin: "",
-            mention: "@opensuperagent",
+            mention: "@whiteagents",
           },
           feishu: {
             enabled: false,

@@ -329,7 +329,7 @@ function emitDiagnostic(
  * import time).
  */
 export function installLlmSseGuard(options: LlmSseGuardOptions = {}): () => void {
-  if (process.env.OPENSUPERAGENT_LLM_SSE_GUARD === "0") return () => undefined;
+  if (process.env.WHITEAGENTS_LLM_SSE_GUARD === "0") return () => undefined;
   if (state) {
     if (options.onDiagnostic) state.diagnostic = options.onDiagnostic;
     return () => uninstallLlmSseGuard();

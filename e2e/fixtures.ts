@@ -503,7 +503,7 @@ export const test = base.extend<{ mockApi: MockApiFixture }>({
       const memories = new MemoryState();
 
       await context.addInitScript(() => {
-        localStorage.setItem("opensuperagent.language", "en");
+        localStorage.setItem("whiteagents.language", "en");
       });
 
       await page.route("**/api/**", async (route) => {

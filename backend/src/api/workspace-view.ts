@@ -64,7 +64,7 @@ const TREE_SKIP_DIRS = new Set([
   ".git",
   "node_modules",
   ".cache",
-  ".opensuperagent",
+  ".whiteagents",
   "coverage",
   "dist",
   "build",

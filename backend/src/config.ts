@@ -19,7 +19,7 @@ import { loadTeams } from "./team/index.js";
 import type { TeamSpec, WorkerDefinitionSpec } from "./types.js";
 export type { ModelParams } from "./settings/store.js";
 
-export const DEFAULT_DATA_ROOT = "~/.opensuperagent";
+export const DEFAULT_DATA_ROOT = "~/.whiteagents";
 /** Backend package root; relative `teams_dir` paths resolve against it. */
 export const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -105,7 +105,7 @@ export const DEFAULT_CONTEXT_LIMITS: ContextLimitsConfig = {
 };
 
 export function defaultConfigDir(): string {
-  return join(homedir(), ".opensuperagent");
+  return join(homedir(), ".whiteagents");
 }
 
 /** Expand a leading `~` and make the path absolute relative to `base`. */
@@ -368,7 +368,7 @@ export function modelSeedFromConfig(config: AppConfig): {
  * An explicit or env-selected path must exist; never fall back from it.
  */
 export function discoverConfigPath(configPath?: string): string | undefined {
-  const explicit = configPath ?? process.env.OPENSUPERAGENT_CONFIG;
+  const explicit = configPath ?? process.env.WHITEAGENTS_CONFIG;
   if (explicit !== undefined) {
     if (!existsSync(explicit)) {
       throw new Error(
@@ -453,31 +453,31 @@ export function loadConfig(configPath?: string): AppConfig {
   )
     parsed.supervisor.agent_type = parsed.agent.engine;
 
-  if (process.env.OPENSUPERAGENT_ADMIN_TOKEN) {
-    parsed.console.admin_token = process.env.OPENSUPERAGENT_ADMIN_TOKEN;
+  if (process.env.WHITEAGENTS_ADMIN_TOKEN) {
+    parsed.console.admin_token = process.env.WHITEAGENTS_ADMIN_TOKEN;
   }
-  if (process.env.OPENSUPERAGENT_DATA_ROOT) {
-    parsed.instance.data_root = process.env.OPENSUPERAGENT_DATA_ROOT;
+  if (process.env.WHITEAGENTS_DATA_ROOT) {
+    parsed.instance.data_root = process.env.WHITEAGENTS_DATA_ROOT;
   }
   if (process.env.DATABASE_URL) {
     parsed.database.url = process.env.DATABASE_URL;
   }
-  if (process.env.OPENSUPERAGENT_DB_PROVIDER) {
-    const provider = process.env.OPENSUPERAGENT_DB_PROVIDER;
+  if (process.env.WHITEAGENTS_DB_PROVIDER) {
+    const provider = process.env.WHITEAGENTS_DB_PROVIDER;
     if (provider !== "sqlite" && provider !== "postgresql") {
       throw new Error(
-        `Invalid OPENSUPERAGENT_DB_PROVIDER: ${provider}. Expected sqlite or postgresql.`,
+        `Invalid WHITEAGENTS_DB_PROVIDER: ${provider}. Expected sqlite or postgresql.`,
       );
     }
     parsed.database.provider = provider;
   }
-  if (process.env.OPENSUPERAGENT_TEAMS_DIR) {
-    parsed.teams_dir = process.env.OPENSUPERAGENT_TEAMS_DIR;
+  if (process.env.WHITEAGENTS_TEAMS_DIR) {
+    parsed.teams_dir = process.env.WHITEAGENTS_TEAMS_DIR;
   }
   parsed.teams = loadTeams(resolve(PACKAGE_ROOT, parsed.teams_dir)) as TeamSpec[];
 
   // Relative data_root resolves against the config file's directory so a
-  // config in ~/.opensuperagent never depends on the launch directory.
+  // config in ~/.whiteagents never depends on the launch directory.
   parsed.instance.data_root = resolveDataRoot(
     parsed.instance.data_root,
     path ? dirname(path) : process.cwd(),

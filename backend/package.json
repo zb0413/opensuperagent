@@ -1,8 +1,8 @@
 {
-  "name": "opensuperagent-backend",
+  "name": "whiteagents-backend",
   "version": "0.1.1",
   "private": true,
-  "description": "OpenSuperAgent backend CLI, API, and task runtime.",
+  "description": "whiteAgents backend CLI, API, and task runtime.",
   "type": "module",
   "engines": {
     "node": ">=22.19.0"

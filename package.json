@@ -1,10 +1,10 @@
 {
-  "name": "opensuperagent",
+  "name": "whiteagents",
   "version": "0.1.1",
   "description": "A self-hosted, open-source Super-agent inspired by DeepSeek: one entry point, multiple tasks, persistent progress.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/thefullgc/opensuperagent.git"
+    "url": "git+https://github.com/thefullgc/whiteAgents.git"
   },
   "type": "module",
   "engines": {
@@ -20,7 +20,7 @@
     "resource"
   ],
   "bin": {
-    "opensuperagent": "./backend/dist/cli.js"
+    "whiteagents": "./backend/dist/cli.js"
   },
   "main": "./backend/dist/index.js",
   "scripts": {
@@ -68,9 +68,9 @@
     "ws": "^8.22.1"
   },
   "license": "Apache-2.0",
-  "homepage": "https://github.com/thefullgc/opensuperagent#readme",
+  "homepage": "https://github.com/thefullgc/whiteAgents#readme",
   "bugs": {
-    "url": "https://github.com/thefullgc/opensuperagent/issues"
+    "url": "https://github.com/thefullgc/whiteAgents/issues"
   },
   "publishConfig": {
     "access": "public",

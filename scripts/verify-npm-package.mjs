@@ -20,7 +20,7 @@ const project = JSON.parse(
   readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 );
 const tarball = resolve(
-  process.argv[2] ?? `artifacts/opensuperagent-${project.version}.tgz`,
+  process.argv[2] ?? `artifacts/whiteagents-${project.version}.tgz`,
 );
 const root = mkdtempSync(join(tmpdir(), "osa-npm-package-"));
 const prefix = join(root, "prefix");
@@ -30,9 +30,9 @@ const piPackages = [
   "@earendil-works/pi-coding-agent",
   "@earendil-works/pi-ai",
 ];
-const env = { ...process.env, OPENSUPERAGENT_DATA_ROOT: join(root, "data") };
+const env = { ...process.env, WHITEAGENTS_DATA_ROOT: join(root, "data") };
 delete env.DEEPSEEK_API_KEY;
-delete env.OPENSUPERAGENT_CONFIG;
+delete env.WHITEAGENTS_CONFIG;
 const windows = process.platform === "win32";
 const npmCli = process.env.npm_execpath;
 let child, app, remote;
@@ -66,11 +66,11 @@ try {
     tarball,
   ]);
   const installed = windows
-    ? join(prefix, "node_modules/opensuperagent")
-    : join(prefix, "lib/node_modules/opensuperagent");
+    ? join(prefix, "node_modules/whiteagents")
+    : join(prefix, "lib/node_modules/whiteagents");
   const bin = windows
-    ? join(prefix, "opensuperagent.cmd")
-    : join(prefix, "bin/opensuperagent");
+    ? join(prefix, "whiteagents.cmd")
+    : join(prefix, "bin/whiteagents");
   const sdkDir = join(installed, "node_modules", pizzaPackage);
   const manifest = JSON.parse(
     readFileSync(join(installed, "package.json"), "utf8"),

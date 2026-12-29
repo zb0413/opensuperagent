@@ -25,7 +25,7 @@ const worker: WorkerDefinitionSpec = {
 const silent = { warn: () => {}, error: () => {} };
 
 it("loads MCP servers from config with environment expansion", () => {
-  const dir = mkdtempSync(join(tmpdir(), "opensuperagent-mcp-"));
+  const dir = mkdtempSync(join(tmpdir(), "whiteagents-mcp-"));
   const path = join(dir, "config.yaml");
   process.env.MCP_TEST_TOKEN = "test-token";
   writeFileSync(

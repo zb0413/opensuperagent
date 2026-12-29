@@ -116,7 +116,7 @@ describe("remote skill installer", () => {
 
   it("skips installation when the offline override is set", async () => {
     const root = tempRoot();
-    const key = "OPENSUPERAGENT_SKIP_REMOTE_SKILL_INSTALL";
+    const key = "WHITEAGENTS_SKIP_REMOTE_SKILL_INSTALL";
     const previous = process.env[key];
     process.env[key] = "1";
     try {

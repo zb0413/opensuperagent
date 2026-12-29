@@ -129,7 +129,7 @@ async function configureApp(input: FeishuSetupAppConfig): Promise<void> {
     appId: input.appId,
     appSecret: input.appSecret,
     domain: input.domain,
-    source: "opensuperagent",
+    source: "whiteagents",
   });
   const result = await client.application.v7.applicationConfig.patch({
     path: { app_id: input.appId },
@@ -452,12 +452,12 @@ export class FeishuSetupService {
   private async register(session: SetupSession): Promise<void> {
     try {
       const result = await this.registerAppFn({
-        source: "opensuperagent",
+        source: "whiteagents",
         createOnly: true,
         signal: session.controller.signal,
         appPreset: {
-          name: "OpenSuperAgent-{user}",
-          desc: "OpenSuperAgent Feishu bot authorized by {user}",
+          name: "whiteAgents-{user}",
+          desc: "whiteAgents Feishu bot authorized by {user}",
         },
         addons: {
           preset: false,

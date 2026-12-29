@@ -537,14 +537,14 @@ describe("Feishu one-click setup", () => {
         res.end(
           JSON.stringify({
             code: 0,
-            data: { bot: { app_name: "OpenSuperAgent", open_id: "ou_bot" } },
+            data: { bot: { app_name: "whiteAgents", open_id: "ou_bot" } },
           }),
         );
       } else if (req.url?.includes("/application/v6/applications/")) {
         res.end(
           JSON.stringify({
             code: 0,
-            data: { app: { app_name: "OpenSuperAgent App" } },
+            data: { app: { app_name: "whiteAgents App" } },
           }),
         );
       } else res.end(JSON.stringify({ code: 0 }));
@@ -585,8 +585,8 @@ describe("Feishu one-click setup", () => {
     assert.ok(!body.includes("super-secret-value"));
     const parsed = JSON.parse(body);
     assert.equal(parsed.config.appSecretConfigured, true);
-    assert.equal(parsed.appInfo.appName, "OpenSuperAgent App");
-    assert.equal(parsed.appInfo.botName, "OpenSuperAgent");
+    assert.equal(parsed.appInfo.appName, "whiteAgents App");
+    assert.equal(parsed.appInfo.botName, "whiteAgents");
     assert.deepEqual(parsed.chats, [
       { id: "oc_release", name: "Release room" },
     ]);

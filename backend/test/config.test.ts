@@ -117,7 +117,7 @@ it("keeps configs without a connections section unchanged", (t) => {
 
 it("defaults teams_dir to teams and honors env overrides", (t) => {
   const file = configFile("", (fn) => t.after(fn));
-  const name = "OPENSUPERAGENT_TEAMS_DIR";
+  const name = "WHITEAGENTS_TEAMS_DIR";
   const previous = process.env[name];
   t.after(() => {
     if (previous === undefined) delete process.env[name];

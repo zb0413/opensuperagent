@@ -13,7 +13,7 @@ import {
   setFixtureTeams,
 } from "./harness.js";
 
-process.env.OPENSUPERAGENT_AGENTOS_TEST_MODE = "1";
+process.env.WHITEAGENTS_AGENTOS_TEST_MODE = "1";
 
 export type Reply = {
   text?: string;

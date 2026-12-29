@@ -20,7 +20,7 @@ const LOCK_FILE = ".remote-skills.lock.json";
 const STAGING_PREFIX = ".skills-install-";
 const DEFAULT_AGENT = "codex";
 const DEFAULT_TIMEOUT_MS = 300_000;
-const SKIP_INSTALL_ENV = "OPENSUPERAGENT_SKIP_REMOTE_SKILL_INSTALL";
+const SKIP_INSTALL_ENV = "WHITEAGENTS_SKIP_REMOTE_SKILL_INSTALL";
 
 export type SkillInstallLogger = (message: string) => void;
 

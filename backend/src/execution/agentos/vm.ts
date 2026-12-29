@@ -49,7 +49,7 @@ export async function createAgentOsVm(input: {
   hostWorkspace: string;
   hostSkills?: string | null;
 }): Promise<AgentOsVmHandle> {
-  if (process.env.OPENSUPERAGENT_AGENTOS_TEST_MODE === "1") {
+  if (process.env.WHITEAGENTS_AGENTOS_TEST_MODE === "1") {
     if (process.env.NODE_ENV === "production")
       throw new Error("AgentOS test mode is not allowed in production");
     return trackVm(createTestVm(input));

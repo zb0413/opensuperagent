@@ -57,13 +57,13 @@ export function loadLlmConfig(
   dataRoot?: string,
 ): LlmConfig | null {
   const fromEnvKey =
-    process.env.DEEPSEEK_API_KEY ?? process.env.OPENSUPERAGENT_LLM_API_KEY;
+    process.env.DEEPSEEK_API_KEY ?? process.env.WHITEAGENTS_LLM_API_KEY;
   const baseUrl =
-    process.env.OPENSUPERAGENT_LLM_BASE_URL ?? "https://api.deepseek.com";
+    process.env.WHITEAGENTS_LLM_BASE_URL ?? "https://api.deepseek.com";
   const routerModel =
-    process.env.OPENSUPERAGENT_LLM_ROUTER_MODEL ?? "deepseek-flash";
+    process.env.WHITEAGENTS_LLM_ROUTER_MODEL ?? "deepseek-flash";
   const workerModel =
-    process.env.OPENSUPERAGENT_LLM_WORKER_MODEL ?? "deepseek-flash";
+    process.env.WHITEAGENTS_LLM_WORKER_MODEL ?? "deepseek-flash";
 
   const secretPaths = [
     resolve(cwd, "secrets/llm.json"),

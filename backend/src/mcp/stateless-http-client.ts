@@ -114,7 +114,7 @@ export class StatelessHttpMcpClient {
       options.protocolVersion ?? MCP_STATELESS_PROTOCOL_VERSION;
     this.userHeaders = options.headers ?? {};
     this.clientInfo = options.clientInfo ?? {
-      name: "opensuperagent",
+      name: "whiteagents",
       version: "0.1.1",
     };
     this.clientCapabilities = options.clientCapabilities ?? {};

@@ -20,7 +20,7 @@ async function main(): Promise<void> {
   } catch (error) {
     if (String(error).includes("database is locked")) {
       throw new Error(
-        "Stop the running OpenSuperAgent server before recovering reservations.",
+        "Stop the running whiteAgents server before recovering reservations.",
       );
     }
     throw error;

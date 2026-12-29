@@ -92,7 +92,7 @@ const GithubSchema = z.object({
   repos: names.default([]),
   actors: names.default([]),
   botLogin: z.string().max(200).default(""),
-  mention: z.string().min(1).max(100).default("@opensuperagent"),
+  mention: z.string().min(1).max(100).default("@whiteagents"),
 });
 const FeishuSchema = z.object({
   enabled: z.boolean().default(false),

@@ -13,7 +13,7 @@ import { getRedactor } from "../logging/index.js";
 export const WATCHDOG_OWNER = "watchdog";
 export const WATCHDOG_SOURCE = "watchdog";
 
-const WATCHDOG_SYSTEM_PROMPT = `You are the independent Watchdog for OpenSuperAgent.
+const WATCHDOG_SYSTEM_PROMPT = `You are the independent Watchdog for whiteAgents.
 
 You receive structured alerts about Tasks that appear stalled. Inspect the
 reported Tasks with the read-only tools available to you: list_tasks, read_task,

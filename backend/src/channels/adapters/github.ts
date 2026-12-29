@@ -72,7 +72,7 @@ export class GithubAdapter implements DeliveryChannel {
       !text.toLowerCase().includes(config.mention.toLowerCase())
     )
       return { ignored: "New requests must mention the agent" };
-    const marker = /<!-- opensuperagent:(dlv_[a-f0-9]+) -->/.exec(text);
+    const marker = /<!-- whiteagents:(dlv_[a-f0-9]+) -->/.exec(text);
     const ownDelivery = marker ? await this.store.deliveries.get(marker[1]!) : null;
     if (ownDelivery?.channel === "github" && ownDelivery.target === threadId)
       return { ignored: "Outbound echo marker" };
@@ -108,7 +108,7 @@ export class GithubAdapter implements DeliveryChannel {
         headers: {
           Authorization: `Bearer ${config.token}`,
           Accept: "application/vnd.github+json",
-          "User-Agent": "OpenSuperAgent",
+          "User-Agent": "whiteAgents",
         },
       });
     }
@@ -128,7 +128,7 @@ export class GithubAdapter implements DeliveryChannel {
         403,
         "Delivery target is outside the repository allowlist",
       );
-    const marker = `<!-- opensuperagent:${delivery.id} -->`;
+    const marker = `<!-- whiteagents:${delivery.id} -->`;
     const data = await fetchJson(
       `${config.apiBaseUrl}/repos/${match[1]}/issues/${match[2]}/comments`,
       {
@@ -138,7 +138,7 @@ export class GithubAdapter implements DeliveryChannel {
           Accept: "application/vnd.github+json",
           "X-GitHub-Api-Version": "2022-11-28",
           "Content-Type": "application/json",
-          "User-Agent": "OpenSuperAgent",
+          "User-Agent": "whiteAgents",
         },
         body: JSON.stringify({ body: `${delivery.content}\n\n${marker}` }),
       },

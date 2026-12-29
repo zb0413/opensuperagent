@@ -11,7 +11,7 @@ const SKIP_DIR_NAMES = new Set([
   ".git",
   "node_modules",
   ".cache",
-  ".opensuperagent",
+  ".whiteagents",
   "coverage",
   "dist",
   "build",

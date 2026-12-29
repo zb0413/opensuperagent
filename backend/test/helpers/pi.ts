@@ -7,7 +7,7 @@ import { importSeed } from "../../src/catalog/index.js";
 import { FIXTURE_WORKS, httpServer, setFixtureTeams } from "./harness.js";
 import { streamReply, type Reply } from "./pizza.js";
 
-process.env.OPENSUPERAGENT_AGENTOS_TEST_MODE = "1";
+process.env.WHITEAGENTS_AGENTOS_TEST_MODE = "1";
 
 const TOOL_RESULT = "_submit_result";
 

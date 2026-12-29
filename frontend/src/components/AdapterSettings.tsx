@@ -50,7 +50,7 @@ const fields: Record<AdapterId, Field[]> = {
     {
       id: "mention",
       label: "adapter.field.githubMention",
-      placeholder: "@opensuperagent",
+      placeholder: "@whiteagents",
     },
     {
       id: "botLogin",

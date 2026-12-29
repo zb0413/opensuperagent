@@ -219,7 +219,7 @@ export class McpClientManager {
   private async connectLegacy(spec: McpServerSpec): Promise<Connection> {
     const sdk = await loadSdk();
     const client = new sdk.Client(
-      { name: "opensuperagent", version: "0.1.1" },
+      { name: "whiteagents", version: "0.1.1" },
       { capabilities: {} },
     );
     const toolClient: McpToolClient = {
@@ -251,7 +251,7 @@ export class McpClientManager {
     }
     const client = new StatelessHttpMcpClient(new URL(spec.transport.url), {
       headers: spec.transport.headers,
-      clientInfo: { name: "opensuperagent", version: "0.1.1" },
+      clientInfo: { name: "whiteagents", version: "0.1.1" },
     });
     try {
       const listed = await client.listTools();

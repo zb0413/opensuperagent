@@ -21,7 +21,7 @@ async function configure(app: App, url: string) {
     webhookSecret: "github-signing-secret",
     repos: ["test/agent-sandbox"],
     actors: ["octocat"],
-    mention: "@opensuperagent",
+    mention: "@whiteagents",
     apiBaseUrl: url,
   });
   await app.settings.saveAdapter("feishu", {
@@ -46,7 +46,7 @@ async function configure(app: App, url: string) {
 function github(
   id: string,
   number: number,
-  text = "@opensuperagent 请验证登录流程",
+  text = "@whiteagents 请验证登录流程",
 ) {
   const body = {
     action: "created",
@@ -112,7 +112,7 @@ function feishu(
           {
             key: "@_user_1",
             id: { open_id: "ou_bot" },
-            name: "OpenSuperAgent",
+            name: "whiteAgents",
           },
         ],
       },
@@ -365,7 +365,7 @@ describe("native adapters over HTTP", () => {
       assert.deepEqual(await challenge.json(), { challenge: "challenge-123" });
       assert.equal(await currentClient().trigger.count(), 0);
       const echoDelivery=await h.app.store.deliveries.insert({channel:'github',target:'github:test/agent-sandbox#1',content:'ack',idempotencyKey:'own-echo'});
-      const echo=github('own-echo',1,`@opensuperagent acknowledgement <!-- opensuperagent:${echoDelivery.id} -->`);
+      const echo=github('own-echo',1,`@whiteagents acknowledgement <!-- whiteagents:${echoDelivery.id} -->`);
       const echoResponse=await post(h.api.url,echo);assert.equal(echoResponse.status,200);assert.match(String((await echoResponse.json() as any).ignored),/echo/);
       const first = feishu("p2p-first", "unused", "p2p"),
         second = feishu("p2p-second", "unused", "p2p");

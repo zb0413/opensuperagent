@@ -26,12 +26,12 @@ function fixture(t: TestContext) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
 
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home };
-  delete env.OPENSUPERAGENT_CONFIG;
-  delete env.OPENSUPERAGENT_DATA_ROOT;
-  delete env.OPENSUPERAGENT_ADMIN_TOKEN;
-  env.OPENSUPERAGENT_SKIP_REMOTE_SKILL_INSTALL = "1";
+  delete env.WHITEAGENTS_CONFIG;
+  delete env.WHITEAGENTS_DATA_ROOT;
+  delete env.WHITEAGENTS_ADMIN_TOKEN;
+  env.WHITEAGENTS_SKIP_REMOTE_SKILL_INSTALL = "1";
   const options = { cwd, env };
-  const globalConfig = join(home, ".opensuperagent", "config.yaml");
+  const globalConfig = join(home, ".whiteagents", "config.yaml");
   const localConfig = join(cwd, "config.yaml");
   const envConfig = join(root, "environment", "config.json");
   const explicitConfig = join(root, "explicit", "config.json");
@@ -111,12 +111,12 @@ it("prints version and help without creating a data directory", (t) => {
   for (const flag of ["--version", "-v"]) {
     const result = f.run([flag]);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout.trim(), `opensuperagent ${pkg.version}`);
+    assert.equal(result.stdout.trim(), `whiteagents ${pkg.version}`);
   }
   for (const flag of ["--help", "-h"]) {
     const result = f.run([flag]);
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /^opensuperagent <command>/);
+    assert.match(result.stdout, /^whiteagents <command>/);
     assert.match(result.stdout, /--version/);
   }
   assert.equal(existsSync(f.globalConfig), false);
@@ -134,7 +134,7 @@ for (const selected of ["explicit", "environment", "local", "global"] as const) 
       ...(selected === "explicit" ? { explicit: f.config(f.explicitConfig) } : {}),
     };
     if (selected === "environment" || selected === "explicit") {
-      f.env.OPENSUPERAGENT_CONFIG = f.envConfig;
+      f.env.WHITEAGENTS_CONFIG = f.envConfig;
     }
     const flags = selected === "explicit" ? ["--config", f.explicitConfig] : [];
     const init = f.run(["init", ...flags]);
@@ -157,7 +157,7 @@ for (const explicit of [false, true]) {
     const f = fixture(t);
     const envRoot = f.config(f.envConfig);
     const expectedRoot = explicit ? f.config(f.explicitConfig) : envRoot;
-    f.env.OPENSUPERAGENT_CONFIG = f.envConfig;
+    f.env.WHITEAGENTS_CONFIG = f.envConfig;
     const flags = explicit ? ["--config", f.explicitConfig] : [];
     const init = f.run(["init", ...flags]);
     assert.equal(init.status, 0, init.stderr);
@@ -173,7 +173,7 @@ it("creates a user-level config only when no config was selected or discovered",
   const result = f.run(["init"]);
   assert.equal(result.status, 0, result.stderr);
   assert.ok(result.stdout.includes(`Wrote ${f.globalConfig}\n`), result.stdout);
-  assert.ok(result.stdout.includes(`Data root: ${join(f.home, ".opensuperagent")}\n`));
+  assert.ok(result.stdout.includes(`Data root: ${join(f.home, ".whiteagents")}\n`));
   const contents = readFileSync(f.globalConfig, "utf8");
   const again = f.run(["init"]);
   assert.equal(again.status, 0, again.stderr);
@@ -186,7 +186,7 @@ for (const via of ["environment", "explicit"] as const) {
     const f = fixture(t);
     const fallback = f.config(f.localConfig);
     f.config(f.globalConfig);
-    f.env.OPENSUPERAGENT_CONFIG = f.envConfig;
+    f.env.WHITEAGENTS_CONFIG = f.envConfig;
     const flags = via === "explicit" ? ["--config", f.explicitConfig] : [];
     for (const command of [["init"], ["serve"], ["skill", "list"], ["def", "export", "plan"]]) {
       const result = f.run([...command, ...flags]);
@@ -194,7 +194,7 @@ for (const via of ["environment", "explicit"] as const) {
       assert.match(result.stderr, /Config not found:/);
     }
     assert.equal(existsSync(join(fallback, "state.sqlite")), false);
-    assert.equal(existsSync(join(f.home, ".opensuperagent", "data")), false);
+    assert.equal(existsSync(join(f.home, ".whiteagents", "data")), false);
     assert.equal(existsSync(f.envConfig), false);
     assert.equal(existsSync(f.explicitConfig), false);
   });
@@ -204,7 +204,7 @@ for (const command of [["init"], ["serve"], ["skill", "list"], ["def", "export",
   it(`${command.join(" ")} rejects --config without a path before touching data`, (t) => {
     const f = fixture(t);
     const dataRoot = f.config(f.envConfig);
-    f.env.OPENSUPERAGENT_CONFIG = f.envConfig;
+    f.env.WHITEAGENTS_CONFIG = f.envConfig;
     for (const value of [[], [""], ["--help"]]) {
       const result = f.run([...command, "--config", ...value]);
       assert.equal(result.status, 1, result.stdout + result.stderr);

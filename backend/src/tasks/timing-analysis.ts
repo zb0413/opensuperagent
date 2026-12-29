@@ -26,7 +26,7 @@ export interface TimingAnalysisDeps {
 }
 
 const SYSTEM_PROMPT = [
-  "你是 OpenSuperAgent 的任务性能分析专家。",
+  "你是 whiteAgents 的任务性能分析专家。",
   "根据提供的确定性耗时统计（时间戳与间隔由系统精确计算）和精简执行日志，分析任务为何耗时这么久，并给出可落地的优化建议。",
   "要求：",
   "1. 只基于给定事实推理，严禁编造统计数字；引用数字时以 stats 中的秒数换算为准。",

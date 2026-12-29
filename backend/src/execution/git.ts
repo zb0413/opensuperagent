@@ -13,9 +13,9 @@ const DEFAULT_TIMEOUT_MS = 60000;
  */
 export const GIT_IDENTITY = [
   "-c",
-  "user.name=OpenSuperAgent",
+  "user.name=whiteAgents",
   "-c",
-  "user.email=agent@opensuperagent.local",
+  "user.email=agent@whiteagents.local",
   "-c",
   "commit.gpgSign=false",
 ] as const;

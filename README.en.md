@@ -1,10 +1,10 @@
-# OpenSuperAgent
+# whiteAgents
 
 **An open-source implementation of DeepSeek's Super-agent design.**
 
 [English](README.en.md) | [简体中文](README.md)
 
-Inspired by the DeepSeek Harness team's [Super-agent Design Exploration: Toward More Autonomous Agent Systems](https://mp.weixin.qq.com/s/zoS7GlReWPhfCjENGxXCdg), I build OpenSuperAgent: a self-hosted, open-source implementation of the Super-agent concept.
+Inspired by the DeepSeek Harness team's [Super-agent Design Exploration: Toward More Autonomous Agent Systems](https://mp.weixin.qq.com/s/zoS7GlReWPhfCjENGxXCdg), I build whiteAgents: a self-hosted, open-source implementation of the Super-agent concept.
 
 The goal: an agent that picks up messages from your workflow, keeps track of each task, and moves multiple jobs forward. Give it a goal, add direction along the way, and check in to review progress and results.
 
@@ -21,9 +21,9 @@ The project is still in its early stages. Join in to explore and improve it.
 Requires **Node.js >= 22.19.0** and access to a model API.
 
 ```sh
-npm install -g opensuperagent
-opensuperagent init
-opensuperagent serve
+npm install -g whiteagents
+whiteagents init
+whiteagents serve
 ```
 
 Open [http://127.0.0.1:7420](http://127.0.0.1:7420). Under **System settings → Models and Provider**, add a provider, API key, and model, then configure Router and Worker routes. Submit your first task from the console.
@@ -39,8 +39,8 @@ Start with three built-in teams — developer, devops, and requirements — cove
 | Instance configuration | [`backend/config.example.yaml`](backend/config.example.yaml) |
 
 ```sh
-opensuperagent def import ./my-worker.yaml
-opensuperagent skill import ./my-skill
+whiteagents def import ./my-worker.yaml
+whiteagents skill import ./my-skill
 ```
 
 Worker definitions support both YAML and JSON. When both formats exist with the same base name (e.g. `backend.yaml` and `backend.json`), YAML wins. On ID conflicts across files, YAML definitions are applied last and override JSON ones. A `skill.yaml`/`skill.yml` inside a skill directory overrides `name` and `description` from `SKILL.md` frontmatter.
@@ -84,14 +84,14 @@ Storage defaults to SQLite at `<data_root>/state.sqlite`. To use PostgreSQL, set
 ```yaml
 database:
   provider: postgresql
-  url: postgresql://user:password@localhost:5432/opensuperagent
+  url: postgresql://user:password@localhost:5432/whiteagents
 ```
 
-`OPENSUPERAGENT_DB_PROVIDER` (`sqlite` / `postgresql`) and `DATABASE_URL` environment variables override these settings. Migrations run automatically at `init` / `serve` startup; provider-specific migration scripts live in `backend/prisma/{sqlite,postgresql}/migrations`. Upgrades are not backward-compatible with the old SQLite data file — run `init` again after upgrading.
+`WHITEAGENTS_DB_PROVIDER` (`sqlite` / `postgresql`) and `DATABASE_URL` environment variables override these settings. Migrations run automatically at `init` / `serve` startup; provider-specific migration scripts live in `backend/prisma/{sqlite,postgresql}/migrations`. Upgrades are not backward-compatible with the old SQLite data file — run `init` again after upgrading.
 
-Configuration and runtime data live in `~/.opensuperagent` by default. Select another configuration file with `--config <path>`.
+Configuration and runtime data live in `~/.whiteagents` by default. Select another configuration file with `--config <path>`.
 
-All CLI commands, including `init`, select configuration in this order: `--config <path>` > `OPENSUPERAGENT_CONFIG` > `./config.yaml` > `~/.opensuperagent/config.yaml`. A missing explicitly selected file or a missing `--config` value causes an error. `init` creates the default config only when no config was selected or discovered.
+All CLI commands, including `init`, select configuration in this order: `--config <path>` > `WHITEAGENTS_CONFIG` > `./config.yaml` > `~/.whiteagents/config.yaml`. A missing explicitly selected file or a missing `--config` value causes an error. `init` creates the default config only when no config was selected or discovered.
 
 ## Develop locally
 
@@ -104,8 +104,8 @@ npm run dev
 
 Checks and build: `npm run typecheck`, `npm --prefix frontend run lint`, `npm test`, `npm run build`.
 
-Try it in your workflow, [open an issue](https://github.com/thefullgc/opensuperagent/issues), or contribute code to help turn these ideas into a useful everyday tool.
+Try it in your workflow, [open an issue](https://github.com/thefullgc/whiteAgents/issues), or contribute code to help turn these ideas into a useful everyday tool.
 
 ## License
 
-[Apache License 2.0](LICENSE) · Copyright 2026 OpenSuperAgent contributors.
+[Apache License 2.0](LICENSE) · Copyright 2026 whiteAgents contributors.

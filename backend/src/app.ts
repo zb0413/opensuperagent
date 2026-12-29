@@ -525,7 +525,7 @@ export class App {
     this.events.emit({
       scope: "system",
       kind: "started",
-      summary: `OpenSuperAgent started (data_root=${this.paths.root}, agent=${this.agentMode})`,
+      summary: `whiteAgents started (data_root=${this.paths.root}, agent=${this.agentMode})`,
     });
     this.logger.info(`[app] data_root=${this.paths.root}`);
     this.logger.info(`[app] agent=${this.agentMode}`);

@@ -104,7 +104,7 @@ async function main() {
     apiBaseUrl: transport.url,
     token: "isolated-gh-token",
     webhookSecret: "isolated-gh-secret",
-    repos: ["sandbox/opensuperagent"],
+    repos: ["sandbox/whiteagents"],
     actors: ["test-owner"],
   });
   await app.settings.saveAdapter("feishu", {
@@ -134,10 +134,10 @@ async function main() {
       `在当前 Task 工作空间创建 verify-${channel}.txt，内容精确为 OSA_${channel.toUpperCase()}_VERIFIED。调用 read 确认内容，再用 cli 的 _submit_result --outcome completed 报告文件名和实际内容。不要运行 shell，也不要修改其他文件。`;
     const github = JSON.stringify({
       action: "created",
-      repository: { full_name: "sandbox/opensuperagent" },
+      repository: { full_name: "sandbox/whiteagents" },
       sender: { login: "test-owner", type: "User" },
-      issue: { number: 1, title: "OpenSuperAgent verification" },
-      comment: { id: 1, body: "@opensuperagent " + goal("github") },
+      issue: { number: 1, title: "whiteAgents verification" },
+      comment: { id: 1, body: "@whiteagents " + goal("github") },
     });
     const feishu = JSON.stringify({
       schema: "2.0",

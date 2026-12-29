@@ -146,12 +146,12 @@ function parseListen(listen) {
 
 async function backendHealthUrl() {
   const backendDir = resolve(root, "backend");
-  const explicit = process.env.OPENSUPERAGENT_CONFIG;
+  const explicit = process.env.WHITEAGENTS_CONFIG;
   const candidates = explicit
     ? [resolve(backendDir, explicit)]
     : [
         resolve(backendDir, "config.yaml"),
-        resolve(homedir(), ".opensuperagent", "config.yaml"),
+        resolve(homedir(), ".whiteagents", "config.yaml"),
       ];
   const configPath = candidates.find(existsSync);
   let listen = "127.0.0.1:7420";

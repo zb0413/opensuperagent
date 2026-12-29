@@ -1,6 +1,6 @@
 # E2E 测试点清单：定时任务与 AI Chat
 
-测试方式：Playwright Test + 扩展 `fixtures.ts` 的 mock API（内存状态机），不启动真实后端、不依赖数据库、不修改生产代码。页面语言固定为英文（fixture 写入 `localStorage["opensuperagent.language"]="en"`）。
+测试方式：Playwright Test + 扩展 `fixtures.ts` 的 mock API（内存状态机），不启动真实后端、不依赖数据库、不修改生产代码。页面语言固定为英文（fixture 写入 `localStorage["whiteagents.language"]="en"`）。
 
 ## 1. 定时任务创建与规则校验
 

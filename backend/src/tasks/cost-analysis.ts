@@ -30,7 +30,7 @@ export interface CostAnalysisDeps {
 }
 
 const SYSTEM_PROMPT = [
-  "你是 OpenSuperAgent 的任务成本分析专家。",
+  "你是 whiteAgents 的任务成本分析专家。",
   "根据提供的确定性 token 统计（由系统从 Run 记录与 context_usage 事件精确汇总）和精简执行日志，分析 token 为何消耗这么多，并给出可落地的降本优化建议。",
   "要求：",
   "1. 只基于给定事实推理，严禁编造 token 数、费用或单价；引用数字时以 stats 中的数值为准。",
